@@ -37,6 +37,7 @@ public final class JournalListButton extends StyledButton {
     private boolean claimPressed;
     private int claimIconX, claimIconY, claimIconSize;
     private boolean newTask;
+    private boolean focusedTask;
     private java.util.function.Supplier<String> subtitle;
 
     public JournalListButton locked(boolean value) { locked = value; return this; }
@@ -49,6 +50,7 @@ public final class JournalListButton extends StyledButton {
     }
     public boolean claimPressed() { return claimPressed; }
     public JournalListButton newTask(boolean value) { newTask = value; return this; }
+    public JournalListButton focusedTask(boolean value) { focusedTask = value; return this; }
     public boolean notificationBadge() { return !completed && (claimable || newTask); }
 
     /** Second line of a task row (distance, authored subtitle or current step); evaluated each frame. */
@@ -242,6 +244,7 @@ public final class JournalListButton extends StyledButton {
                 : trailingIcon.visible()
                 ? trailingIcon.width() + Math.abs(trailingIcon.offsetX()) + 8 : 4;
         if (locked) trailingSpace = Math.max(trailingSpace, 24);
+        if (focusedTask) trailingSpace += 16;
         int textRight = getRight() - inset - trailingSpace;
         int available = Math.max(1, textRight - left);
         int top = getY() + (getHeight() - font.lineHeight) / 2;
@@ -265,6 +268,8 @@ public final class JournalListButton extends StyledButton {
             }
         }
         renderTrailing(graphics, text, inset);
+        if (focusedTask) QuestFocusButton.badge(graphics, textRight + 2,
+                getY() + (getHeight() - 13) / 2);
         if (notificationBadge() && !group) {
             int right = getRight() - 9, badgeTop = getY() + 3;
             MailDecor.circle(graphics, right - 1, badgeTop - 1, 8, 0xFFF7F4EE);

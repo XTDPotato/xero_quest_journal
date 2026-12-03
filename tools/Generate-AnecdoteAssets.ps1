@@ -1,8 +1,10 @@
+param([string[]]$Only)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 $assetRoot = Join-Path $PSScriptRoot '../src/main/resources/assets/xero_quest_journal/textures/gui'
 New-Item -ItemType Directory -Force -Path (Join-Path $assetRoot 'anecdote') | Out-Null
 function Bitmap($name, $w, $h, $draw) {
+    if ($Only -and $name -notin $Only) { return }
     $bmp = [Drawing.Bitmap]::new($w, $h)
     $g = [Drawing.Graphics]::FromImage($bmp)
     $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
@@ -10,15 +12,34 @@ function Bitmap($name, $w, $h, $draw) {
     finally { $g.Dispose(); $bmp.Dispose() }
 }
 function Brush($hex) { [Drawing.SolidBrush]::new([Drawing.ColorTranslator]::FromHtml($hex)) }
-function Heart($g, $x, $y, $s, $brush) {
-    $path = [Drawing.Drawing2D.GraphicsPath]::new()
-    try {
-        $path.AddBezier($x + $s/2, $y + $s*.22, $x + $s*.05, $y - $s*.2, $x - $s*.15, $y + $s*.38, $x + $s*.15, $y + $s*.55)
-        $path.AddBezier($x + $s*.15, $y + $s*.55, $x + $s*.28, $y + $s*.7, $x + $s*.4, $y + $s*.85, $x + $s*.5, $y + $s)
-        $path.AddBezier($x + $s*.5, $y + $s, $x + $s*.65, $y + $s*.77, $x + $s*.82, $y + $s*.66, $x + $s*.92, $y + $s*.47)
-        $path.AddBezier($x + $s*.92, $y + $s*.47, $x + $s*1.12, $y + $s*.04, $x + $s*.72, $y - $s*.14, $x + $s*.5, $y + $s*.22)
-        $path.CloseFigure(); $g.FillPath($brush, $path)
-    } finally { $path.Dispose() }
+function Pixels($g, $x, $y, $size, $rows, $colors) {
+    for ($row = 0; $row -lt $rows.Count; $row++) {
+        for ($col = 0; $col -lt $rows[$row].Length; $col++) {
+            $ink = $colors[[string]$rows[$row][$col]]
+            if ($ink) { $g.FillRectangle($ink, $x + $col * $size, $y + $row * $size, $size, $size) }
+        }
+    }
+}
+function Pickaxe($g, $x, $y, $size, $edge, $metal, $wood) {
+    Pixels $g $x $y $size @(
+        '..eeeeee..', '.emmmmme..', '.eeeemmee.', '....ewmee.', '...ewemee.', '..ewe.ee..',
+        '.ewe......', 'ewe.......', 'ee........'
+    ) @{e = $edge; m = $metal; w = $wood}
+}
+Bitmap 'anecdote/unread_badge.png' 72 72 {
+    param($g)
+    $edge=Brush '#9E6427'; $gold=Brush '#D99632'; $light=Brush '#F9CD68'; $ink=Brush '#FFEEB5'
+    $g.FillRectangle($edge, 4, 8, 60, 56)
+    $g.FillRectangle($edge, 8, 64, 52, 4)
+    $g.FillRectangle($light, 8, 8, 52, 52)
+    $g.FillRectangle($gold, 12, 12, 44, 44)
+    Pixels $g 15 17 3 @(
+        '..i.....iiii', 'iiiiii.ii...', '.i..i..i....', '..ii...i....', 'iiiiii.iiiii',
+        '...i...i..i.', 'iiiiii.i..i.', '..ii...i..i.', '.i.ii..i..i.', 'i..i.ii...i.',
+        '...i.i....i.'
+    ) @{i=$ink}
+    Pixels $g 52 0 4 @('..s..', '..s..', 'sssss', '..s..', '..s..') @{s=$ink}
+    foreach ($brush in @($edge,$gold,$light,$ink)) { $brush.Dispose() }
 }
 Bitmap 'anecdote/sticker_empty.png' 192 192 {
     param($g)
@@ -33,8 +54,9 @@ Bitmap 'anecdote/sticker_empty.png' 192 192 {
     for ($a=0; $a -lt 360; $a+=8) {
         $r=$a*[Math]::PI/180; $g.FillEllipse($gold,[single](94+81*[Math]::Cos($r)),[single](94+81*[Math]::Sin($r)),4,4)
     }
-    $heart=Brush '#F0DEB8'; Heart $g 55 69 65 $heart; Heart $g 112 111 25 $heart
-    $gold.Dispose(); $paper.Dispose(); $pen.Dispose(); $heart.Dispose()
+    $edge=Brush '#C5B18A'; $metal=Brush '#E8D8AD'; $wood=Brush '#DBBE91'
+    Pickaxe $g 61 64 7 $edge $metal $wood
+    $gold.Dispose(); $paper.Dispose(); $pen.Dispose(); $edge.Dispose(); $metal.Dispose(); $wood.Dispose()
 }
 Bitmap 'anecdote/seal.png' 512 256 {
     param($g)
@@ -68,26 +90,19 @@ Bitmap 'anecdote/seal.png' 512 256 {
     $g.DrawBezier($fold,365,215,386,224,410,220,439,203)
     $curl.Dispose(); $fold.Dispose(); $ribbon.Dispose(); $gold.Dispose(); $light.Dispose(); $pen.Dispose()
 }
-if (!(Test-Path -LiteralPath (Join-Path $assetRoot 'anecdote/notebook_imprint.png'))) {
-Bitmap 'anecdote/notebook_imprint.png' 384 300 {
+Bitmap 'anecdote/exploration_imprint.png' 790 505 {
     param($g)
-    $ink=Brush '#DDC69D'; $pen=[Drawing.Pen]::new([Drawing.ColorTranslator]::FromHtml('#DDC69D'),5)
-    $g.TranslateTransform(200,175); $g.RotateTransform(-24)
-    $g.FillRectangle($ink,-90,-55,170,112)
-    $paper=[Drawing.Pen]::new([Drawing.ColorTranslator]::FromHtml('#E9D6B3'),3)
-    for($i=0;$i -lt 3;$i++){$g.DrawLine($paper,-80,60+$i*4,83,60+$i*4)}
-    $g.DrawRectangle($paper,-82,-47,152,94)
-    $g.DrawEllipse($paper,-40,-19,39,39); $g.DrawLine($paper,-20,-19,11,-43)
-    $g.DrawLine($pen,-90,78,74,-71); $g.DrawLine($paper,-80,78,81,-63)
-    $g.ResetTransform()
-    for($i=0;$i -lt 4;$i++){$g.DrawBezier($pen,18,35+$i*19,55,17+$i*19,86,61+$i*19,122,34+$i*19)}
-    $g.DrawBezier($pen,68,119,72,145,125,137,116,111)
-    foreach($s in @(@(322,77),@(301,236),@(102,214))){
-        $px=$s[0];$py=$s[1]
-        $g.DrawLine($pen,$px-10,$py,$px+10,$py);$g.DrawLine($pen,$px,$py-13,$px,$py+13)
-    }
-    $ink.Dispose();$pen.Dispose();$paper.Dispose()
-}
+    $edge=Brush '#725836'; $paper=Brush '#FBEDC8'; $land=Brush '#879763'
+    $green=Brush '#667852'; $water=Brush '#61918A'; $route=Brush '#A67847'; $mark=Brush '#9C4A38'
+    Pixels $g 69 62 25 @(
+        '.eeeeeeeeeeeeeeeeeeee.', 'epppplllllppllllllpppe', 'eppplggllpplllggllpppe',
+        'eppplllppppllllppwwppe', 'epppppppppppppwwwwpppe', 'epplpprpppppwwwppppppe',
+        'epplllpprprpwwppmpmppe', 'eplggllppppwwrpppmplpe', 'eplllppppwwwppprmpllpe',
+        'eppppwwwpppppplllpppe', 'eppwwpppppplllllpppppe', 'eppppppppppppppppppppe',
+        '.eeeeeeeeeeeeeeeeeeee.'
+    ) @{e=$edge; p=$paper; l=$land; g=$green; w=$water; r=$route; m=$mark}
+    Pickaxe $g 527 275 20 $edge $water $route
+    foreach ($brush in @($edge,$paper,$land,$green,$water,$route,$mark)) { $brush.Dispose() }
 }
 Bitmap 'anecdote/reward_ticket.png' 768 160 {
     param($g)
@@ -136,26 +151,14 @@ Bitmap 'anecdote/title_note.png' 1024 240 {
     $fold=Brush '#FFF5D3'; $g.FillPolygon($fold,[Drawing.Point[]]@([Drawing.Point]::new(65,181),[Drawing.Point]::new(106,181),[Drawing.Point]::new(91,204)))
     $line=[Drawing.Pen]::new([Drawing.Color]::FromArgb(80,255,255,255),2)
     for($i=0;$i -lt 3;$i++) {$g.DrawLine($line,610,60+$i*10,942,60+$i*10)}
-    $orange=Brush '#E3A06A'; $g.TranslateTransform(33,8); $g.RotateTransform(-12); Heart $g 0 0 116 $orange; $g.ResetTransform()
+    $orange=Brush '#BE8552'; $metal=Brush '#E8C373'
+    Pickaxe $g 18 22 12 $orange $metal $orange
     $tape=Brush '#EBCD7B'; $tapeLight=Brush '#F6DA8C'
     $g.FillPolygon($tape,[Drawing.Point[]]@([Drawing.Point]::new(916,195),[Drawing.Point]::new(996,146),[Drawing.Point]::new(1018,182),[Drawing.Point]::new(939,232)))
     $g.FillPolygon($tapeLight,[Drawing.Point[]]@([Drawing.Point]::new(916,195),[Drawing.Point]::new(996,146),[Drawing.Point]::new(987,188),[Drawing.Point]::new(939,232)))
-    foreach($resource in @($shadow,$green,$ink,$paper,$edge,$orange,$tape,$tapeLight,$strip,$fold,$line)) {$resource.Dispose()}
+    foreach($resource in @($shadow,$green,$ink,$paper,$edge,$orange,$metal,$tape,$tapeLight,$strip,$fold,$line)) {$resource.Dispose()}
 }
-Bitmap 'anecdote/book_spread.png' 1400 800 {
-    param($g)
-    $cover=Brush '#435466'; $rim=Brush '#8F8B7E'; $leftPaper=Brush '#EBD9B5'; $rightPaper=Brush '#F5F0E7'
-    $gold=[Drawing.Pen]::new([Drawing.ColorTranslator]::FromHtml('#D2B98C'),3)
-    $g.FillRectangle($cover,4,10,1392,780); $g.FillRectangle($rim,12,14,1376,768)
-    $g.FillRectangle($leftPaper,26,30,673,732); $g.FillRectangle($rightPaper,701,30,673,732)
-    $g.DrawRectangle($gold,26,30,1348,732); $g.DrawRectangle($gold,31,35,1338,722)
-    $g.DrawLine($gold,698,31,698,761); $g.DrawLine($gold,703,31,703,761)
-    $fine=[Drawing.Pen]::new([Drawing.Color]::FromArgb(38,161,129,78),2)
-    for ($y=120; $y -lt 700; $y+=185) { for($x=52; $x -lt 662; $x+=17) { $g.DrawLine($fine,$x,$y,$x+10,$y) } }
-    for ($x=210; $x -lt 680; $x+=159) { for($y=108; $y -lt 720; $y+=16) { $g.DrawLine($fine,$x,$y,$x,$y+8) } }
-    $cover.Dispose(); $rim.Dispose(); $leftPaper.Dispose(); $rightPaper.Dispose(); $gold.Dispose(); $fine.Dispose()
-}
-function DetailedBook($g, $split) {
+function DetailedBook($g, $split, [bool]$withFloralTrim = $false) {
     $cover=Brush '#344450'; $coverLight=Brush '#7F8078'; $rim=Brush '#ABA394'
     $edge=[Drawing.Pen]::new([Drawing.ColorTranslator]::FromHtml('#5E625E'),4)
     $g.FillRectangle($cover,5,8,1780,975); $g.FillRectangle($coverLight,16,17,1755,950)
@@ -172,27 +175,30 @@ function DetailedBook($g, $split) {
     for($i=0;$i -lt 5;$i++){$g.DrawLine($shadow,$split-5+$i,67,$split-5+$i,943)}
     $fine=[Drawing.Pen]::new([Drawing.Color]::FromArgb(35,172,143,87),2)
     $colWidth=($split-95)/4
-    for($row=1;$row -le 2;$row++){
+    for($row=1;!$withFloralTrim -and $row -le 2;$row++){
         $rowY=124+$row*253
         for($x=80;$x -lt $split-33;$x+=20) {$g.DrawLine($fine,$x,$rowY,$x+11,$rowY)}
     }
-    for($col=1;$col -le 3;$col++){
+    for($col=1;!$withFloralTrim -and $col -le 3;$col++){
         $colX=72+$col*$colWidth
         for($y=146;$y -lt 920;$y+=18){$g.DrawLine($fine,[single]$colX,$y,[single]$colX,$y+9)}
     }
-    $margin=Brush '#817D6C'; $g.FillPolygon($margin,[Drawing.Point[]]@([Drawing.Point]::new(1760,296),[Drawing.Point]::new(1799,272),[Drawing.Point]::new(1799,885),[Drawing.Point]::new(1760,912)))
-    $flower=Brush '#E7E6C8'; $yellow=Brush '#CBB268'; $stem=[Drawing.Pen]::new([Drawing.ColorTranslator]::FromHtml('#9C9E73'),4)
-    for($i=0;$i -lt 5;$i++){
-        $fx=1775+($i%2)*12; $fy=330+$i*112
-        $g.DrawBezier($stem,$fx,950,$fx+14,$fy+100,$fx-10,$fy+30,$fx,$fy)
-        for($petal=0;$petal -lt 8;$petal++){
-            $a=$petal*[Math]::PI/4; $g.FillEllipse($flower,[single]($fx+16*[Math]::Cos($a)-9),[single]($fy+16*[Math]::Sin($a)-17),18,34)
+    if ($withFloralTrim) {
+        $margin=Brush '#817D6C'; $g.FillPolygon($margin,[Drawing.Point[]]@([Drawing.Point]::new(1760,296),[Drawing.Point]::new(1799,272),[Drawing.Point]::new(1799,885),[Drawing.Point]::new(1760,912)))
+        $flower=Brush '#E7E6C8'; $yellow=Brush '#CBB268'; $stem=[Drawing.Pen]::new([Drawing.ColorTranslator]::FromHtml('#9C9E73'),4)
+        for($i=0;$i -lt 5;$i++){
+            $fx=1775+($i%2)*12; $fy=330+$i*112
+            $g.DrawBezier($stem,$fx,950,$fx+14,$fy+100,$fx-10,$fy+30,$fx,$fy)
+            for($petal=0;$petal -lt 8;$petal++){
+                $a=$petal*[Math]::PI/4; $g.FillEllipse($flower,[single]($fx+16*[Math]::Cos($a)-9),[single]($fy+16*[Math]::Sin($a)-17),18,34)
+            }
+            $g.FillEllipse($yellow,$fx-10,$fy-10,20,20)
         }
-        $g.FillEllipse($yellow,$fx-10,$fy-10,20,20)
+        foreach($resource in @($margin,$flower,$yellow,$stem)){$resource.Dispose()}
     }
-    foreach($resource in @($cover,$coverLight,$rim,$edge,$leftPaper,$rightPaper,$paperEdge,$line,$shadow,$fine,$margin,$flower,$yellow,$stem)){$resource.Dispose()}
+    foreach($resource in @($cover,$coverLight,$rim,$edge,$leftPaper,$rightPaper,$paperEdge,$line,$shadow,$fine)){$resource.Dispose()}
 }
-Bitmap 'anecdote/book_spread.png' 1800 1000 {param($g) DetailedBook $g 900}
+Bitmap 'anecdote/book_spread.png' 1800 1000 {param($g) DetailedBook $g 900 $true}
 Bitmap 'anecdote/reward_book_spread.png' 1800 1000 {param($g) DetailedBook $g 1030}
 foreach ($name in @('category_journey','category_legendary','category_hot_events','category_anecdotes','refresh','fullscreen','sort_up','sort_down')) {
     $drawingName = $name

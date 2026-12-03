@@ -7,7 +7,6 @@ import net.minecraft.resources.ResourceLocation;
 
 public class JournalNavButton extends StyledButton {
     public enum Kind { TAB, ACTION, ICON, KEY }
-    private static final long SELECTION_ANIMATION_NANOS = 220_000_000L;
     private static final String CSS = """
             .journal-tab, .journal-icon {
                 background-color: transparent; border-width: 0px; color: #c6c8cf; opacity: 1;
@@ -235,10 +234,11 @@ public class JournalNavButton extends StyledButton {
     private int tabCenterY() { return getY() + (getHeight() - 4) / 2; }
 
     private float selectionProgress() {
-        if (AnimatedQuestScreen.animationMillis() == 0) return selectionHighlighted() ? 1 : 0;
+        int durationMillis = AnimatedQuestScreen.animationMillis();
+        if (durationMillis == 0) return selectionHighlighted() ? 1 : 0;
         if (!selectionHighlighted() || selectionAnimationStart <= 0) return selectionHighlighted() ? 1.0F : 0.0F;
         float linear = Math.max(0.0F, Math.min(1.0F,
-                (System.nanoTime() - selectionAnimationStart) / (float) SELECTION_ANIMATION_NANOS));
+                (System.nanoTime() - selectionAnimationStart) / (durationMillis * 1_000_000F)));
         float inverse = 1.0F - linear;
         return 1.0F - inverse * inverse * inverse;
     }

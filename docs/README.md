@@ -2,8 +2,7 @@
 
 **简体中文** | [English](en/README.md) · [项目首页](../README.md) · [英文首页](../README.en.md)
 
-本文档对应 **0.2.7** 的共享功能。先按自己的目标选择入口，
-再阅读对应参考；截图展示实际客户端界面，验证结论按日期和范围单独记录。
+Minecraft 1.21.1 NeoForge `0.2.8-neoforge.1` 的任务书、设置、动画、向导笔记与生成器见[新版操作指南](current-neoforge.md)和[新版 1080p 图鉴](current-gallery.md)。下方保留 `0.2.7` 多平台通用资料和专项参考。
 
 ## 安装与开始
 
@@ -12,10 +11,10 @@
 | 选择游戏版本、加载器和 Java | [版本矩阵](porting-matrix.md) |
 | 安装后第一次使用 | [玩家与作者指南](guide.md) |
 | 按界面找功能 | [中文 1080p 界面图鉴](interface-gallery.md) |
-| 查当前版本发布验证 | [0.2.7 验证记录](release-verification-0.2.7.md) |
+| 查新版更新与验证范围 | [0.2.8-neoforge.1 发布说明](releases/0.2.8-neoforge.1.md) |
 | 调整拾取提示位置与避让小地图 | [通知设置与拾取提示](interface-gallery.md#14-设置与动画) |
 | 找命令、参数、权限 | [全部命令](commands.md) |
-| 核对当前构建与未通过项 | [0.2.7 验证记录](release-verification-0.2.7.md) |
+| 查稳定版多平台验证 | [0.2.7 验证记录](release-verification-0.2.7.md) |
 | 检查生成任务、背包容量与条件弹窗 | [2026-10-19 修复验证](generator-and-objective-verification-2026-10-18.md) |
 
 已提供 Forge/Fabric 1.20.1、NeoForge/Fabric 1.21.1 四种安装包。
@@ -29,7 +28,8 @@
 | 阅读、搜索、追踪和领取任务 | `J` → 分类/任务列表 → 右侧详情；[指南](guide.md) |
 | 配置搜索范围和过滤条件 | 搜索框旁设置菜单；[图鉴](interface-gallery.md#2-搜索与筛选) |
 | 使用统一搜索面板和解锁图缩略图 | [搜索筛选与解锁图](task-search-and-unlock-graph.md)（开发中） |
-| 选择溢想模式、结构指引和模板分组 | [生成与模板库](generation-and-template-library.md)（开发中） |
+| 配置智能生成、结构指引和模板分组 | [生成与模板库](generation-and-template-library.md) |
+| 切换任务书、解锁向导笔记或编辑动画 | [新版操作指南](current-neoforge.md) |
 | 编辑任务和完成条件 | 管理员开启编辑模式 → 任务右键菜单；[条件参考](奖励与条件配置.md) |
 | 编写 JS 条件和奖励 | [JavaScript 完整参考](javascript.md) |
 | 连接事件、判断与动作 | [判断节点](trigger-conditions.md) |
@@ -81,10 +81,10 @@
 
 | 目录 | 内容 |
 | --- | --- |
-| `groups/` | 任务、任务组、章节等定义 |
+| `_quests/default/quest_groups/` | 新版 NeoForge 默认任务书的任务、任务组、章节。旧平台使用 `groups/` |
 | `scripts/` | 条件与奖励脚本，使用相对 `.js` 路径 |
 | `structures/` | 导入的 Java NBT 场景与相关设置 |
-| `anecdotes/` | 独立逸闻条目与记录 |
+| `_quests/default/anecdotes/` | 新版 NeoForge 默认任务书的逸闻。旧平台使用 `anecdotes/` |
 | `task_types/` | 作者可编辑的任务分类 |
 | `history/` | 部分作者操作的磁盘历史/备份 |
 

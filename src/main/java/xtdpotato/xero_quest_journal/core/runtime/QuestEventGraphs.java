@@ -72,6 +72,7 @@ public final class QuestEventGraphs {
         if (!target.isBlank()) QuestConditions.record(player, "event", event + ":" + target, 1);
         refresh();
         String focus = QuestFocus.current(player);
+        if (focus.isBlank() && !QuestFocus.group(player).isBlank()) return;
         executing = true;
         boolean changed = false;
         try {
@@ -231,6 +232,12 @@ public final class QuestEventGraphs {
                     if (!AnecdoteRuntime.discover(player, node.get("target", "")))
                         throw new IllegalArgumentException("Anecdote target is missing or already discovered");
                 }
+                case "unlock_guide_note" -> {
+                    String result = xtdpotato.xero_quest_journal.core.network.GuideNoteNetwork
+                            .unlock(player, node.get("target", ""));
+                    if (!List.of("unlocked", "already_unlocked").contains(result))
+                        throw new IllegalArgumentException("Guide note unlock failed: " + result);
+                }
                 case "complete_anecdote" -> {
                     if (!AnecdoteRuntime.completeRecord(player, node.get("entry", ""), node.get("record", "")))
                         throw new IllegalArgumentException("Anecdote record is missing or not discovered");
@@ -366,8 +373,7 @@ public final class QuestEventGraphs {
             var player = server.getPlayerList().getPlayer(job.playerId());
             if (player == null) continue;
             var quest = job.binding().quest();
-            String focus = QuestFocus.current(player);
-            if (!focus.isBlank() && !focus.equals(quest.id())) {
+            if (!QuestFocus.allows(player, quest)) {
                 delayed.add(job);
                 continue;
             }

@@ -101,8 +101,7 @@ final class JourneyQuestPopupScreen extends AnimatedQuestScreen {
     @Override protected void renderContents(GuiGraphics g, int mouseX, int mouseY, float delta) {
         int x = panelLeft(), y = panelTop(), w = panelWidth();
         int h = panelHeight();
-        g.fill(x - 2, y - 2, x + w + 2, y + h + 2, 0xFFE0C99A);
-        g.fill(x, y, x + w, y + h, 0xFF27343D);
+        JournalOverlayArt.panel(g, x, y, w, h);
         if (quest == null) {
             g.drawString(font, Component.translatable("screen.xero_quest_journal.journey.quest_missing"),
                     x + 18, y + 24, 0xFFFFA6A6);
@@ -262,6 +261,7 @@ final class JourneyQuestPopupScreen extends AnimatedQuestScreen {
         return false;
     }
     @Override public boolean mouseScrolled(double x, double y, double h, double v) {
+        if (scrollLootTooltip(v)) return true;
         if (inputBlocked()) return true;
         if (x >= panelLeft() && x < panelLeft() + panelWidth()
                 && y >= bodyTop() && y < bodyBottom()) {

@@ -44,6 +44,10 @@ final class ActiveListRegression {
     }
 
     static boolean tick(Minecraft game) throws Exception {
+        return tick(game, false);
+    }
+
+    static boolean tick(Minecraft game, boolean keep1080p) throws Exception {
         if (--wait > 0) return false;
         switch (stage) {
             case 0 -> {
@@ -78,18 +82,24 @@ final class ActiveListRegression {
             case 2 -> {
                 capture(game, "journal-editor-lock");
                 checkTools(game);
-                game.getWindow().setWindowed(640, 480);
-                game.getWindow().setWidth(640);
-                game.getWindow().setHeight(480);
+                if (keep1080p) game.options.guiScale().set(4);
+                else {
+                    game.getWindow().setWindowed(640, 480);
+                    game.getWindow().setWidth(640);
+                    game.getWindow().setHeight(480);
+                }
                 game.resizeDisplay();
                 wait = 6;
             }
             case 3 -> {
                 checkTools(game);
                 capture(game, "journal-circular-tools-small");
-                game.getWindow().setWindowed(1920, 1080);
-                game.getWindow().setWidth(1920);
-                game.getWindow().setHeight(1080);
+                if (keep1080p) game.options.guiScale().set(2);
+                else {
+                    game.getWindow().setWindowed(1920, 1080);
+                    game.getWindow().setWidth(1920);
+                    game.getWindow().setHeight(1080);
+                }
                 game.resizeDisplay();
                 set(screen, "editMode", false);
                 screen.init(game, screen.width, screen.height);

@@ -70,7 +70,6 @@ public final class QuestRuntime {
         String focus = QuestFocus.current(player);
         if (!focusGroup.isBlank() && focus.isBlank()) return;
         for (var quest : QuestRepository.all()) {
-            if (!focusGroup.isBlank() && !QuestRepository.groupOf(quest.id()).equals(focusGroup)) continue;
             if (!focus.isBlank() && !focus.equals(quest.id())) continue;
             if (!QuestStructures.allowsProgress(player, quest)) continue;
             if (data.entry(player.getUUID(), quest) == null && triggersEnabled(data, player, quest)
@@ -245,8 +244,7 @@ public final class QuestRuntime {
         if (List.of("unlock", "lock").contains(action)) {
             if (action.equals("unlock")) {
                 data.unlock(player.getUUID(), quest);
-                if (!QuestFocus.group(player).isBlank()) QuestFocus.advance(player, "");
-                else autoTrackIfRelated(player, quest);
+                if (QuestFocus.group(player).isBlank()) autoTrackIfRelated(player, quest);
             }
             else {
                 data.lock(player.getUUID(), quest.progressKey());

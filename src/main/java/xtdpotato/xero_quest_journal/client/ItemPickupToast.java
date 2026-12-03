@@ -14,8 +14,6 @@ import java.util.List;
 public final class ItemPickupToast {
     private static final int MAX_VISIBLE = 4;
     private static final long LIFETIME = 4_200_000_000L;
-    private static final long ENTER = 320_000_000L;
-    private static final long SLOT_SHIFT = 220_000_000L;
     private static final ArrayDeque<Entry> entries = new ArrayDeque<>();
     private static long pausedAt;
 
@@ -121,12 +119,12 @@ public final class ItemPickupToast {
         graphics.pose().scale(groupScale, groupScale, 1);
         int rowsTop = headerHeight;
         long now = System.nanoTime();
-        boolean reduced = ClientPreferences.get().reducedMotion;
+        long motion = AnimatedQuestScreen.popupAnimationMillis() * 1_000_000L;
         List<Entry> snapshot = new ArrayList<>(entries);
 
         float headerAlpha = 0;
         for (Entry entry : snapshot)
-            headerAlpha = Math.max(headerAlpha, alpha(now - entry.startedAt, reduced));
+            headerAlpha = Math.max(headerAlpha, alpha(now - entry.startedAt, motion));
         if (headerAlpha > 0) {
             float headerScale = geometry.textScale() * 1.1F;
             String action = snapshot.getFirst().notice.action();
@@ -134,8 +132,8 @@ public final class ItemPickupToast {
                     Component.translatable("screen.xero_quest_journal.item_pickup." + (action.equals("submit") ? "submitted" : "title"))) * headerScale) + 20));
             int headerX = (width - headerWidth) / 2;
             int headerY = 0;
-            graphics.fillGradient(headerX, headerY, headerX + headerWidth, headerY + headerHeight - 5,
-                    fade(0x684A78A2, headerAlpha), fade(0x52334F75, headerAlpha));
+            JournalOverlayArt.ribbon(graphics, headerX, headerY, headerWidth, headerHeight - 3,
+                    headerAlpha, false);
             Component title = Component.translatable("screen.xero_quest_journal.item_pickup." + (action.equals("submit") ? "submitted" : "title"));
             graphics.pose().pushPose();
             graphics.pose().translate(headerX + headerWidth / 2F, headerY + headerHeight / 2F, 0);
@@ -148,24 +146,20 @@ public final class ItemPickupToast {
 
         for (Entry entry : snapshot) {
             long elapsed = now - entry.startedAt;
-            float alpha = alpha(elapsed, reduced);
+            float alpha = alpha(elapsed, motion);
             if (alpha <= 0) continue;
-            float enter = reduced ? 1 : smooth(Math.min(1, elapsed / (float) ENTER));
-            float shift = reduced ? 1 : smooth(Math.min(1,
-                    (now - entry.slotChangedAt) / (float) SLOT_SHIFT));
+            float enter = smooth(StatusToastRenderer.phase(elapsed, motion));
+            float shift = smooth(StatusToastRenderer.phase(now - entry.slotChangedAt, motion));
             int oldY = rowsTop + Math.max(0, entry.previousSlot) * rowHeight;
             int targetY = rowsTop + entry.slot * rowHeight;
             int y = Math.round(oldY + (targetY - oldY) * shift);
             int x = -Math.round((1 - enter) * 32);
             int rowRight = width;
 
-            graphics.fillGradient(x, y, rowRight, y + rowHeight - 2,
-                    fade(0x673A628C, alpha), fade(0x592E4E70, alpha));
-            graphics.fill(x, y, x + 2, y + rowHeight - 2, fade(0x9AA8C5DE, alpha));
-            graphics.fill(rowRight - 2, y + 1, rowRight, y + rowHeight - 3,
-                    fade(0x554D7EAA, alpha));
-            graphics.fill(x + 2, y + rowHeight - 3, rowRight - 2, y + rowHeight - 2,
-                    fade(0x555B85AA, alpha));
+            JournalOverlayArt.slab(graphics, x, y, rowRight - x, rowHeight - 2, 6,
+                    fade(JournalOverlayArt.panelColor(), alpha * .84F));
+            graphics.fill(x + 6, y + rowHeight - 4, rowRight - 6, y + rowHeight - 3,
+                    fade(JournalOverlayArt.edgeColor(), alpha));
 
             int progressLeft = x + 8;
             float requestedTextScale = geometry.textScale();
@@ -173,8 +167,8 @@ public final class ItemPickupToast {
             int progressWidth = Math.min(width * 2 / 5, Math.max(Math.min(76, width / 3), Math.round(game.font.width(progressLabel) * requestedTextScale) + 10));
             int progressHeight = rowHeight - 10;
             int progressTop = y + 5;
-            graphics.fillGradient(progressLeft, progressTop, progressLeft + progressWidth,
-                    progressTop + progressHeight, fade(0x9B5E55BA, alpha), fade(0x864251A0, alpha));
+            JournalOverlayArt.slab(graphics, progressLeft, progressTop, progressWidth, progressHeight, 4,
+                    fade(JournalOverlayArt.headerColor(), alpha));
             float progressScale = Math.min(requestedTextScale, (progressWidth - 8F) / Math.max(1, game.font.width(progressLabel)));
             graphics.pose().pushPose();
             graphics.pose().translate(progressLeft + progressWidth / 2F, progressTop + progressHeight / 2F, 0);
@@ -220,14 +214,10 @@ public final class ItemPickupToast {
         graphics.pose().popPose();
     }
 
-    private static float alpha(long elapsed, boolean reduced) {
+    private static float alpha(long elapsed, long motion) {
         if (elapsed < 0 || elapsed >= LIFETIME) return 0;
-        if (reduced) return elapsed < LIFETIME - 350_000_000L ? 1
-                : 1 - (elapsed - (LIFETIME - 350_000_000L)) / 350_000_000F;
-        if (elapsed < ENTER) return smooth(elapsed / (float) ENTER);
-        long fadeStart = LIFETIME - 420_000_000L;
-        if (elapsed < fadeStart) return 1;
-        return 1 - Math.clamp((elapsed - fadeStart) / 420_000_000F, 0, 1);
+        return Math.min(smooth(StatusToastRenderer.phase(elapsed, motion)),
+                StatusToastRenderer.phase(LIFETIME - elapsed, motion));
     }
 
     private static float smooth(float value) {

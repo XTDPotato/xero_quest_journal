@@ -17,10 +17,18 @@ import java.util.concurrent.CompletableFuture;
 final class JourneyEditingRegression {
     private static final String GROUP = "journey_edit_" + System.currentTimeMillis();
     private static final String CHAPTER = GROUP + "_chapter", SECOND = GROUP + "_second";
+    private static final String SILENT = GROUP + "_silent";
+    private static final String SOUND_A = "minecraft:block.note_block.chime", SOUND_B = "minecraft:block.note_block.bell";
+    private static final List<String> entrySounds = new ArrayList<>();
+    private static final net.minecraft.client.sounds.SoundEventListener soundListener = (sound, event, range) -> {
+        String id = sound.getLocation().toString();
+        if (id.equals(SOUND_A) || id.equals(SOUND_B)) entrySounds.add(id);
+    };
     private static final String A = GROUP + "_a", B = GROUP + "_b", HIDDEN = GROUP + "_hidden";
     private static final String IMAGE_A = "minecraft:textures/gui/title/background/panorama_0.png";
     private static final String IMAGE_B = "minecraft:textures/gui/title/background/panorama_1.png";
     private static int stage, wait;
+    private static int soundStage;
     private static CompletableFuture<Void> work;
     private static JourneyScreen journey;
     private static String music;
@@ -31,6 +39,7 @@ final class JourneyEditingRegression {
     static boolean tick(Minecraft game) throws Exception {
         if (--wait > 0) return false;
         wait = 6;
+        if (stage == 2 && Boolean.getBoolean("xero.journeyEntrySoundTest")) return testEntrySounds(game);
         switch (stage) {
             case 0 -> {
                 ClientPreferences.get().reducedMotion = true;
@@ -70,12 +79,21 @@ final class JourneyEditingRegression {
                         chapter.addProperty("group", GROUP); chapter.add("quests", gson.toJsonTree(List.of()));
                         chapter.add("journeyBackgrounds", gson.toJsonTree(List.of(
                                 new JourneyBackdrop(0, IMAGE_A, "image", 1, 0, 0, music))));
+                        if (Boolean.getBoolean("xero.journeyEntrySoundTest"))
+                            chapter.addProperty("journeyEntrySound", SOUND_A);
                         Files.writeString(group.resolve(CHAPTER + ".chapter.json"), chapter.toString());
+                        chapter.remove("journeyEntrySound");
                         chapter.addProperty("id", SECOND); chapter.addProperty("name", "Empty chapter");
                         chapter.add("journeyTimeline", gson.toJsonTree(new JourneyTimeline(Map.of(), List.of(), true, true)));
                         chapter.add("journeyBackgrounds", gson.toJsonTree(List.of(
                                 new JourneyBackdrop(0, IMAGE_B, "image", 1, 0, 0, music))));
                         Files.writeString(group.resolve(SECOND + ".chapter.json"), chapter.toString());
+                        if (Boolean.getBoolean("xero.journeyEntrySoundTest")) {
+                            chapter.addProperty("id", SILENT);
+                            chapter.addProperty("name", "Silent chapter");
+                            chapter.remove("journeyBackgrounds");
+                            Files.writeString(group.resolve(SILENT + ".chapter.json"), chapter.toString());
+                        }
                         QuestRepository.reload();
                         String added = GROUP + "_new";
                         require(QuestAuthoring.create(player, new QuestAuthoring.Request(QuestAuthoring.Kind.TASK,
@@ -278,9 +296,156 @@ final class JourneyEditingRegression {
         return false;
     }
 
+    private static boolean testEntrySounds(Minecraft game) throws Exception {
+        require(game.getMainRenderTarget().width == 1920 && game.getMainRenderTarget().height == 1080,
+                "Tab sounds must be tested at 1920 x 1080");
+        switch (soundStage) {
+            case 0 -> {
+                game.getSoundManager().addListener(soundListener);
+                clickTab(SECOND);
+                require(chapterId().equals(SECOND) && entrySounds.isEmpty(), "Legacy tab played an entry sound");
+                openSoundEditor();
+                soundField().setValue("minecraft:missing_journey_test_sound");
+                button("journey-chapter-save").onPress();
+                require(game.screen != journey && !field(game.screen, "error").equals(""),
+                        "Missing sound event was saved");
+                button("journey-chapter-sound-picker").onPress();
+                require(game.screen instanceof QuestValuePickerScreen, "Sound picker did not open");
+                @SuppressWarnings("unchecked") var choices =
+                        (List<QuestValuePickerScreen.Option>) field(game.screen, "candidates");
+                require(choices.stream().anyMatch(option -> option.value().equals(SOUND_B)), "Sound picker omitted bell");
+                game.screen.onClose();
+            }
+            case 1 -> {
+                if (game.screen instanceof QuestValuePickerScreen) return false;
+                soundField().setValue(SOUND_B);
+                button("journey-chapter-sound-preview").onPress();
+                require(entrySounds.equals(List.of(SOUND_B)), "Preview played the wrong sound");
+                entrySounds.clear();
+            }
+            case 2 -> {
+                capture(game, "journey-entry-sound-editor-1920");
+                button("journey-chapter-save").onPress();
+            }
+            case 3 -> {
+                if (game.screen != journey || field(journey, "pending") != null) return false;
+                require(entrySounds.isEmpty(), "Saving or reopening the timeline replayed entry audio");
+                require(QuestRepository.chapters().stream().anyMatch(c -> c.id().equals(SECOND)
+                        && c.entrySound().equals(SOUND_B)), "Saved sound did not survive repository reload");
+                require(QuestCatalog.decode(QuestCatalog.serverJson()).chapters().stream()
+                        .anyMatch(c -> c.id().equals(SECOND) && c.entrySound().equals(SOUND_B)),
+                        "Remote catalog lost the configured sound");
+                require(chapter(SECOND).entrySound().equals(SOUND_B), "Saved sound was not synced");
+                openSoundEditor();
+                require(soundField().getValue().equals(SOUND_B), "Reopened editor lost saved sound");
+                game.screen.onClose();
+            }
+            case 4 -> {
+                if (game.screen != journey) return false;
+                journey.keyPressed(org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE, 0, 0);
+                clickTab(CHAPTER);
+                clickTab(SECOND);
+                clickTab(CHAPTER);
+                clickTab(CHAPTER);
+                require(entrySounds.equals(List.of(SOUND_A, SOUND_B, SOUND_A)), "Click or same-tab sound count");
+                dragTimeline(-10);
+                require(chapterId().equals(CHAPTER), "Small drag unexpectedly changed the active tab");
+                require(entrySounds.size() == 3, "Drag within tab replayed its sound");
+                swipeTo(SECOND);
+                swipeTo(CHAPTER);
+                require(entrySounds.equals(List.of(SOUND_A, SOUND_B, SOUND_A, SOUND_B, SOUND_A)),
+                        "Both timeline swipe directions must play only the destination sound");
+                clickTab(SILENT);
+                require(chapterId().equals(SILENT) && entrySounds.size() == 5, "Silent tab played an entry sound");
+            }
+            case 5 -> {
+                require(entrySounds.size() == 5, "Rendering replayed an entry sound");
+                clickTab(CHAPTER);
+                ClientPreferences.get().reducedMotion = false;
+                clickTab(SECOND);
+                clickTab(SECOND);
+                require((int) field(journey, "navigationChapter") == index(SECOND),
+                        "Repeated click cancelled active chapter animation");
+            }
+            case 6 -> {
+                if ((int) field(journey, "navigationChapter") >= 0) return false;
+                require(chapterId().equals(SECOND) && entrySounds.equals(
+                        List.of(SOUND_A, SOUND_B, SOUND_A, SOUND_B, SOUND_A, SOUND_A, SOUND_B)),
+                        "Animated switch and repeat click replayed audio");
+                ClientPreferences.get().reducedMotion = true;
+                openSoundEditor();
+                soundField().setValue("");
+                button("journey-chapter-save").onPress();
+            }
+            case 7 -> {
+                if (game.screen != journey || field(journey, "pending") != null) return false;
+                require(chapter(SECOND).entrySound().isEmpty(), "Clearing the sound did not persist");
+                clickTab(SILENT);
+                clickTab(SECOND);
+                require(entrySounds.size() == 7, "Cleared or unconfigured tab played a sound");
+                game.getSoundManager().removeListener(soundListener);
+                return true;
+            }
+            default -> throw new AssertionError("Journey sound stage " + soundStage);
+        }
+        soundStage++;
+        return false;
+    }
+
+    private static void openSoundEditor() throws Exception {
+        if (!(boolean) field(journey, "editing")) button("journey-edit-layout").onPress();
+        double x = tabX(chapterId()), y = (int) invoke(journey, "tabsTop", new Class<?>[]{}) + 12;
+        journey.mouseClicked(x, y, 1);
+        @SuppressWarnings("unchecked") var menu = (List<StyledButton>) field(journey, "menu");
+        menu.stream().filter(b -> b.styleId().equals("journey-menu-entry_sound")).findFirst().orElseThrow().onPress();
+    }
+
+    private static net.minecraft.client.gui.components.EditBox soundField() {
+        return Minecraft.getInstance().screen.children().stream()
+                .filter(net.minecraft.client.gui.components.EditBox.class::isInstance)
+                .map(net.minecraft.client.gui.components.EditBox.class::cast).skip(2).findFirst().orElseThrow();
+    }
+
+    private static double tabX(String id) throws Exception {
+        int left = (int) invoke(journey, "tabsLeft", new Class<?>[]{});
+        int width = (int) invoke(journey, "tabWidth", new Class<?>[]{});
+        return left + (index(id) + .5) * width - scroll("tabs");
+    }
+
+    private static void clickTab(String id) throws Exception {
+        double x = tabX(id), y = (int) invoke(journey, "tabsTop", new Class<?>[]{}) + 12;
+        int left = (int) invoke(journey, "tabsLeft", new Class<?>[]{});
+        int right = (int) invoke(journey, "tabsRight", new Class<?>[]{});
+        if (x < left || x >= right) {
+            journey.mouseScrolled((left + right) / 2.0, y, 0, ((left + right) / 2.0 - x) / 64);
+            invoke(field(journey, "tabs"), "advance", new Class<?>[]{double.class, boolean.class}, 0.016, true);
+            x = tabX(id);
+        }
+        journey.mouseClicked(x, y, 0);
+        journey.mouseReleased(x, y, 0);
+        require(chapterId().equals(id), "Tab click did not reach " + id);
+    }
+
+    private static void swipeTo(String id) throws Exception {
+        double goal = (double) invoke(journey, "chapterPosition", new Class<?>[]{int.class}, index(id));
+        double scale = (double) invoke(journey, "scale", new Class<?>[]{});
+        dragTimeline((scroll("timelineX") - goal - 6) * scale);
+        require(chapterId().equals(id), "Timeline swipe did not reach " + id);
+    }
+
+    private static void dragTimeline(double distance) {
+        double x = distance < 0 ? journey.width - 60 : 60, y = journey.height / 2.0;
+        journey.mouseClicked(x, y, 0);
+        journey.mouseDragged(x + distance, y, 0, distance, 0);
+        journey.mouseReleased(x + distance, y, 0);
+    }
+
     private static QuestCatalog.Chapter chapter() throws Exception {
+        return chapter(CHAPTER);
+    }
+    private static QuestCatalog.Chapter chapter(String id) throws Exception {
         @SuppressWarnings("unchecked") var chapters = (List<QuestCatalog.Chapter>) field(journey, "chapters");
-        return chapters.get(index(CHAPTER));
+        return chapters.get(index(id));
     }
     private static String chapterId() throws Exception {
         @SuppressWarnings("unchecked") var chapters = (List<QuestCatalog.Chapter>) field(journey, "chapters");

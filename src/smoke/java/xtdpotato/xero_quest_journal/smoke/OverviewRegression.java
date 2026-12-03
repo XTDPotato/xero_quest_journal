@@ -4,6 +4,7 @@ import com.google.gson.Gson;
 import com.mojang.authlib.GameProfile;
 import io.netty.buffer.Unpooled;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.InputType;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.EditBox;
@@ -36,6 +37,8 @@ final class OverviewRegression {
     private static QuestUiTheme originalTheme;
     private static boolean originalMotion;
     private static QuestScreen screen;
+    private static StyledButton journey;
+    private static int rowLeft, rowTop, rowWidth, rowHeight;
 
     static boolean tick(Minecraft game) throws Exception {
         if (--wait > 0) return false;
@@ -45,7 +48,7 @@ final class OverviewRegression {
                 ClientPreferences.get().reducedMotion = true;
                 game.options.pauseOnLostFocus = false;
                 game.options.guiScale().set(2);
-                GLFW.glfwSetWindowSize(game.getWindow().getWindow(), 1440, 900);
+                GLFW.glfwSetWindowSize(game.getWindow().getWindow(), 1920, 1080);
                 game.resizeDisplay();
                 var server = game.getSingleplayerServer();
                 work = CompletableFuture.runAsync(() -> {
@@ -102,18 +105,18 @@ final class OverviewRegression {
                 if (!ClientQuestProgress.overviewImage().equals(DEFAULT)) return false;
                 require(game.screen == screen, "Live background update replaced overview screen");
                 capture(game, "overview-background-default");
-                GLFW.glfwSetWindowSize(game.getWindow().getWindow(), 640, 480);
+                game.options.guiScale().set(4);
                 game.resizeDisplay();
             }
             case 8 -> {
                 checkLayout(game);
-                capture(game, "overview-background-small");
+                capture(game, "overview-background-scale4");
                 button(game, "overview-anecdotes");
                 require(game.screen instanceof AnecdoteScreen,
                         "Anecdote Chronicle category button did not open the chronicle");
                 game.setScreen(screen);
                 button(game, "overview-journal");
-                require(game.screen instanceof QuestScreen && !(boolean) field(game.screen, "overviewMode"),
+                require(game.screen.getClass().getSimpleName().equals("GuideNotesScreen"),
                         "Guide notes navigation failed");
                 game.player.setPermissionLevel(0);
                 game.setScreen(QuestScreen.overview(null));
@@ -129,6 +132,82 @@ final class OverviewRegression {
                 }, server);
             }
             case 9 -> {
+                if (!work.isDone()) return false;
+                work.join();
+                game.options.languageCode = "zh_cn";
+                game.getLanguageManager().setSelected("zh_cn");
+                work = game.reloadResourcePacks();
+            }
+            case 10 -> {
+                if (!work.isDone()) return false;
+                work.join();
+                var server = game.getSingleplayerServer();
+                work = CompletableFuture.runAsync(() -> QuestRepository.apply(new QuestRepository.Scan(
+                        List.of(), List.of(), List.of(), Map.of(), Map.of(), QuestRepository.unlockLayout(),
+                        QuestRepository.journalOrder(), List.of(), QuestRepository.revision(), QuestRepository.scan().root())), server);
+            }
+            case 11 -> {
+                if (!work.isDone()) return false;
+                work.join();
+                moveCursor(game, 0, 0);
+                screen = QuestScreen.overview(null);
+                game.setScreen(screen);
+            }
+            case 12 -> {
+                require(!find(game, "overview-feature-empty").active, "Empty page is keyboard-selectable");
+                checkLayout(game);
+                capture(game, "overview-empty-scale4");
+                game.options.guiScale().set(2);
+                game.resizeDisplay();
+            }
+            case 13 -> {
+                checkLayout(game);
+                capture(game, "overview-empty-scale2");
+                ClientPreferences.get().reducedMotion = false;
+                game.setLastInputType(InputType.MOUSE);
+                journey = find(game, "overview-main");
+                rowLeft = journey.getX();
+                rowTop = journey.getY();
+                rowWidth = journey.getWidth();
+                rowHeight = journey.getHeight();
+                moveCursor(game, rowLeft + rowWidth / 2F, rowTop + rowHeight / 2F);
+            }
+            case 14 -> {
+                require(lift(journey) > .95 && outline(journey).position() == 1, "Hover did not settle");
+                require(journey.getX() == rowLeft && journey.getY() == rowTop
+                        && journey.getWidth() == rowWidth && journey.getHeight() == rowHeight,
+                        "Hover changed the logical row bounds");
+                capture(game, "overview-category-hover");
+                require(screen.mouseClicked(rowLeft + rowWidth / 2F, rowTop + rowHeight / 2F, 0),
+                        "Category did not accept mouse press");
+                require(game.screen == screen && !screen.isClosing(), "Mouse press navigated before release");
+            }
+            case 15 -> {
+                require(lift(journey) < .02 && outline(journey).position() == 1,
+                        "Held row did not return to base size with its outline");
+                capture(game, "overview-category-pressed");
+                moveCursor(game, 0, 0);
+                screen.mouseReleased(0, 0, 0);
+                require(game.screen == screen && !screen.isClosing(), "Release outside opened the category");
+            }
+            case 16 -> {
+                require(lift(journey) < .02 && outline(journey).position() == 0,
+                        "Exited row did not clear its hover state");
+                game.setLastInputType(InputType.KEYBOARD_TAB);
+                screen.setFocused(journey);
+            }
+            case 17 -> {
+                require(outline(journey).position() == 1, "Keyboard focus did not highlight the entry");
+                screen.keyPressed(GLFW.GLFW_KEY_ENTER, 0, 0);
+                require(game.screen == screen && !screen.isClosing(), "Key press navigated before release");
+                screen.keyReleased(GLFW.GLFW_KEY_ENTER, 0, 0);
+            }
+            case 18 -> {
+                if (!(game.screen instanceof JourneyScreen)) return false;
+                var server = game.getSingleplayerServer();
+                work = CompletableFuture.runAsync(QuestRepository::reload, server);
+            }
+            case 19 -> {
                 if (!work.isDone()) return false;
                 work.join();
                 ClientPreferences.get().reducedMotion = originalMotion;
@@ -209,10 +288,10 @@ final class OverviewRegression {
             require(widget.getX() >= 0 && widget.getY() >= 0 && widget.getRight() <= game.screen.width
                     && widget.getBottom() <= game.screen.height, "Overview widget outside viewport");
         }
-        var feature = find(game, "overview-feature");
+        var feature = find(game, "overview-feature" + (field(game.screen, "selected") == null ? "-empty" : ""));
         var first = find(game, "overview-main");
         var last = find(game, "overview-anecdotes");
-        require(first.getY() == feature.getY() && last.getBottom() <= feature.getBottom()
+        require(first.getY() == feature.getY() && last.getBottom() == feature.getBottom()
                         && first.getX() > feature.getRight(), "Overview columns do not align");
         long anecdoteEntries = game.screen.children().stream().filter(StyledButton.class::isInstance)
                 .map(StyledButton.class::cast)
@@ -261,9 +340,28 @@ final class OverviewRegression {
         method.setAccessible(true);
         return (int) method.invoke(button);
     }
+    private static double lift(StyledButton button) throws Exception {
+        Object lift = field(button, "lift");
+        var position = lift.getClass().getDeclaredMethod("position");
+        position.setAccessible(true);
+        return (double) position.invoke(lift);
+    }
+    private static UiMotion outline(StyledButton button) throws Exception {
+        return (UiMotion) field(button, "outline");
+    }
+    private static void moveCursor(Minecraft game, double x, double y) throws Exception {
+        double scale = game.getWindow().getGuiScale();
+        GLFW.glfwSetCursorPos(game.getWindow().getWindow(), x * scale, y * scale);
+        for (String coordinate : List.of("xpos", "ypos")) {
+            var field = game.mouseHandler.getClass().getDeclaredField(coordinate);
+            field.setAccessible(true);
+            field.setDouble(game.mouseHandler, (coordinate.equals("xpos") ? x : y) * scale);
+        }
+    }
     private static void capture(Minecraft game, String name) throws Exception {
         Files.createDirectories(Path.of("..", "build", "verification"));
         try (var image = Screenshot.takeScreenshot(game.getMainRenderTarget())) {
+            require(image.getWidth() == 1920 && image.getHeight() == 1080, "Expected 1920x1080 framebuffer");
             image.writeToFile(Path.of("..", "build", "verification", name + ".png"));
         }
     }

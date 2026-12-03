@@ -5,13 +5,16 @@ import net.minecraft.network.chat.Component;
 
 import java.util.ArrayList;
 
-/** Circular mailbox favorite control with a native renderer for the editable animation source. */
+/** Circular favorite control with native star, loading dots and ripple. */
 public final class MailFavoriteButton extends StyledButton {
     private static final float LOADING_END = .72F;
     private boolean starred;
     private boolean targetStarred;
     private boolean animationFromStarred;
     private long animationStart;
+    private double previewProgress = -1;
+    private String previewEvent;
+    private final MailboxMotion.Phase hover = new MailboxMotion.Phase(), press = new MailboxMotion.Phase();
 
     public MailFavoriteButton(int x, int y, int size, boolean starred, OnPress action,
                               ButtonStyleSheet styles) {
@@ -34,6 +37,8 @@ public final class MailFavoriteButton extends StyledButton {
         targetStarred = previous.targetStarred;
         animationFromStarred = previous.animationFromStarred;
         animationStart = previous.animationStart;
+        hover.copyFrom(previous.hover);
+        press.copyFrom(previous.press);
     }
 
     public void setStarred(boolean value) {
@@ -46,7 +51,7 @@ public final class MailFavoriteButton extends StyledButton {
 
     public boolean animationPlaying() {
         if (animationStart <= 0) return false;
-        return progress(MailboxAnimationStore.style(targetStarred ? "favorite" : "unfavorite")) < 1;
+        return progress() < 1;
     }
 
     public void trigger(boolean value) {
@@ -56,18 +61,34 @@ public final class MailFavoriteButton extends StyledButton {
         animationStart = System.nanoTime();
     }
 
+    void previewEvent(String event, double progress) {
+        previewEvent = event;
+        if (event.equals("favorite") || event.equals("unfavorite")) {
+            animationFromStarred = event.equals("unfavorite");
+            previewProgress = progress;
+        }
+    }
+
+    @Override protected PopupAnimationProfile.Transform visualMotion(long now) {
+        var result = hover.move("hover", isHovered() && active, now);
+        result = MailboxMotion.combine(result, press.move("press", pressed() && active, now));
+        double progress = progress();
+        return animationStart == 0 || progress >= 1 ? result
+                : MailboxMotion.combine(result, MailboxMotion.sample(targetStarred ? "favorite" : "unfavorite", progress));
+    }
+
     @Override
     protected void renderSurface(GuiGraphics graphics, ButtonStyle style, int background, int border) {
         MailboxAnimationStore.Style animation = MailboxAnimationStore.style(targetStarred ? "favorite" : "unfavorite");
-        int color = active && pressed()
+        int color = "press".equals(previewEvent) || active && pressed()
                 ? MailboxAnimationStore.style("press").buttonPressedColor()
                 : active && isHovered() ? MailboxAnimationStore.style("hover").buttonHoverColor() : animation.buttonColor();
-        circle(graphics, getX(), getY(), getWidth(), color);
+        circle(graphics, getX(), getY(), getWidth(), motionColor(color));
         if (style.borderWidth() > 0) {
-            ring(graphics, getX() + 1, getY() + 1, getWidth() - 2, animation.buttonBorderColor(),
+            ring(graphics, getX() + 1, getY() + 1, getWidth() - 2, motionColor(animation.buttonBorderColor()),
                     Math.min(2, style.borderWidth()));
         }
-        float progress = progress(animation);
+        float progress = progress();
         if (progress <= 0 || progress >= 1) return;
         if (progress < LOADING_END
                 && MailboxAnimationStore.hasPart(targetStarred ? "favorite" : "unfavorite", "dots"))
@@ -81,8 +102,9 @@ public final class MailFavoriteButton extends StyledButton {
     protected void renderContent(GuiGraphics graphics, ButtonStyle style, int text) {
         MailboxAnimationStore.Style animation = MailboxAnimationStore.style(targetStarred ? "favorite" : "unfavorite");
         if (!MailboxAnimationStore.hasPart(targetStarred ? "favorite" : "unfavorite", "star")) return;
-        float progress = progress(animation);
-        if (progress > 0 && progress < LOADING_END) return;
+        float progress = progress();
+        if (progress < LOADING_END && MailboxAnimationStore.hasPart(targetStarred ? "favorite" : "unfavorite", "dots")
+                && animation.dotCount() > 0) return;
         float transition = transitionProgress(progress);
         float pulse = transition > 0 && transition < 1 ? (float) Math.sin(transition * Math.PI) : 0;
         float scale = 1.0F + (animation.starScale() - 1.0F) * pulse;
@@ -94,19 +116,15 @@ public final class MailFavoriteButton extends StyledButton {
         int newColor = targetStarred ? animation.starColor() : animation.starEmptyColor();
         int color = progress > 0 && progress < 1
                 ? blend(oldColor, newColor, easeInOut(transition)) : newColor;
-        drawStar(graphics, centerX, centerY, size / 2.0F, size * .21F, color, filled);
+        drawStar(graphics, centerX, centerY, size / 2.0F, size * .21F, motionColor(color), filled);
     }
 
-    private float progress(MailboxAnimationStore.Style animation) {
-        if (animationStart <= 0) return 0;
-        if (animation.durationMillis() <= 0) return 1;
-        float value = Math.clamp((System.nanoTime() - animationStart) / (animation.durationMillis() * 1_000_000.0F),
-                0.0F, 1.0F);
-        return value;
+    private float progress() {
+        if (previewProgress >= 0) return (float) previewProgress;
+        return (float) MailboxMotion.progress(targetStarred ? "favorite" : "unfavorite", animationStart, System.nanoTime());
     }
 
     private void renderDots(GuiGraphics graphics, MailboxAnimationStore.Style animation, float progress) {
-        float loading = Math.clamp(progress / LOADING_END, 0, 1);
         int count = Math.clamp(animation.dotCount(), 0, 3);
         int dotSize = Math.max(2, getWidth() / 7);
         int spacing = dotSize + Math.max(1, getWidth() / 14);
@@ -118,7 +136,7 @@ public final class MailFavoriteButton extends StyledButton {
             int alpha = Math.round(255 * brightness);
             int x = firstX + index * spacing;
             circle(graphics, x - dotSize / 2, centerY - dotSize / 2, dotSize,
-                    withAlpha(animation.dotColor(), alpha));
+                    motionColor(withAlpha(animation.dotColor(), alpha)));
         }
     }
 
@@ -130,7 +148,7 @@ public final class MailFavoriteButton extends StyledButton {
         int centerY = getBottom() - 2;
         int alpha = Math.round(180 * (1 - eased));
         ring(graphics, centerX - diameter / 2, centerY - diameter / 2, diameter,
-                withAlpha(animation.rippleColor(), alpha), Math.max(1, Math.round(2 * (1 - eased))));
+                motionColor(withAlpha(animation.rippleColor(), alpha)), Math.max(1, Math.round(2 * (1 - eased))));
     }
 
     static float transitionProgress(float progress) {

@@ -366,39 +366,31 @@ final class MailboxRegression {
                 }
                 require(game.screen instanceof MailboxAnimationEditorScreen, "Mailbox animation editor did not open");
                 var editor = (MailboxAnimationEditorScreen) game.screen;
-                var source = (net.minecraft.client.gui.components.MultiLineEditBox) field(editor, "source");
-                require(source.getValue().contains("--star-scale"), "Favorite CSS source missing");
-                String favoriteCss = source.getValue();
+                String favoriteCss = MailboxAnimationStore.animation("favorite").css;
                 @SuppressWarnings("unchecked")
                 var eventChoice = (StyledChoiceButton<String>) find(game, "mail-animation-event");
                 eventChoice.select("row_hover");
-                source = (net.minecraft.client.gui.components.MultiLineEditBox) field(editor, "source");
-                require(source.getValue().contains(".mail-row:hover")
-                                && !source.getValue().contains("--star-scale"),
-                        "Changing the selected animation event kept the previous source editor");
-                require(find(game, "mail-animation-play") != null,
+                require(field(editor, "event").equals("row_hover"), "Mailbox event picker did not change the timeline");
+                require(find(game, "mail-animation-preview") != null,
                         "Mailbox animation editor has no play-preview control");
-                find(game, "mail-animation-play").onPress();
+                find(game, "mail-animation-preview").onPress();
                 require((boolean) field(editor, "playing"),
                         "Mailbox animation preview did not start from the play button");
                 ((StyledChoiceButton<String>) find(game, "mail-animation-event")).select("favorite");
-                source = (net.minecraft.client.gui.components.MultiLineEditBox) field(editor, "source");
-                require(source.getValue().equals(favoriteCss),
-                        "Changing events overwrote the original favorite animation");
-                source.setValue(source.getValue().replace("--star-scale:1.42", "--star-scale:1.37"));
+                require(MailboxAnimationStore.animation("favorite").css.equals(favoriteCss),
+                        "Changing events overwrote the legacy favorite style");
+                var duration = (net.minecraft.client.gui.components.EditBox) field(editor, "durationInput");
+                duration.setValue("437");
                 find(game, "mail-animation-save").onPress();
             }
             case 24 -> {
                 require(game.screen instanceof MailboxScreen, "Mailbox animation editor did not save");
-                require(MailboxAnimationStore.animation("favorite").css.contains("--star-scale:1.37"),
-                        "Saved favorite animation source was not applied");
                 game.setScreen(new MailboxAnimationEditorScreen(game.screen));
             }
             case 25 -> {
                 if (game.screen instanceof MailboxAnimationEditorScreen editor) {
-                    var source = (net.minecraft.client.gui.components.MultiLineEditBox) field(editor, "source");
-                    require(source.getValue().contains("--star-scale:1.37"),
-                            "Saved favorite animation source was not persisted");
+                    require((int) field(editor, "millis") == 437,
+                            "Saved favorite animation duration was not persisted");
                     if (!editor.isClosing()) {
                         find(game, "mail-animation-cancel").onPress();
                         wait = 1;
@@ -451,11 +443,11 @@ final class MailboxRegression {
                 game.screen.onClose();
                 require((Boolean) field(game.screen, "confirmClose"), "Composer did not ask to save a draft");
                 var composer = game.screen;
-                int dialogWidth = Math.max(120, composer.width / 2);
-                int dialogHeight = Math.max(112, composer.height / 2);
-                int part = (dialogWidth - 24) / 3;
-                double cx = (composer.width - dialogWidth) / 2.0 + 8 + part / 2.0;
-                double cy = (composer.height - dialogHeight) / 2.0 + dialogHeight - 22;
+                var dialog = invoke(composer, "draftDialog");
+                var buttonX = dialog.getClass().getDeclaredMethod("buttonX", int.class);
+                buttonX.setAccessible(true);
+                double cx = (int) buttonX.invoke(dialog, 0) + (int) invoke(dialog, "buttonWidth") / 2.0;
+                double cy = (int) invoke(dialog, "buttonY") + 11;
                 composer.mouseClicked(cx, cy, 0);
                 require((boolean) field(composer, "confirmClose") && game.screen == composer,
                         "Composer close confirmation acted on press");
@@ -655,8 +647,7 @@ final class MailboxRegression {
             case 47 -> {
                 require(XeroTips.currentMessage() != null, "Notification vanished on another screen");
                 capture(game, "mailbox-tip-over-inventory");
-                GLFW.glfwSetWindowSize(game.getWindow().getWindow(), 1440, 900);
-                game.options.guiScale().set(3);
+                game.options.guiScale().set(4);
                 game.options.languageCode = "zh_cn";
                 game.getLanguageManager().setSelected("zh_cn");
                 game.reloadResourcePacks();
@@ -765,7 +756,7 @@ final class MailboxRegression {
             }
             case 50 -> {
                 capture(game, "mailbox-reference-help");
-                assertDialogCoversRewards(game, 0x424A5C);
+                assertDialogCoversRewards(game);
                 game.screen.keyPressed(GLFW.GLFW_KEY_ESCAPE, 0, 0);
                 click(game, "mail-favorite-box");
             }
@@ -793,10 +784,12 @@ final class MailboxRegression {
             }
             case 53 -> {
                 capture(game, "mailbox-reference-keepsake-delete");
-                assertDialogCoversRewards(game, 0xFFFFFC);
+                assertDialogCoversRewards(game);
                 var confirm = find(game, "mail-confirm");
-                RewardCardAssertions.circularConfirm(game, game.screen,
-                        confirm.getX(), confirm.getY(), confirm.getHeight());
+                var cancel = find(game, "mail-cancel");
+                require(confirm.getY() == cancel.getY() && confirm.getWidth() == cancel.getWidth()
+                                && confirm.getX() >= cancel.getRight() + 8,
+                        "Confirmation actions are not aligned or are overlapping");
                 click(game, "mail-cancel");
                 require(ClientMailbox.messages().stream().anyMatch(mail -> mail.id().equals("keepsake_ui_39")),
                         "Cancel deleted the keepsake");
@@ -930,8 +923,10 @@ final class MailboxRegression {
         }
     }
 
-    private static void assertDialogCoversRewards(Minecraft game, int background) throws Exception {
+    private static void assertDialogCoversRewards(Minecraft game) throws Exception {
         var screen = (MailboxScreen) game.screen;
+        var overlay = Class.forName("xtdpotato.xero_quest_journal.client.JournalOverlayArt");
+        int background = (int) invokeStatic(overlay, "panelColor", new Class<?>[0]) & 0xFFFFFF;
         var attachmentTop = MailboxScreen.class.getDeclaredMethod("attachmentTop", MailboxRuntime.View.class);
         attachmentTop.setAccessible(true);
         int y = (int) attachmentTop.invoke(screen, field(screen, "selected"));

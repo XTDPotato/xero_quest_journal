@@ -18,6 +18,9 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import xtdpotato.xero_quest_journal.core.io.QuestRepository;
 import xtdpotato.xero_quest_journal.core.mailbox.MailboxRuntime;
 import xtdpotato.xero_quest_journal.core.network.QuestNetwork;
+import xtdpotato.xero_quest_journal.core.network.GuideNoteNetwork;
+import xtdpotato.xero_quest_journal.core.network.NotificationSoundNetwork;
+import xtdpotato.xero_quest_journal.core.runtime.QuestProgressData;
 
 import java.util.Collection;
 import java.util.List;
@@ -61,6 +64,8 @@ public final class QuestCommand {
                 .then(configCommands())
                 .then(editModeCommand())
                 .then(dailyCommands())
+                .then(guideNoteCommands())
+                .then(notificationSoundCommands())
                 .then(generateCommand())
                 .then(Commands.literal("locate").then(Commands.argument("id", StringArgumentType.word())
                         .executes(context -> {
@@ -81,6 +86,62 @@ public final class QuestCommand {
                 .then(mailCommands()));
         dispatcher.register(toastCommand());
         dispatcher.register(anecdoteCommand());
+    }
+
+    private static LiteralArgumentBuilder<CommandSourceStack> guideNoteCommands() {
+        return Commands.literal("guide_note").requires(source -> source.hasPermission(2))
+                .then(Commands.literal("unlock").then(Commands.argument("id", StringArgumentType.word())
+                        .suggests((context, builder) -> {
+                            try {
+                                return net.minecraft.commands.SharedSuggestionProvider.suggest(
+                                        xtdpotato.xero_quest_journal.core.io.GuideNoteStore.read(context.getSource().getServer())
+                                                .stream().filter(note -> note.requiresUnlock()).map(note -> note.id()), builder);
+                            } catch (java.io.IOException | RuntimeException error) {
+                                return builder.buildFuture();
+                            }
+                        })
+                        .executes(context -> unlockGuideNotes(context.getSource(),
+                                StringArgumentType.getString(context, "id"),
+                                List.of(context.getSource().getPlayerOrException())))
+                        .then(Commands.argument("players", EntityArgument.players())
+                                .executes(context -> unlockGuideNotes(context.getSource(),
+                                        StringArgumentType.getString(context, "id"),
+                                        EntityArgument.getPlayers(context, "players"))))));
+    }
+
+    private static int unlockGuideNotes(CommandSourceStack source, String id, Collection<ServerPlayer> players) {
+        int count = 0;
+        for (ServerPlayer player : players) {
+            String result = GuideNoteNetwork.unlock(player, id);
+            if (result.equals("unlocked")) count++;
+            else if (!result.equals("already_unlocked")) {
+                source.sendFailure(Component.translatable("command.xero_quest_journal.guide_note." + result, id));
+                return count;
+            }
+        }
+        int changed = count;
+        source.sendSuccess(() -> Component.translatable("command.xero_quest_journal.guide_note.unlocked", id, changed), false);
+        return changed;
+    }
+
+    private static LiteralArgumentBuilder<CommandSourceStack> notificationSoundCommands() {
+        var command = Commands.literal("notification_sound").requires(source -> source.hasPermission(2));
+        for (String kind : List.of("guide", "mail")) {
+            var channel = Commands.literal(kind);
+            for (String sound : NotificationSoundNetwork.SERVER_CHOICES) {
+                channel.then(Commands.literal(sound).executes(context -> {
+                    var source = context.getSource();
+                    var server = source.getServer();
+                    QuestProgressData.global(server).notificationSound(kind, sound);
+                    server.getPlayerList().getPlayers().forEach(NotificationSoundNetwork::send);
+                    source.sendSuccess(() -> Component.translatable("command.xero_quest_journal.notification_sound",
+                            kind, sound), false);
+                    return 1;
+                }));
+            }
+            command.then(channel);
+        }
+        return command;
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> anecdoteCommand() {
@@ -252,25 +313,42 @@ public final class QuestCommand {
                                 return 0;
                             }
                             source.sendSuccess(() -> Component.translatable(
-                                    "command.xero_quest_journal.delete_generated_done", result.tasks()), true);
-                            return result.tasks();
+                                    "command.xero_quest_journal.delete_generated_done",
+                                    result.tasks(), result.anecdotes()), true);
+                            return result.total();
                         })));
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> editModeCommand() {
-        return Commands.literal("edit_mode").requires(source -> source.hasPermission(2))
+        return Commands.literal("edit_mode")
+                .requires(source -> source.hasPermission(2) || isQuestBookHost(source))
+                .then(Commands.literal("self")
+                        .requires(source -> source.getPlayer() != null)
+                        .then(Commands.argument("enabled", BoolArgumentType.bool()).executes(context -> {
+                            setEditMode(context.getSource().getPlayerOrException(),
+                                    BoolArgumentType.getBool(context, "enabled"));
+                            return 1;
+                        })))
                 .then(Commands.argument("targets", EntityArgument.players())
+                        .requires(source -> source.hasPermission(2))
                         .then(Commands.argument("enabled", BoolArgumentType.bool())
                                 .executes(context -> {
                                     boolean enabled = BoolArgumentType.getBool(context, "enabled");
                                     var targets = EntityArgument.getPlayers(context, "targets");
-                                    for (ServerPlayer target : targets) {
-                                        target.getPersistentData().putBoolean(MailboxRuntime.EDIT_MODE_KEY, enabled);
-                                        PacketDistributor.sendToPlayer(target,
-                                                new QuestNetwork.EditModePayload(enabled));
-                                    }
+                                    for (ServerPlayer target : targets) setEditMode(target, enabled);
                                     return targets.size();
                                 })));
+    }
+
+    private static boolean isQuestBookHost(CommandSourceStack source) {
+        return xtdpotato.xero_quest_journal.core.io.QuestBooks.enabled()
+                && source.getPlayer() instanceof ServerPlayer player
+                && player.server.isSingleplayer() && player.server.isSingleplayerOwner(player.getGameProfile());
+    }
+
+    private static void setEditMode(ServerPlayer target, boolean enabled) {
+        target.getPersistentData().putBoolean(MailboxRuntime.EDIT_MODE_KEY, enabled);
+        PacketDistributor.sendToPlayer(target, new QuestNetwork.EditModePayload(enabled));
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> toastCommand() {

@@ -30,7 +30,7 @@ public final class QuestControlData extends SavedData {
                     data.teams = tag.getCompound("teams");
                     return data;
                 }),
-                "xero_control_state");
+                xtdpotato.xero_quest_journal.core.io.QuestBooks.progressFile("xero_control_state"));
     }
     private CompoundTag player(ServerPlayer player) {
         String id = player.getUUID().toString();

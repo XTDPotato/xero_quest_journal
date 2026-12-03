@@ -67,7 +67,7 @@ public final class QuestUnlockToast {
     }
 
     static long animationNanos() {
-        return ClientPreferences.get().popupAnimationMillis * 1_000_000L;
+        return ClientPreferences.get().taskToastAnimationMillis() * 1_000_000L;
     }
 
     static PopupAnimationProfile.Transform taskToastTransform(float enter, float exit, boolean reduced) {
@@ -288,18 +288,8 @@ public final class QuestUnlockToast {
         return 1 + (overshoot + 1) * value * value * value + overshoot * value * value;
     }
 
-    /** Dark band that fades to the right and at its top and bottom edges, keeping text legible. */
     static void backing(GuiGraphics graphics, int left, int top, int right, int bottom, float alpha) {
-        if (alpha <= 0 || right <= left || bottom - top < 20) return;
-        int steps = 24;
-        for (int i = 0; i < steps; i++) {
-            int x0 = left + (right - left) * i / steps, x1 = left + (right - left) * (i + 1) / steps;
-            float strength = alpha * (1 - i / (float) steps);
-            int color = Math.clamp(Math.round(strength * 255), 0, 255) << 24 | 0x080A10;
-            graphics.fillGradient(x0, top, x1, top + 10, color & 0x00FFFFFF, color);
-            graphics.fill(x0, top + 10, x1, bottom - 10, color);
-            graphics.fillGradient(x0, bottom - 10, x1, bottom, color, color & 0x00FFFFFF);
-        }
+        JournalOverlayArt.ribbon(graphics, left, top, right - left, bottom - top, alpha, false);
     }
 
     static void diamondOutline(GuiGraphics graphics, int centerX, int centerY, int size, int thickness, int color) {

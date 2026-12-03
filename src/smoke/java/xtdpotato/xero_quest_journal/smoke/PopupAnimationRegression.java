@@ -2,9 +2,14 @@ package xtdpotato.xero_quest_journal.smoke;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import xtdpotato.xero_quest_journal.client.AnimatedQuestScreen;
+import xtdpotato.xero_quest_journal.client.ClientPreferences;
+import xtdpotato.xero_quest_journal.client.PopupAnimationProfile;
+import xtdpotato.xero_quest_journal.client.StyledButton;
+import xtdpotato.xero_quest_journal.client.StyledChoiceButton;
 import xtdpotato.xero_quest_journal.core.QuestConfig;
 
 final class PopupAnimationRegression {
@@ -22,7 +27,9 @@ final class PopupAnimationRegression {
     private static FastModal fastModal;
     private static long contextStartFrame;
     private static boolean editorPreviewDone;
+    private static boolean compactEditor;
     private static Screen animationEditor;
+    private static int mailboxStage;
 
     private PopupAnimationRegression() {}
 
@@ -30,6 +37,8 @@ final class PopupAnimationRegression {
         if (--wait > 0) return false;
         if (stage == 0 && !editorPreviewDone) {
             if (animationEditor == null) {
+                game.options.guiScale().set(2);
+                resize(game, 1920, 1080);
                 var type = Class.forName("xtdpotato.xero_quest_journal.client.PopupAnimationEditorScreen");
                 var constructor = type.getDeclaredConstructor(Screen.class);
                 constructor.setAccessible(true);
@@ -38,12 +47,27 @@ final class PopupAnimationRegression {
                 wait = 8;
                 return false;
             }
-            verifyEditorLayout(animationEditor);
-            capture(game, "popup-animation-editor-redesigned");
+            verifyEditorLayout(animationEditor, !compactEditor);
+            if (!compactEditor) {
+                capture(game, "popup-animation-editor-redesigned");
+                game.options.guiScale().set(4);
+                game.resizeDisplay();
+                compactEditor = true;
+                wait = 8;
+                return false;
+            }
+            capture(game, "popup-animation-editor-1920-scale4");
+            verifyEditorInteractions(game, animationEditor);
             game.setScreen(null);
+            game.options.guiScale().set(2);
+            game.resizeDisplay();
             animationEditor = null;
             editorPreviewDone = true;
             wait = 2;
+            return false;
+        }
+        if (stage == 0 && mailboxStage < 3) {
+            verifyMailboxEditor(game);
             return false;
         }
         switch (stage) {
@@ -73,8 +97,8 @@ final class PopupAnimationRegression {
                 validate.invoke(migrated);
                 require(migrated.popupAnimation.equals(defaultCurve),
                         "Legacy default popup curve was not migrated");
-                require(new xtdpotato.xero_quest_journal.client.ClientPreferences().popupAnimationMillis == 100,
-                        "Popup default is not 100ms");
+                require(new xtdpotato.xero_quest_journal.client.ClientPreferences().popupAnimationMillis == 200,
+                        "Popup default is not 200ms");
                 preferences.popupAnimationMillis = 100;
                 QuestConfig.defaults().uiAnimationMillis = 600;
                 require(AnimatedQuestScreen.popupAnimationMillis() == 100,
@@ -211,16 +235,16 @@ final class PopupAnimationRegression {
                 wait = 5;
             }
             case 18 -> {
-                require(hierarchyIcon().equals("visual"), "Collapsed hierarchy has the wrong icon");
+                require(hierarchyIcon().equals("layers"), "Collapsed hierarchy has the wrong icon");
                 capture(game, "hierarchy-collapsed");
                 hierarchyButton().onPress();
-                require(hierarchyIcon().equals("back"), "Expanded hierarchy icon did not change");
+                require(hierarchyIcon().equals("layers_hide"), "Expanded hierarchy icon did not change");
                 wait = 5;
             }
             case 19 -> {
                 capture(game, "hierarchy-expanded");
                 hierarchyButton().onPress();
-                require(hierarchyIcon().equals("visual"), "Hierarchy icon did not restore when collapsed");
+                require(hierarchyIcon().equals("layers"), "Hierarchy icon did not restore when collapsed");
                 xtdpotato.xero_quest_journal.client.ClientPreferences.get().reducedMotion = false;
                 var context = journal.getClass().getDeclaredMethod("contextMenu", int.class, int.class, String.class);
                 context.setAccessible(true);
@@ -283,12 +307,7 @@ final class PopupAnimationRegression {
             case 26 -> {
                 require(composer.menuAnimationPosition("confirm") == 1 && !composer.inputBlocked(),
                         "Save draft confirmation entry did not settle");
-                int w = Math.max(120, composer.width / 2), h = Math.max(112, composer.height / 2);
-                int part = (w - 24) / 3;
-                double x = (composer.width - w) / 2.0 + 8 + 2 * (part + 4) + part / 2.0;
-                double y = (composer.height - h) / 2.0 + h - 22;
-                composer.mouseClicked(x, y, 0);
-                composer.mouseReleased(x, y, 0);
+                MailBodyEditorRegression.clickDraftAction(composer, 2);
                 wait = 4;
             }
             case 27 -> {
@@ -385,11 +404,20 @@ final class PopupAnimationRegression {
         java.nio.file.Path path = java.nio.file.Path.of("..", "build", "verification", name + ".png");
         java.nio.file.Files.createDirectories(path.getParent());
         try (var image = net.minecraft.client.Screenshot.takeScreenshot(game.getMainRenderTarget())) {
+            require(image.getWidth() == 1920 && image.getHeight() == 1080,
+                    "Popup capture must be 1920x1080");
             image.writeToFile(path);
         }
     }
 
-    private static void verifyEditorLayout(Screen editor) throws Exception {
+    private static void resize(Minecraft game, int width, int height) {
+        game.getWindow().setWindowed(width, height);
+        game.getWindow().setWidth(width);
+        game.getWindow().setHeight(height);
+        game.resizeDisplay();
+    }
+
+    private static void verifyEditorLayout(Screen editor, boolean wide) throws Exception {
         require(editor.getTitle().getString().startsWith("Popup Menu")
                         || editor.getTitle().getString().startsWith("弹出菜单"),
                 "Animation editor title is untranslated: " + editor.getTitle().getString());
@@ -400,7 +428,7 @@ final class PopupAnimationRegression {
         Object scrim = scrimMethod.invoke(editor);
         var left = scrim.getClass().getDeclaredMethod("left");
         left.setAccessible(true);
-        require((int) left.invoke(scrim) > 0, "Animation editor scrim covers the tracking column");
+        if (wide) require((int) left.invoke(scrim) > 200, "Animation editor scrim covers the tracking column");
 
         var widgets = editor.children().stream()
                 .filter(net.minecraft.client.gui.components.AbstractWidget.class::isInstance)
@@ -410,6 +438,9 @@ final class PopupAnimationRegression {
             require(a.getX() >= 0 && a.getY() >= 0 && a.getRight() <= editor.width
                             && a.getBottom() <= editor.height,
                     "Animation editor control exceeds the viewport: " + i);
+            require(a.getBottom() <= (int) noArgs(editor, "previewTop")
+                            || a.getY() >= (int) noArgs(editor, "controlsTop"),
+                    "Widget overlaps the timeline or preview");
             for (int j = i + 1; j < widgets.size(); j++) {
                 var b = widgets.get(j);
                 boolean intersects = a.getX() < b.getRight() && a.getRight() > b.getX()
@@ -417,6 +448,204 @@ final class PopupAnimationRegression {
                 require(!intersects, "Animation editor controls overlap: " + i + " / " + j);
             }
         }
+    }
+
+    private static void verifyEditorInteractions(Minecraft game, Screen editor) throws Exception {
+        int left = (int) noArgs(editor, "trackLeft"), right = (int) noArgs(editor, "trackRight");
+        int track = (int) noArgs(editor, "trackY"), seek = (int) noArgs(editor, "seekY");
+        int middle = (left + right) / 2;
+        var old = ClientPreferences.get().popupAnimation;
+        var edit = (EditBox[]) editorField(editor, "inputs").get(editor);
+        require(!button(editor, "popup-remove-keyframe").active, "Endpoint delete is enabled");
+        require(editor.mouseClicked(left, track, 0), "First endpoint is not selectable");
+        editor.mouseDragged(middle, track, 0, middle - left, 0);
+        editor.mouseReleased(middle, track, 0);
+        require(profile(editor).keyframes().getFirst().time() == 0, "Endpoint moved");
+        require(editor.mouseClicked(middle, seek, 0), "Preview seek did not start");
+        editor.mouseReleased(middle, seek, 0);
+        require(Double.parseDouble(((EditBox[]) editorField(editor, "inputs").get(editor))[0].getValue()) == 0,
+                "Scrubbing changed the endpoint field");
+        click(editor, button(editor, "popup-add-keyframe"));
+        require(profile(editor).keyframes().size() == 3, "Add keyframe did not insert at playhead");
+        edit = (EditBox[]) editorField(editor, "inputs").get(editor);
+        edit[0].setValue(Double.toString(originalEditorDuration(editor) * .4999));
+        edit[1].setValue("1.2");
+        edit[2].setValue("0.65");
+        edit[3].setValue("-12");
+        edit[4].setValue("7");
+        edit[5].setValue("16");
+        var easing = (StyledChoiceButton<String>) button(editor, "popup-easing");
+        easing.select("ease_out");
+        var frame = profile(editor).keyframes().get(1);
+        require(Math.abs(frame.time() - .4999) < 1e-9 && frame.scale() == 1.2 && frame.opacity() == .65
+                        && frame.x() == -12 && frame.y() == 7 && frame.rotation() == 16
+                        && frame.easing().equals("ease_out"), "Keyframe fields or easing did not apply");
+        edit[1].setValue("3.5");
+        click(editor, button(editor, "popup-animation-save"));
+        require(game.screen == editor && ClientPreferences.get().popupAnimation.equals(old)
+                        && !((String) editorField(editor, "error").get(editor)).isBlank(), "Invalid frame was saved");
+        edit[1].setValue("1.2");
+        edit[0].setValue(Double.toString(originalEditorDuration(editor) * .9998));
+        easing.select("linear");
+        editor.mouseClicked(right, seek, 0);
+        editor.mouseReleased(right, seek, 0);
+        click(editor, button(editor, "popup-add-keyframe"));
+        require(profile(editor).keyframes().size() == 4, "Second frame was not inserted");
+        click(editor, button(editor, "popup-previous-keyframe"));
+        click(editor, button(editor, "popup-next-keyframe"));
+        require(editor.mouseClicked(right, track, 0), "Crowded timeline marker could not be selected");
+        editor.mouseDragged(right + 15, track, 0, 15, 0);
+        editor.mouseReleased(right + 15, track, 0);
+        var frames = profile(editor).keyframes();
+        require(frames.get(1).time() < frames.get(2).time() && frames.get(2).time() < 1,
+                "Near-neighbor drag crossed another frame or endpoint");
+        edit = (EditBox[]) editorField(editor, "inputs").get(editor);
+        String time = edit[0].getValue();
+        editor.mouseClicked(left, seek, 0);
+        editor.mouseDragged(middle, seek, 0, middle - left, 0);
+        editor.mouseReleased(middle, seek, 0);
+        require(edit[0].getValue().equals(time), "Independent playhead drag changed the keyframe time");
+        click(editor, button(editor, "popup-remove-keyframe"));
+        require(profile(editor).keyframes().size() == 3, "Delete did not remove the selected keyframe");
+        click(editor, button(editor, "popup-undo"));
+        require(profile(editor).keyframes().size() == 4, "Undo did not restore the deleted frame");
+        click(editor, button(editor, "popup-redo"));
+        require(profile(editor).keyframes().size() == 3, "Redo did not remove the restored frame");
+        click(editor, button(editor, "popup-animation-loop"));
+        click(editor, button(editor, "popup-animation-preview"));
+        editorField(editor, "playbackStarted").setLong(editor, System.nanoTime() - 3_000_000_000L);
+        editor.tick();
+        require((boolean) editorField(editor, "playing").get(editor)
+                        && (double) editorField(editor, "playhead").get(editor) < 1,
+                "Looping preview did not wrap");
+        ClientPreferences.get().reducedMotion = true;
+        click(editor, button(editor, "popup-animation-cancel"));
+        require(game.screen != editor && game.screen.getClass().getSimpleName().equals("QuestConfirmScreen"),
+                "Playing preview prevented opening the cancel confirmation");
+        click(game.screen, button(game.screen, "overflow-cancel"));
+        require(game.screen == editor && !(boolean) editorField(editor, "playing").get(editor)
+                && profile(editor).keyframes().size() == 3, "Continue editing lost keyframes");
+        click(editor, button(editor, "popup-animation-save"));
+        require(game.screen != editor && ClientPreferences.get().popupAnimation.keyframes().size() == 3,
+                "Valid animation profile did not save");
+        ClientPreferences.get().popupAnimation = old;
+        ClientPreferences.get().reducedMotion = false;
+        require(ClientPreferences.get().save(), "Could not restore smoke test animation");
+        java.nio.file.Files.writeString(java.nio.file.Path.of("..", "build", "verification", "keyframe-editor-result.txt"),
+                "PASS at 1920x1080: GUI scales 2 and 4, endpoint, six fields, easing, validation, crowded drag, "
+                        + "independent scrub, add/delete, loop, cancel confirmation and save.\n");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void verifyMailboxEditor(Minecraft game) throws Exception {
+        var preferences = ClientPreferences.get();
+        if (mailboxStage == 0) {
+            xtdpotato.xero_quest_journal.client.ClientEditMode.set(true);
+            preferences.reducedMotion = true;
+            animationEditor = new xtdpotato.xero_quest_journal.client.MailboxAnimationEditorScreen(null);
+            game.setScreen(animationEditor);
+            mailboxStage++;
+            wait = 5;
+            return;
+        }
+        if (mailboxStage == 1) {
+            capture(game, "mail-animation-timeline-1080-scale2");
+            var events = xtdpotato.xero_quest_journal.client.MailboxAnimationStore.EVENTS;
+            for (String id : events) {
+                ((StyledChoiceButton<String>) button(animationEditor, "mail-animation-event")).select(id);
+                require(profile(animationEditor).keyframes().size() >= 2, "Missing mailbox clip " + id);
+                animationEditor.render(new GuiGraphics(game, game.renderBuffers().bufferSource()), -1, -1, 0);
+            }
+            ((StyledChoiceButton<String>) button(animationEditor, "mail-animation-event")).select("row_hover");
+            ((EditBox) editorField(animationEditor, "durationInput").get(animationEditor)).setValue("420");
+            ((StyledChoiceButton<String>) button(animationEditor, "mail-animation-event")).select("notice");
+            require(originalEditorDuration(animationEditor) == 200, "Notice inherited the row hover duration");
+            ((EditBox) editorField(animationEditor, "durationInput").get(animationEditor)).setValue("350");
+            ((StyledChoiceButton<String>) button(animationEditor, "mail-animation-event")).select("row_hover");
+            require(originalEditorDuration(animationEditor) == 420, "Changing events discarded the draft");
+            ((StyledChoiceButton<String>) button(animationEditor, "mail-animation-event")).select("notice");
+            var picker = (StyledChoiceButton<String>) button(animationEditor, "mail-animation-event");
+            require(picker.getMessage().getString().contains("Notification")
+                    || picker.getMessage().getString().contains("通知"), "Selected event is not shown");
+            game.options.guiScale().set(4);
+            game.resizeDisplay();
+            mailboxStage++;
+            wait = 5;
+            return;
+        }
+        capture(game, "mail-animation-timeline-1080-scale4");
+        int endX = (int) noArgs(animationEditor, "trackRight");
+        int scaleTrack = (int) noArgs(animationEditor, "trackY") + (int) noArgs(animationEditor, "laneHeight");
+        require(animationEditor.mouseClicked(endX, scaleTrack, 0), "Scale keyframe could not be selected");
+        animationEditor.mouseDragged(endX, scaleTrack - 10, 0, 0, -10);
+        animationEditor.mouseReleased(endX, scaleTrack - 10, 0);
+        require(Math.abs(profile(animationEditor).sample(1).scale() - 1.2) < 1e-9, "Dragging the scale track did not adjust scale");
+        click(animationEditor, button(animationEditor, "mail-undo"));
+        require(profile(animationEditor).sample(1).scale() == 1, "Undo did not restore the scale value");
+        var noticeFields = (EditBox[]) editorField(animationEditor, "inputs").get(animationEditor);
+        noticeFields[3].setValue("20");
+        click(animationEditor, button(animationEditor, "mail-animation-cancel"));
+        require(game.screen.getClass().getSimpleName().equals("QuestConfirmScreen"), "Mailbox draft cancelled without confirmation");
+        click(game.screen, button(game.screen, "overflow-cancel"));
+        click(animationEditor, button(animationEditor, "mail-animation-save"));
+        require(game.screen == null, "Mailbox animation did not save and close");
+        var store = xtdpotato.xero_quest_journal.client.MailboxAnimationStore.class;
+        var cache = store.getDeclaredField("current");
+        cache.setAccessible(true);
+        cache.set(null, null);
+        game.setScreen(new xtdpotato.xero_quest_journal.client.MailboxAnimationEditorScreen(null));
+        ((StyledChoiceButton<String>) button(game.screen, "mail-animation-event")).select("row_hover");
+        require(originalEditorDuration(game.screen) == 420, "Row clip did not round-trip to disk");
+        ((StyledChoiceButton<String>) button(game.screen, "mail-animation-event")).select("notice");
+        require(originalEditorDuration(game.screen) == 350, "Notice clip did not round-trip to disk");
+        require(profile(game.screen).sample(1).x() == 20, "Notice keyframe changes did not round-trip to disk");
+        var sampler = Class.forName("xtdpotato.xero_quest_journal.client.MailboxMotion")
+                .getDeclaredMethod("sample", String.class, double.class);
+        sampler.setAccessible(true);
+        var runtimeFrame = (PopupAnimationProfile.Transform) sampler.invoke(null, "notice", .5);
+        require(runtimeFrame.equals(profile(game.screen).sample(.5)), "Notice runtime and editor sampled different curves");
+        click(game.screen, button(game.screen, "mail-reset"));
+        require(originalEditorDuration(game.screen) == 200, "Restore defaults did not reset the current event");
+        click(game.screen, button(game.screen, "mail-animation-cancel"));
+        click(game.screen, button(game.screen, "overflow-confirm"));
+        require(game.screen == null, "Discarded mailbox editor did not close");
+        xtdpotato.xero_quest_journal.client.ClientEditMode.reset();
+        game.options.guiScale().set(2);
+        game.resizeDisplay();
+        animationEditor = null;
+        mailboxStage++;
+        wait = 3;
+    }
+
+    private static void click(Screen screen, StyledButton button) {
+        int x = button.getX() + button.getWidth() / 2, y = button.getY() + button.getHeight() / 2;
+        require(screen.mouseClicked(x, y, 0), "Could not click " + button.styleId());
+        screen.mouseReleased(x, y, 0);
+    }
+
+    private static StyledButton button(Screen screen, String id) {
+        return screen.children().stream().filter(StyledButton.class::isInstance).map(StyledButton.class::cast)
+                .filter(widget -> widget.styleId().equals(id)).findFirst().orElseThrow();
+    }
+
+    private static java.lang.reflect.Field editorField(Screen editor, String name) throws Exception {
+        var field = editor.getClass().getSuperclass().getDeclaredField(name);
+        field.setAccessible(true);
+        return field;
+    }
+
+    private static Object noArgs(Screen editor, String name) throws Exception {
+        var method = editor.getClass().getSuperclass().getDeclaredMethod(name);
+        method.setAccessible(true);
+        return method.invoke(editor);
+    }
+
+    private static PopupAnimationProfile profile(Screen editor) throws Exception {
+        return (PopupAnimationProfile) noArgs(editor, "currentProfile");
+    }
+
+    private static int originalEditorDuration(Screen editor) throws Exception {
+        return editorField(editor, "millis").getInt(editor);
     }
 
     private static int backgroundPixel(Minecraft game) {
@@ -454,6 +683,7 @@ final class PopupAnimationRegression {
         }
 
         @Override protected Object popupKey() { return popup ? Boolean.TRUE : null; }
+        @Override protected int popupScrimColor() { return 0; }
         @Override protected Viewport popupBounds() {
             return viewport(width / 2 - 90, height / 2 - 48,
                     width / 2 + 90, height / 2 + 48);

@@ -14,12 +14,14 @@ public final class LegendaryScreen extends AnimatedQuestScreen {
     private final Screen parent;
     private final ElasticScroll cards = new ElasticScroll(), filters = new ElasticScroll();
     private final UiMotion panel = new UiMotion(false, System.nanoTime());
+    private final UiCompositor panelCompositor = new UiCompositor();
     private final Map<String, UiMotion> lifts = new HashMap<>();
     private final Map<String, String> selected = new LinkedHashMap<>();
+    private final Map<String, String> draftSelected = new LinkedHashMap<>();
     private List<QuestDefinition> quests = List.of(), visible = List.of();
     private Map<String, List<String>> options = Map.of();
-    private String status = "";
-    private boolean panelOpen, held, panelDrag, moved;
+    private String status = "", draftStatus = "";
+    private boolean held, panelDrag, moved;
     private String pressedQuest = "", pendingQuest = "";
     private long pendingAt, frameTime, catalogRevision = -1, progressRevision = -1;
     private double startX, startY, startScroll;
@@ -41,7 +43,6 @@ public final class LegendaryScreen extends AnimatedQuestScreen {
     private int cardY() { return (int) Math.max(15, ((bottom() - top()) / scale() - CARD_H) / 2); }
     private int cardX(int index) { return 24 + index * (CARD_W + GAP); }
     private int panelWidth() { return Math.min(275, Math.max(148, width * 2 / 5)); }
-    private int panelX() { return (int) Math.round(-panelWidth() * (1 - panel.eased())); }
     private int filterBottom() { return height - 46; }
     private boolean admin() { return ClientEditMode.enabled() && minecraft.player != null && minecraft.player.hasPermissions(2)
             && minecraft.getSingleplayerServer() != null; }
@@ -51,6 +52,7 @@ public final class LegendaryScreen extends AnimatedQuestScreen {
         refresh();
         filterRail = addRenderableWidget(new ElasticScrollRail(panelWidth() - 8, 42,
                 Math.max(8, filterBottom() - 42), true, filters, filterBottom() - 42));
+        filterRail.visible = panel.visible();
         if (admin()) addRenderableWidget(new EditorIconButton(width - 66, 11, text("background.edit"),
                 () -> minecraft.setScreen(new LegendaryBackgroundScreen(this)), ButtonStyleSheet.load(),
                 "legendary-background-edit", "edit"));
@@ -69,6 +71,8 @@ public final class LegendaryScreen extends AnimatedQuestScreen {
         groups.forEach((group, values) -> next.put(group, List.copyOf(values)));
         options = next;
         selected.entrySet().removeIf(entry -> !options.containsKey(entry.getKey())
+                || !options.get(entry.getKey()).contains(entry.getValue()));
+        draftSelected.entrySet().removeIf(entry -> !options.containsKey(entry.getKey())
                 || !options.get(entry.getKey()).contains(entry.getValue()));
         applyFilter();
         catalogRevision = ClientQuestDefinitions.revision();
@@ -157,18 +161,37 @@ public final class LegendaryScreen extends AnimatedQuestScreen {
         JournalNavButton.drawIcon(g, "choose", 20, height - 27, 16, 0xFF344357);
         g.drawString(font, Component.translatable("screen.xero_quest_journal.legendary.filter"),
                 43, height - 23, 0xFF344357, false);
-        if (panel.eased() > 0) {
-            g.fill(0, 0, width, height, Math.round(128 * panel.eased()) << 24);
-            drawPanel(g);
+        renderGalleryControls(g, mouseX, mouseY, delta);
+        renderFilterPanel(g, mouseX, mouseY, delta);
+    }
+    private void renderGalleryControls(GuiGraphics g, int mouseX, int mouseY, float delta) {
+        filterRail.visible = false;
+        super.renderContents(g, panelPresent() ? -10000 : mouseX, mouseY, delta);
+        filterRail.visible = panel.visible();
+    }
+    private void renderFilterPanel(GuiGraphics g, int mouseX, int mouseY, float delta) {
+        float alpha = panel.eased();
+        if (panel.settled()) panelCompositor.close();
+        if (alpha <= 0) return;
+
+        g.pose().pushPose();
+        g.pose().translate(0, 0, 400);
+        g.fill(0, 0, width, height, Math.round(128 * alpha) << 24);
+        g.pose().popPose();
+        if (panel.settled()) {
+            g.pose().pushPose();
+            g.pose().translate(0, 0, 401);
+            drawPanel(g, mouseX, mouseY, delta);
+            g.pose().popPose();
+        } else {
+            panelCompositor.capture(g, () -> drawPanel(g, -10000, -10000, delta));
+            panelCompositor.centered(g, width, height, 0, 0, panelWidth(), height, 1, alpha);
         }
-        filterRail.setX(panelX() + panelWidth() - 8);
-        filterRail.visible = panelOpen;
-        super.renderContents(g, mouseX, mouseY, delta);
     }
     private void drawCard(GuiGraphics g, QuestDefinition quest, int index, int mouseX, int mouseY) {
         int x = cardX(index), y = cardY();
         if (x + CARD_W < cards.position() - 10 || x > cards.position() + width / scale() + 10) return;
-        boolean hover = !held && !panelOpen && pendingQuest.isBlank()
+        boolean hover = !held && !panelPresent() && pendingQuest.isBlank()
                 && quest.id().equals(cardAt(mouseX, mouseY));
         UiMotion lift = lifts.computeIfAbsent(quest.id(), ignored -> new UiMotion(false, System.nanoTime()));
         lift.target(hover, System.nanoTime(), animationMillis() == 0 ? 0 : 140);
@@ -205,12 +228,12 @@ public final class LegendaryScreen extends AnimatedQuestScreen {
             JournalNavButton.drawIcon(g, "mail_check", x + CARD_W - 28, y + CARD_H - 65, 24, 0xFF7CBF58);
         g.pose().popPose();
     }
-    private void drawPanel(GuiGraphics g) {
-        int x = panelX(), w = panelWidth();
-        g.fill(x, 0, x + w, height, 0xF329394B);
-        g.renderOutline(x, 0, w, height, 0x74465B6C);
+    private void drawPanel(GuiGraphics g, int mouseX, int mouseY, float delta) {
+        int x = 0, w = panelWidth();
+        JournalOverlayArt.panel(g, x, 0, w, height);
+        JournalOverlayArt.rail(g, x + 16, 35, x + w - 16);
         g.drawString(font, Component.translatable("screen.xero_quest_journal.legendary.filter"),
-                x + 17, 18, 0xFFF6E0B1);
+                x + 17, 18, JournalOverlayArt.titleColor());
         g.enableScissor(Math.max(0, x), 42, Math.max(0, x + w), filterBottom());
         int y = 53 - (int) filters.position();
         for (var group : options.entrySet()) {
@@ -221,10 +244,10 @@ public final class LegendaryScreen extends AnimatedQuestScreen {
             for (int i = 0; i < values.size(); i++) {
                 int bx = x + 16 + i % 2 * ((w - 38) / 2 + 5), by = y + i / 2 * 29;
                 int bw = (w - 38) / 2;
-                g.fill(bx, by, bx + bw, by + 23, 0x66344150);
-                g.renderOutline(bx, by, bw, 23, 0x667F90A2);
+                g.fill(bx, by, bx + bw, by + 23, JournalOverlayArt.headerColor());
+                g.renderOutline(bx, by, bw, 23, JournalOverlayArt.edgeColor());
                 String value = values.get(i);
-                drawFilterChoice(g, bx + 4, by + 5, selected.getOrDefault(group.getKey(), "").equals(value));
+                drawFilterChoice(g, bx + 4, by + 5, draftSelected.getOrDefault(group.getKey(), "").equals(value));
                 g.drawString(font, font.plainSubstrByWidth(value, bw - 29),
                         bx + 21, by + 7, 0xFFF1F1F0, false);
             }
@@ -236,27 +259,33 @@ public final class LegendaryScreen extends AnimatedQuestScreen {
         for (int i = 0; i < 2; i++) {
             int bx = x + 16 + i * ((w - 38) / 2 + 5), bw = (w - 38) / 2;
             String value = i == 0 ? "active" : "completed";
-            g.fill(bx, y, bx + bw, y + 23, 0x66344150);
-            g.renderOutline(bx, y, bw, 23, 0x667F90A2);
-            drawFilterChoice(g, bx + 4, y + 5, status.equals(value));
+            g.fill(bx, y, bx + bw, y + 23, JournalOverlayArt.headerColor());
+            g.renderOutline(bx, y, bw, 23, JournalOverlayArt.edgeColor());
+            drawFilterChoice(g, bx + 4, y + 5, draftStatus.equals(value));
             g.drawString(font, Component.translatable("screen.xero_quest_journal.legendary." + value),
                     bx + 21, y + 7, 0xFFF1F1F0, false);
         }
         g.disableScissor();
-        g.fill(x + 12, height - 32, x + w - 12, height - 7, 0xFFF5F4F0);
+        int surface = JournalOverlayArt.actionSurface(true, mouseY >= height - 32 && mouseY < height - 7
+                && mouseX >= x + 12 && mouseX < x + w - 12, false);
+        JournalOverlayArt.slab(g, x + 12, height - 32, w - 24, 25, 6, surface);
         g.drawCenteredString(font, Component.translatable("screen.xero_quest_journal.legendary.confirm"),
-                x + w / 2, height - 24, 0xFF354255);
+                x + w / 2, height - 24, JournalOverlayArt.actionText(true, surface));
+        filterRail.visible = true;
+        filterRail.render(g, mouseX, mouseY, delta);
+        filterRail.visible = panel.visible();
     }
     private static void drawFilterChoice(GuiGraphics graphics, int x, int y, boolean selected) {
         if (selected) {
-            JournalNavButton.drawIcon(graphics, "mail_check", x, y, 13, 0xFFE6CB85);
+            JournalNavButton.drawIcon(graphics, "mail_check", x, y, 13, JournalOverlayArt.accent());
         } else {
             graphics.renderOutline(x + 1, y + 1, 11, 11, 0xFFB7C0CC);
         }
     }
-    private boolean panelHit(double x, double y) { return panelOpen && x >= panelX() && x < panelX() + panelWidth(); }
+    private boolean panelPresent() { return panel.visible() || !panel.settled(); }
+    private boolean insidePanel(double x, double y) { return x >= 0 && x < panelWidth() && y >= 0 && y < height; }
     private String cardAt(double x, double y) {
-        if (panelHit(x, y) || y < top() || y >= bottom()) return "";
+        if (panelPresent() || y < top() || y >= bottom()) return "";
         double localX = x / scale() + cards.position(), localY = (y - top()) / scale();
         if (localY < cardY() || localY >= cardY() + CARD_H) return "";
         int index = (int) Math.floor((localX - 24) / (CARD_W + GAP));
@@ -269,12 +298,12 @@ public final class LegendaryScreen extends AnimatedQuestScreen {
             cy += 22;
             var values = group.getValue();
             for (int i = 0; i < values.size(); i++) {
-                int bx = panelX() + 16 + i % 2 * ((panelWidth() - 38) / 2 + 5);
+                int bx = 16 + i % 2 * ((panelWidth() - 38) / 2 + 5);
                 int by = cy + i / 2 * 29;
                 if (x >= bx && x < bx + (panelWidth() - 38) / 2 && y >= by && y < by + 23) {
                     String value = values.get(i);
-                    if (value.equals(selected.get(group.getKey()))) selected.remove(group.getKey());
-                    else selected.put(group.getKey(), value);
+                    if (value.equals(draftSelected.get(group.getKey()))) draftSelected.remove(group.getKey());
+                    else draftSelected.put(group.getKey(), value);
                     return;
                 }
             }
@@ -282,33 +311,40 @@ public final class LegendaryScreen extends AnimatedQuestScreen {
         }
         cy += 22;
         for (int i = 0; i < 2; i++) {
-            int bx = panelX() + 16 + i * ((panelWidth() - 38) / 2 + 5);
+            int bx = 16 + i * ((panelWidth() - 38) / 2 + 5);
             if (x >= bx && x < bx + (panelWidth() - 38) / 2 && y >= cy && y < cy + 23) {
                 String next = i == 0 ? "active" : "completed";
-                status = status.equals(next) ? "" : next;
+                draftStatus = draftStatus.equals(next) ? "" : next;
                 return;
             }
         }
     }
     @Override public boolean mouseClicked(double x, double y, int button) {
         if (inputBlocked() || !pendingQuest.isBlank()) return true;
-        if ((!panelHit(x, y) || filterRail.isMouseOver(x, y)) && super.mouseClicked(x, y, button)) return true;
+        if (panelPresent()) {
+            if (!panel.visible()) return true;
+            if (!insidePanel(x, y)) {
+                setPanelOpen(false);
+                return true;
+            }
+            if (button != 0 || !panel.settled()) return true;
+            if (filterRail.mouseClicked(x, y, button)) return true;
+        } else if (super.mouseClicked(x, y, button)) return true;
         if (button == 1 && admin()) {
             String id = cardAt(x, y);
             if (!id.isBlank()) { minecraft.setScreen(QuestScreen.legendaryProperties(this, id)); return true; }
         }
         if (button != 0) return false;
         held = true; moved = false; startX = x; startY = y; pressedQuest = "";
-        if (x >= width - 38 && y < 43) { pressedControl = 1; return true; }
-        if (y >= height - 34 && x < 110 && !panelOpen) { pressedControl = 2; return true; }
-        if (panelHit(x, y)) {
+        if (panel.visible()) {
             pressedControl = y >= height - 34 ? 3 : 4;
             panelDrag = pressedControl == 4;
             startScroll = filters.position();
             if (panelDrag) filters.begin();
             return true;
         }
-        if (panelOpen) { pressedControl = 5; return true; }
+        if (x >= width - 38 && y < 43) { pressedControl = 1; return true; }
+        if (y >= height - 34 && x < 110) { pressedControl = 2; return true; }
         pressedControl = 0;
         pressedQuest = cardAt(x, y);
         startScroll = cards.position();
@@ -316,6 +352,8 @@ public final class LegendaryScreen extends AnimatedQuestScreen {
         return true;
     }
     @Override public boolean mouseDragged(double x, double y, int button, double dx, double dy) {
+        if (panelPresent() && !panel.settled()) return true;
+        if (panel.visible() && filterRail.mouseDragged(x, y, button, dx, dy)) return true;
         if (super.mouseDragged(x, y, button, dx, dy)) return true;
         if (button != 0 || !held || inputBlocked()) return false;
         moved |= Math.hypot(x - startX, y - startY) > 4;
@@ -324,6 +362,8 @@ public final class LegendaryScreen extends AnimatedQuestScreen {
         return true;
     }
     @Override public boolean mouseReleased(double x, double y, int button) {
+        if (panelPresent() && !panel.settled()) return true;
+        if (panel.visible() && filterRail.mouseReleased(x, y, button)) return true;
         if (super.mouseReleased(x, y, button)) return true;
         if (button != 0 || !held) return false;
         held = false;
@@ -332,12 +372,15 @@ public final class LegendaryScreen extends AnimatedQuestScreen {
         filters.release(dragged);
         if (!dragged && !inputBlocked()) {
             if (pressedControl == 1 && x >= width - 38 && y < 43) onClose();
-            else if (pressedControl == 2 && y >= height - 34 && x < 110) togglePanel();
-            else if (pressedControl == 3 && panelHit(x, y) && y >= height - 34) {
-                applyFilter(); togglePanel();
-            } else if (pressedControl == 4 && panelHit(x, y) && y >= 42 && y < filterBottom())
+            else if (pressedControl == 2 && y >= height - 34 && x < 110) setPanelOpen(true);
+            else if (pressedControl == 3 && insidePanel(x, y) && y >= height - 34) {
+                selected.clear();
+                selected.putAll(draftSelected);
+                status = draftStatus;
+                applyFilter();
+                setPanelOpen(false);
+            } else if (pressedControl == 4 && insidePanel(x, y) && y >= 42 && y < filterBottom())
                 filterAt(x, y);
-            else if (pressedControl == 5 && !panelHit(x, y)) togglePanel();
             else if (pressedControl == 0 && !pressedQuest.isBlank()
                     && pressedQuest.equals(cardAt(x, y))) {
                 pendingQuest = pressedQuest;
@@ -348,18 +391,35 @@ public final class LegendaryScreen extends AnimatedQuestScreen {
         panelDrag = false;
         return true;
     }
-    private void togglePanel() {
-        panelOpen = !panelOpen;
-        panel.target(panelOpen, System.nanoTime(), popupAnimationMillis());
+    private void setPanelOpen(boolean open) {
+        if (open) {
+            draftSelected.clear();
+            draftSelected.putAll(selected);
+            draftStatus = status;
+        } else {
+            filterRail.mouseReleased(0, 0, 0);
+            setFocused(null);
+            setDragging(false);
+            filters.release(false);
+            held = panelDrag = false;
+        }
+        panel.target(open, System.nanoTime(), popupAnimationMillis());
+        filterRail.visible = open;
     }
     @Override public boolean mouseScrolled(double x, double y, double horizontal, double vertical) {
         if (inputBlocked()) return true;
-        if (panelHit(x, y)) filters.by(-(horizontal != 0 ? horizontal : vertical) * 46);
-        else cards.by(-(horizontal != 0 ? horizontal : vertical) * 80);
+        if (panelPresent()) {
+            if (panel.settled() && insidePanel(x, y))
+                filters.by(-(horizontal != 0 ? horizontal : vertical) * 46);
+        } else cards.by(-(horizontal != 0 ? horizontal : vertical) * 80);
         return true;
     }
     @Override public boolean keyPressed(int key, int scan, int modifiers) {
         if (inputBlocked()) return true;
+        if (panelPresent()) {
+            if (key == GLFW.GLFW_KEY_ESCAPE && panel.visible()) setPanelOpen(false);
+            return true;
+        }
         if (key == GLFW.GLFW_KEY_LEFT || key == GLFW.GLFW_KEY_RIGHT) {
             cards.by(key == GLFW.GLFW_KEY_LEFT ? -110 : 110);
             return true;
@@ -370,6 +430,7 @@ public final class LegendaryScreen extends AnimatedQuestScreen {
     @Override public void removed() {
         held = panelDrag = false;
         frameTime = 0;
+        panelCompositor.close();
         ClientMediaManager.release("legendary-gallery");
         super.removed();
     }

@@ -30,7 +30,7 @@ public final class InventoryPlacementScreen extends AnimatedQuestScreen {
     public InventoryPlacementScreen(Screen parent) {
         super(text("title"));
         this.parent = parent;
-        var prefs = ClientPreferences.get();
+        var prefs = QuestConfigScreen.preferencesFor(parent);
         task = prefs.taskInventoryPosition;
         mail = prefs.mailInventoryPosition;
         showTask = prefs.inventoryButton;
@@ -113,13 +113,16 @@ public final class InventoryPlacementScreen extends AnimatedQuestScreen {
     }
     private void save() {
         if (!error.isEmpty()) return;
-        var prefs = ClientPreferences.get();
+        var prefs = QuestConfigScreen.preferencesFor(parent);
         var oldTask = prefs.taskInventoryPosition;
         var oldMail = prefs.mailInventoryPosition;
         boolean oldShowTask = prefs.inventoryButton, oldShowMail = prefs.mailboxInventoryButton;
         prefs.taskInventoryPosition = task; prefs.mailInventoryPosition = mail;
         prefs.inventoryButton = showTask; prefs.mailboxInventoryButton = showMail;
-        if (prefs.save()) minecraft.setScreen(parent);
+        if (parent instanceof QuestConfigScreen settings) {
+            settings.markChanged();
+            minecraft.setScreen(parent);
+        } else if (prefs.save()) minecraft.setScreen(parent);
         else {
             prefs.taskInventoryPosition = oldTask; prefs.mailInventoryPosition = oldMail;
             prefs.inventoryButton = oldShowTask; prefs.mailboxInventoryButton = oldShowMail;

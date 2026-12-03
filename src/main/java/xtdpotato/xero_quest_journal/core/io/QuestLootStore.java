@@ -27,6 +27,7 @@ public final class QuestLootStore {
         Map<String, LootDefinition> next = new LinkedHashMap<>();
         try {
             Files.createDirectories(ROOT);
+            seedDifficultyTables();
             try (var paths = Files.list(ROOT)) {
                 for (Path path : paths.filter(file -> file.getFileName().toString().endsWith(".json")).sorted().toList()) {
                     try {
@@ -56,6 +57,24 @@ public final class QuestLootStore {
 
     public static synchronized long revision() {
         return revision;
+    }
+
+    private static void seedDifficultyTables() throws java.io.IOException {
+        var defaults = QuestGenerator.GenerationOptions.defaultTierItemRewards();
+        for (int tier = 1; tier <= 6; tier++) {
+            String id = "generated_tier_" + tier;
+            Path path = safe(id + ".json");
+            if (Files.exists(path)) continue;
+            int selectedTier = tier;
+            var entries = defaults.stream().filter(value -> value.tier() == selectedTier)
+                    .map(value -> new LootDefinition.Entry("tier-" + selectedTier + "-" + value.item().replace(':', '-'),
+                            "item", value.item(), value.count(), value.weight(), "always", true,
+                            xtdpotato.xero_quest_journal.core.model.QuestRewardQuality.forTier(selectedTier), ""))
+                    .toList();
+            var table = new LootDefinition(id, "Generated tier " + tier + " rewards",
+                    LootDefinition.Mode.RANDOM_WITH_REPLACEMENT, 1, entries);
+            AtomicFiles.write(path, GSON.toJson(table), false);
+        }
     }
 
     public static synchronized void save(ServerPlayer author, LootDefinition table) {
@@ -93,6 +112,9 @@ public final class QuestLootStore {
                     || !QuestRewards.valid(entry.reward()) || !QuestLootConditions.valid(entry.condition())) {
                 throw new IllegalArgumentException("Invalid loot entry");
             }
+            if (!QuestRewards.valid(new xtdpotato.xero_quest_journal.core.model.QuestDefinition.Reward(
+                    entry.type(), entry.item(), entry.maxCount(), entry.quality(), entry.background())))
+                throw new IllegalArgumentException("Invalid maximum loot quantity");
             usable |= entry.enabled() && (table.mode() == LootDefinition.Mode.CHOICE || entry.weight() > 0);
         }
         if (!usable) throw new IllegalArgumentException("Loot table has no usable entries");

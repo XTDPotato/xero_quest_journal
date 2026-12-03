@@ -2,6 +2,8 @@
 
 **简体中文** | [English](en/interface-gallery.md) · [文档中心](README.md)
 
+[新版 NeoForge 原生 1080p 图鉴](current-gallery.md)包含改版后的玩家界面和作者工具。本页还保留早期版本的详细参考。
+
 [项目首页](../README.md) · [安装与版本](porting-matrix.md) · [全部命令](commands.md) · [JS 参考](javascript.md) · [发布验证](release-verification-2026-10-18.md)
 
 本页展示实际 Minecraft 客户端界面。图片全部为原生 **1920×1080、简体中文**，
@@ -290,7 +292,7 @@ Number(experienceLevel) >= 10;
 ## 14. 设置与动画
 
 入口：`/xero_quest open settings`。顶部六个标签切换对应选项，
-默认过渡为 100ms。个人偏好与服务器作者配置分别校验权限。
+新版设置的底部提供保存和取消，可恢复当前页或全部设置。个人偏好与服务器作者配置分别校验权限。
 下面六张图分别展示完整标签，较长内容可滚动。
 
 ![常规设置](images/settings-general-zh-1920.png)
@@ -318,11 +320,11 @@ X 从左到右、Y 从上到下，`0%` 和 `100%` 分别对应两端；默认大
 
 ![工具设置](images/settings-tools-zh-1920.png)
 
-动画编辑器包含时间线、关键帧、播放预览和属性。
-默认效果只使用缩放与淡化，不包含旋转；自定义时仍可主动设置旋转。
-关闭减弱动态后才能观察完整播放效果。
+新版编辑器使用可拖动的时间轴和关键帧。可在预览中调整位置，在属性轨道和数值框中调整缩放、透明度、位移和旋转。弹窗默认时长为 200 ms。邮箱可逐事件设置。
 
-![关键帧动画编辑器](images/animation-editor-current-zh-1920.png)
+![弹窗可视化时间轴](images/neoforge-0.2.8/popup-animation-editor-redesigned.png)
+
+![邮箱可视化时间轴](images/neoforge-0.2.8/mail-animation-timeline-1080-scale4.png)
 
 ## 15. 物品栏入口
 

@@ -201,7 +201,8 @@ final class AuthoringInteractionRegression {
                 game.setScreen(new InventoryScreen(game.player));
             }
             case 13 -> {
-                require(!hasButton(game.screen, "inventory-entry") && hasButton(game.screen, "mailbox-inventory-entry"),
+                boolean rei = xtdpotato.xero_quest_journal.client.QuestReiShortcuts.available();
+                require(!hasButton(game.screen, "inventory-entry") && hasButton(game.screen, "mailbox-inventory-entry") != rei,
                         "Independent inventory visibility did not reach the real screen");
                 var prefs = ClientPreferences.get();
                 prefs.inventoryButton = true; prefs.mailboxInventoryButton = false;
@@ -209,9 +210,14 @@ final class AuthoringInteractionRegression {
                 game.setScreen(new InventoryScreen(game.player));
             }
             case 14 -> {
-                var task = button(game.screen, "inventory-entry");
-                require(!hasButton(game.screen, "mailbox-inventory-entry") && task.getX() == game.screen.width - 20
-                                && task.getY() == game.screen.height - 20, "Live inventory ignored anchor alignment");
+                require(!hasButton(game.screen, "mailbox-inventory-entry"), "Disabled mail entry is visible");
+                if (xtdpotato.xero_quest_journal.client.QuestReiShortcuts.available()) {
+                    require(!hasButton(game.screen, "inventory-entry"), "REI and native task shortcuts overlap");
+                } else {
+                    var task = button(game.screen, "inventory-entry");
+                    require(task.getX() == game.screen.width - 20 && task.getY() == game.screen.height - 20,
+                            "Live inventory ignored anchor alignment");
+                }
                 capture(game, "inventory-relative-anchor-zh-1920");
                 var prefs = ClientPreferences.get();
                 prefs.taskInventoryPosition = oldTask; prefs.mailInventoryPosition = oldMail;

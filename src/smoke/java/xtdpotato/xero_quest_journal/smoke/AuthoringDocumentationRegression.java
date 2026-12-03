@@ -35,6 +35,10 @@ final class AuthoringDocumentationRegression {
     private static boolean pickupPositionVerified;
     private static boolean layoutEditorOpened;
     private static boolean originalNoticeReducedMotion;
+    private static boolean serverSettingsStarted;
+    private static int expectedPageSize;
+    private static boolean expectedPagination;
+    private static boolean expectedReiTask, expectedReiMail;
     private static TriggerGraph graph = graph("eventType === \"click\" && Number(experienceLevel) >= 10;", false);
 
     static boolean tick(Minecraft game) throws Exception {
@@ -76,6 +80,18 @@ final class AuthoringDocumentationRegression {
                 wait = 8;
             }
             case 2 -> {
+                var inventory = button(settings, "config-inventory");
+                boolean original = ClientPreferences.get().inventoryButton;
+                int x = inventory.getX() + inventory.getWidth() / 2;
+                int y = inventory.getY() + inventory.getHeight() / 2;
+                require(settings.mouseClicked(x, y, 0), "Inventory switch could not be clicked");
+                settings.mouseReleased(x, y, 0);
+                require(draft().inventoryButton != original && ClientPreferences.get().inventoryButton == original,
+                        "Inventory switch did not stage its change on one click");
+                settings.mouseClicked(x, y, 0);
+                settings.mouseReleased(x, y, 0);
+                require(draft().inventoryButton == original,
+                        "Inventory switch could not restore its previous value");
                 capture(game, "settings-general-zh-1920");
                 ClientEditMode.set(true);
                 tabStartedAt = System.nanoTime();
@@ -107,14 +123,13 @@ final class AuthoringDocumentationRegression {
                     wait = 5;
                     return false;
                 }
-                game.getWindow().setWindowed(854, 480);
-                game.getWindow().setWidth(854);
-                game.getWindow().setHeight(480);
+                game.options.guiScale().set(4);
                 game.resizeDisplay();
                 button(settings, "config-tab-general").onPress();
                 wait = 6;
             }
             case 5 -> {
+                capture(game, "settings-general-zh-1920-scale4");
                 var rail = settings.children().stream().filter(net.minecraft.client.gui.components.AbstractWidget.class::isInstance)
                         .map(net.minecraft.client.gui.components.AbstractWidget.class::cast)
                         .filter(widget -> widget.getClass().getSimpleName().equals("ScrollRail")).findFirst().orElseThrow();
@@ -123,15 +138,78 @@ final class AuthoringDocumentationRegression {
                 wait = 10;
             }
             case 6 -> {
-                var done = button(settings, "done");
+                var done = button(settings, "config-save");
                 require(settings.getChildAt(done.getX() + 3, done.getY() + 3).orElse(null) == done,
                         "Settings footer intercepted by scrolled body");
                 var last = button(settings, "inventory-placement");
                 require(last.getY() + last.getHeight() <= (int) call(settings, "bodyBottom"),
                         "Final personal setting is unreachable");
+                verifySettingsDraft(game);
+                settings = new QuestConfigScreen(null);
+                ClientPreferences.get().reducedMotion = true;
+                game.setScreen(settings);
+                button(settings, "config-tab-tasks").onPress();
+                expectedPagination = !ClientQuestProgress.taskPagination();
+                expectedPageSize = ClientQuestProgress.tasksPerPage() + 10;
+                button(settings, "task-pagination").onPress();
+                button(settings, "task-page-size-more").onPress();
+                button(settings, "config-tab-appearance").onPress();
+                button(settings, "theme").onPress();
+                game.screen.children().stream().filter(net.minecraft.client.gui.components.EditBox.class::isInstance)
+                        .map(net.minecraft.client.gui.components.EditBox.class::cast).findFirst().orElseThrow().setValue("#a1b2c3");
+                button(game.screen, "theme-save").onPress();
+                if (QuestReiShortcuts.available()) {
+                    expectedReiTask = !QuestReiShortcuts.contains("task");
+                    expectedReiMail = !QuestReiShortcuts.contains("mail");
+                    button(settings, "config-tab-tools").onPress();
+                    button(settings, "rei-shortcuts").onPress();
+                    var switches = game.screen.children().stream()
+                            .filter(net.minecraft.client.gui.components.Checkbox.class::isInstance)
+                            .map(net.minecraft.client.gui.components.Checkbox.class::cast).toList();
+                    require(switches.size() == 2, "Both REI settings should be available");
+                    switches.forEach(net.minecraft.client.gui.components.Checkbox::onPress);
+                    button(game.screen, "rei-shortcuts-apply").onPress();
+                    require(game.screen == settings && QuestReiShortcuts.contains("task") != expectedReiTask
+                            && QuestReiShortcuts.contains("mail") != expectedReiMail, "REI edits escaped the draft");
+                }
+                button(settings, "config-save").onPress();
+                require(field(settings, "configPending") != null, "Save did not await server acknowledgement");
+                stage = 60;
+                wait = 5;
+            }
+            case 61 -> {
+                if (!serverSettingsStarted) {
+                    if (field(settings, "configPending") != null) return false;
+                    require(game.screen != settings && ClientQuestProgress.taskPagination() == expectedPagination
+                            && ClientQuestProgress.tasksPerPage() == expectedPageSize
+                            && ClientQuestProgress.uiTheme().colors().containsValue("#a1b2c3"),
+                            "Server settings did not commit on Save");
+                    if (QuestReiShortcuts.available())
+                        require(QuestReiShortcuts.contains("task") == expectedReiTask
+                                && QuestReiShortcuts.contains("mail") == expectedReiMail, "REI settings did not save");
+                    settings = new QuestConfigScreen(null);
+                    game.setScreen(settings);
+                    button(settings, "config-reset-all").onPress();
+                    button(game.screen, "overflow-confirm").onPress();
+                    button(settings, "config-save").onPress();
+                    serverSettingsStarted = true;
+                    return false;
+                }
+                if (field(settings, "configPending") != null) return false;
+                var defaults = new QuestConfig.Defaults();
+                require(game.screen != settings && ClientQuestProgress.taskPagination() == defaults.taskPagination
+                        && ClientQuestProgress.tasksPerPage() == defaults.tasksPerPage
+                        && ClientQuestProgress.uiTheme().colors().isEmpty(), "Server settings did not reset");
+                if (QuestReiShortcuts.available())
+                    require(QuestReiShortcuts.contains("task") && QuestReiShortcuts.contains("mail"),
+                            "REI defaults did not restore both shortcuts");
+                ClientPreferences.get().reducedMotion = false;
+                Files.writeString(OUTPUT.resolve("settings-menu-result.txt"),
+                        "PASS at 1920x1080: six settings tabs, client/server drafts, page/global reset, cancel, save, scale-4 footer and notice layout.\n");
                 desktop(game);
                 journal = QuestScreen.task(null, ID);
                 game.setScreen(journal);
+                stage = 6;
                 wait = 10;
             }
             case 7 -> {
@@ -186,9 +264,7 @@ final class AuthoringDocumentationRegression {
                 capture(game, "js-editor-syntax-error-zh-1920");
                 textBox(game.screen).setValue("Number(experienceLevel) >= 10;");
                 String beforeResize = textBox(game.screen).getValue();
-                game.getWindow().setWindowed(854, 480);
-                game.getWindow().setWidth(854);
-                game.getWindow().setHeight(480);
+                game.options.guiScale().set(4);
                 game.resizeDisplay();
                 require(textBox(game.screen).getValue().equals(beforeResize), "Script draft lost on resize");
                 button(game.screen, "script-help").onPress();
@@ -373,17 +449,137 @@ final class AuthoringDocumentationRegression {
         call(graphEditor, "init");
     }
     private static void desktop(Minecraft game) {
+        game.options.guiScale().set(2);
         game.getWindow().setWindowed(1920, 1080);
         game.getWindow().setWidth(1920);
         game.getWindow().setHeight(1080);
         game.resizeDisplay();
     }
 
+    private static ClientPreferences draft() throws Exception {
+        return (ClientPreferences) field(field(settings, "draft"), "local");
+    }
+
+    private static void verifySettingsDraft(Minecraft game) throws Exception {
+        var live = ClientPreferences.get();
+        live.reducedMotion = true;
+        var state = field(settings, "draft");
+        var originalQuest = live.lastSelectedQuestId;
+        live.lastSelectedQuestId = "settings-test";
+        var liveDefault = live.defaultView;
+        var view = (StyledChoiceButton<String>) buttonChoice(settings, "default-view");
+        view.select("overview");
+        button(settings, "config-mail_inventory").onPress();
+        button(settings, "config-hud").onPress();
+        require(draft().defaultView.equals("overview") && live.defaultView.equals(liveDefault)
+                && draft().mailboxInventoryButton != live.mailboxInventoryButton && draft().trackingHud != live.trackingHud,
+                "General settings escaped their draft");
+        button(settings, "inventory-placement").onPress();
+        require(game.screen.getClass().getSimpleName().equals("InventoryPlacementScreen"), "Placement did not open");
+        var oldPosition = live.taskInventoryPosition;
+        var newPosition = new InventoryEntryPosition("bottom_right", 11, 12);
+        set(game.screen, "task", newPosition);
+        button(game.screen, "placement-save").onPress();
+        require(draft().taskInventoryPosition.equals(newPosition) && live.taskInventoryPosition.equals(oldPosition),
+                "Placement was not staged");
+        button(settings, "config-tab-motion").onPress();
+        button(settings, "config-reduced_motion").onPress();
+        button(settings, "popup-duration-more").onPress();
+        require(draft().reducedMotion && draft().popupAnimationMillis == 150, "Motion controls did not stage");
+        button(settings, "mailbox-animation-editor").onPress();
+        button(game.screen, "mail-animation-save").onPress();
+        require(field(state, "mailbox") != null && game.screen == settings, "Mailbox animation did not stage");
+        button(settings, "config-reset-tab").onPress();
+        require(draft().popupAnimationMillis == 200 && !draft().reducedMotion
+                && draft().defaultView.equals("overview"), "Motion reset affected another tab");
+        button(settings, "config-tab-notifications").onPress();
+        button(settings, "task-toast-icon-scale-more").onPress();
+        button(settings, "config-hud_auto_avoid_minimap").onPress();
+        ((StyledChoiceButton<String>) buttonChoice(settings, "hud-minimap-corner")).select("bottom_right");
+        require(draft().taskToastIconScalePercent == 38 && !draft().hudAutoAvoidMinimap
+                && draft().minimapCorner.equals("bottom_right"), "Notification settings did not stage");
+        button(settings, "config-tab-appearance").onPress();
+        button(settings, "journey-tab-underline-more").onPress();
+        button(settings, "tracking-marker-scale-more").onPress();
+        button(settings, "theme").onPress();
+        var themeField = game.screen.children().stream().filter(net.minecraft.client.gui.components.EditBox.class::isInstance)
+                .map(net.minecraft.client.gui.components.EditBox.class::cast).findFirst().orElseThrow();
+        themeField.setValue("#a1b2c3");
+        button(game.screen, "theme-save").onPress();
+        require(game.screen == settings && ((Map<?, ?>) field(state, "themeColors")).containsValue("#a1b2c3"),
+                "Theme draft did not stage");
+        button(settings, "legendary-background").onPress();
+        require(game.screen.getClass().getSimpleName().equals("LegendaryBackgroundScreen"), "Background editor did not open");
+        var background = game.screen;
+        var fields = (Map<String, net.minecraft.client.gui.components.EditBox>) field(background, "inputs");
+        fields.get("background_scale").setValue("1.2");
+        fields.get("background_offset_x").setValue("8");
+        fields.get("background_offset_y").setValue("-4");
+        ((StyledChoiceButton<String>) buttonChoice(background, "hot-background-mode")).select("contain");
+        button(background, "hot-background-save").onPress();
+        require(game.screen == settings && draft().legendaryBackgroundScale == 1.2
+                && draft().legendaryBackgroundOffsetX == 8 && draft().legendaryBackgroundOffsetY == -4
+                && draft().legendaryBackgroundMode.equals("contain") && live.legendaryBackgroundScale == 1,
+                "Legendary background options did not stage");
+        draft().legendaryBackground = "test.png";
+        button(settings, "legendary-background-reset").onPress();
+        require(draft().legendaryBackground.isEmpty() && draft().journeyTabUnderlineHeight == 4
+                && draft().trackingMarkerScalePercent == 55, "Appearance controls did not stage");
+        button(settings, "config-tab-tasks").onPress();
+        boolean pagination = ClientQuestProgress.taskPagination();
+        int size = ClientQuestProgress.tasksPerPage();
+        button(settings, "task-pagination").onPress();
+        button(settings, "task-page-size-more").onPress();
+        button(settings, "config-quest_reward_sources").onPress();
+        ((StyledChoiceButton<String>) buttonChoice(settings, "quest-context-menu-position")).select("fixed");
+        button(settings, "quest-context-menu-x-more").onPress();
+        button(settings, "quest-context-menu-y-less").onPress();
+        require((boolean) field(state, "pagination") != pagination && (int) field(state, "pageSize") == size + 10
+                && ClientQuestProgress.taskPagination() == pagination && ClientQuestProgress.tasksPerPage() == size
+                && draft().questRewardSources && draft().fixedQuestContextMenuPosition
+                && draft().questContextMenuXPercent == 55 && draft().questContextMenuYPercent == 20,
+                "Task settings did not stage");
+        button(settings, "config-tab-tools").onPress();
+        draft().collapsedJournalGroups = List.of("test");
+        button(settings, "collapsed-reset").onPress();
+        button(settings, "keys").onPress();
+        button(game.screen, "config-key-0").onPress();
+        game.screen.keyPressed(org.lwjgl.glfw.GLFW.GLFW_KEY_U, 0, 0);
+        button(game.screen, "config-keys-apply").onPress();
+        require(game.screen == settings && !((Map<?, ?>) field(state, "keys")).isEmpty()
+                && draft().collapsedJournalGroups.isEmpty(), "Tool changes did not stage");
+        button(settings, "config-cancel").onPress();
+        button(game.screen, "overflow-cancel").onPress();
+        require(game.screen == settings && draft().questRewardSources, "Continue editing lost the settings draft");
+        button(settings, "config-reset-all").onPress();
+        button(game.screen, "overflow-confirm").onPress();
+        require(draft().defaultView.equals("journal") && draft().taskToastIconScalePercent == 33
+                && draft().journeyTabUnderlineHeight == 3 && !draft().questRewardSources
+                && draft().taskInventoryPosition.anchor().equals("top_left")
+                && ((Map<?, ?>) field(state, "themeColors")).isEmpty(),
+                "Reset all did not restore the affected settings");
+        button(settings, "config-cancel").onPress();
+        button(game.screen, "overflow-confirm").onPress();
+        require(game.screen != settings && live.lastSelectedQuestId.equals("settings-test")
+                && live.defaultView.equals(liveDefault) && ClientQuestProgress.taskPagination() == pagination,
+                "Discard wrote live settings or erased unrelated state");
+        settings = new QuestConfigScreen(null);
+        game.setScreen(settings);
+        ((StyledChoiceButton<String>) buttonChoice(settings, "default-view")).select("overview");
+        button(settings, "config-save").onPress();
+        require(game.screen != settings && ClientPreferences.get().defaultView.equals("overview")
+                && ClientPreferences.get().lastSelectedQuestId.equals("settings-test"), "Save lost settings or unrelated state");
+        ClientPreferences.get().defaultView = liveDefault;
+        ClientPreferences.get().lastSelectedQuestId = originalQuest;
+        ClientPreferences.get().reducedMotion = false;
+        require(ClientPreferences.get().save(), "Could not restore smoke test settings");
+    }
+
     private static boolean verifyPickupPositionSetting(Minecraft game) throws Exception {
-        var preferences = ClientPreferences.get();
+        var preferences = draft();
         if (!layoutEditorOpened) {
-            originalNoticeReducedMotion = preferences.reducedMotion;
-            preferences.reducedMotion = true;
+            originalNoticeReducedMotion = ClientPreferences.get().reducedMotion;
+            ClientPreferences.get().reducedMotion = true;
             button(game.screen, "notification-layout").onPress();
             require(game.screen instanceof HudNotificationLayoutScreen,
                     "Visual notice layout editor did not open");
@@ -455,16 +651,16 @@ final class AuthoringDocumentationRegression {
         button(editor, "notification-task-animation").onPress();
         require(game.screen.getClass().getSimpleName().equals("PopupAnimationEditorScreen"),
                 "Task notice animation editor did not open");
-        set(game.screen, "scaleValue", "0.75");
+        ((net.minecraft.client.gui.components.EditBox[]) field(game.screen, "inputs"))[1].setValue("0.75");
         button(game.screen, "popup-animation-preview").onPress();
         require((boolean) field(game.screen, "playing"),
                 "Task notice keyframe animation preview did not start");
         button(game.screen, "popup-animation-preview").onPress();
         button(game.screen, "popup-animation-save").onPress();
         require(game.screen == editor
-                        && Math.abs(preferences.taskToastAnimation.sample(0).scale() - .75) < .001
-                        && preferences.taskToastAnimation.sample(0).rotation() == 0,
-                "Task notice animation profile did not save or default rotation changed");
+                        && Math.abs(((PopupAnimationProfile) field(editor, "animation")).sample(0).scale() - .75) < .001
+                        && preferences.taskToastAnimation.equals(originalTaskAnimation),
+                "Task notice animation did not stage in the layout editor");
         button(editor, "notification-play-preview").onPress();
         require((boolean) field(editor, "previewPlaying"),
                 "Visual layout editor did not play the task notice animation");
@@ -505,21 +701,10 @@ final class AuthoringDocumentationRegression {
                         && preferences.minimapAvoidWidthPercent == 32
                         && preferences.minimapAvoidHeightPercent == 29,
                 "Visual notice options did not apply");
-        Path file = xtdpotato.xero_quest_journal.platform.PlatformServices.configDir()
-                .resolve("xero_quest/ui/client.json");
-        var saved = new com.google.gson.Gson().fromJson(Files.readString(file), ClientPreferences.class);
-        require(saved.itemPickupToastXPercent == preferences.itemPickupToastXPercent
-                        && saved.itemPickupToastYPercent == preferences.itemPickupToastYPercent
-                        && saved.itemPickupToastScalePercent == 135
-                        && saved.taskToastXPercent == preferences.taskToastXPercent
-                        && saved.taskToastYPercent == preferences.taskToastYPercent
-                        && saved.taskToastTextScalePercent == 145
-                        && saved.itemPickupToastTextScalePercent == 160
-                        && saved.minimapAvoidWidthPercent == 32 && saved.minimapAvoidHeightPercent == 29
-                        && saved.taskToastBackgroundEnabled && saved.taskToastBackgroundOpacityPercent == 65
-                        && Math.abs(saved.taskToastAnimation.sample(0).scale() - .75) < .001
-                        && saved.minimapCorner.equals("bottom_left") && !saved.hudAutoAvoidMinimap,
-                "Visual notice layout and task animation did not persist");
+        require(ClientPreferences.get().itemPickupToastXPercent == originalX
+                        && ClientPreferences.get().taskToastAnimation.equals(originalTaskAnimation)
+                        && Math.abs(preferences.taskToastAnimation.sample(0).scale() - .75) < .001,
+                "Visual notice layout or task animation did not stage correctly");
         var legacy = new com.google.gson.Gson().fromJson("{\"taskToastScalePercent\":33}", ClientPreferences.class);
         require(legacy.itemPickupToastXPercent == 0 && legacy.itemPickupToastYPercent == 40
                         && legacy.itemPickupToastScalePercent == 100,
@@ -549,8 +734,7 @@ final class AuthoringDocumentationRegression {
         preferences.hudAutoAvoidMinimap = originalAutoAvoid;
         preferences.minimapCorner = originalMinimapCorner;
         preferences.taskToastScalePercent = originalScale;
-        preferences.reducedMotion = originalNoticeReducedMotion;
-        require(preferences.save(), "Could not restore pickup notification test preferences");
+        ClientPreferences.get().reducedMotion = originalNoticeReducedMotion;
         settings.resize(game, settings.width, settings.height);
         layoutEditorOpened = false;
         return true;
@@ -565,9 +749,14 @@ final class AuthoringDocumentationRegression {
     }
 
     private static void capture(Minecraft game, String name) throws Exception {
+        capture(game, name, 1920, 1080);
+    }
+
+    private static void capture(Minecraft game, String name, int width, int height) throws Exception {
         require(game.getLanguageManager().getSelected().equals("zh_cn"), "Screenshot language is not Chinese");
         try (var image = Screenshot.takeScreenshot(game.getMainRenderTarget())) {
-            require(image.getWidth() == 1920 && image.getHeight() == 1080, "Screenshot is not 1920x1080");
+            require(image.getWidth() == width && image.getHeight() == height,
+                    "Screenshot is not " + width + "x" + height);
             image.writeToFile(OUTPUT.resolve(name + ".png"));
         }
     }

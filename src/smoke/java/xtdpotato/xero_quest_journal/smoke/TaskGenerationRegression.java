@@ -142,7 +142,7 @@ final class TaskGenerationRegression {
                     QuestRepository.apply(new QuestRepository.Scan(
                             scan.quests().stream().filter(task -> !task.id().equals(table.id())).toList(),
                             scan.groups(), scan.chapters(), scan.files(), scan.membership(), scan.unlockLayout(),
-                            scan.journalOrder(), java.util.List.of(), scan.revisionAtStart()));
+                            scan.journalOrder(), java.util.List.of(), scan.revisionAtStart(), scan.root()));
                     return server.getCommands().getDispatcher().execute("xero_quest generate all recipe 2",
                             server.createCommandSourceStack().withPermission(4));
                 } catch (Exception failure) { throw new RuntimeException(failure); }
@@ -206,6 +206,13 @@ final class TaskGenerationRegression {
                 .filter(chapter -> chapter.groupId().startsWith("auto_")).count();
         require(taskDocuments > 0 && chapters > 0 && groups > 0,
                 "Generation completed without task, chapter, or group documents");
+        var generatedChapters = QuestRepository.chapters().stream()
+                .filter(chapter -> chapter.groupId().startsWith("auto_")).toList();
+        require(generatedChapters.stream().allMatch(chapter -> chapter.name().contains(" · ")),
+                "Generated journey chapters are not labeled by mod name");
+        require(generatedChapters.stream().map(QuestRepository.Chapter::name).distinct().count()
+                        == generatedChapters.size(),
+                "Generated journey chapter names are duplicated");
         require(QuestRepository.find("auto_item_minecraft_stick") != null,
                 "Craftable item task was filtered out");
         require(QuestRepository.find("auto_item_minecraft_enchanted_book") != null,
@@ -399,6 +406,7 @@ final class TaskGenerationRegression {
         String tooltip = QuestText.tooltip(untranslatedAdvancement).getString();
         require(!tooltip.contains(titleKey) && !tooltip.contains(descriptionKey),
                 "Missing advancement language key leaked into its task tooltip");
+        verifyStructureVisitRewards();
 
         var authoredFallback = new QuestDefinition(
                 "authored_fallback", "Hand Written Objective", "A readable fallback description.",
@@ -409,6 +417,54 @@ final class TaskGenerationRegression {
                         && QuestText.description(authoredFallback).getString()
                         .equals("A readable fallback description."),
                 "Readable authored fallback text was altered when its optional language entry was missing");
+    }
+
+    private static void verifyStructureVisitRewards() {
+        try {
+            var generator = xtdpotato.xero_quest_journal.core.io.QuestGenerator.class;
+            var settingsType = Class.forName(generator.getName() + "$Settings");
+            var settingsConstructor = settingsType.getDeclaredConstructor(String.class,
+                    xtdpotato.xero_quest_journal.core.io.QuestGenerator.RewardMode.class, int.class);
+            settingsConstructor.setAccessible(true);
+            var tierSettings = settingsConstructor.newInstance("minecraft",
+                    xtdpotato.xero_quest_journal.core.io.QuestGenerator.RewardMode.TIER, 1);
+            var noneSettings = settingsConstructor.newInstance("minecraft",
+                    xtdpotato.xero_quest_journal.core.io.QuestGenerator.RewardMode.NONE, 1);
+            var rewardsMethod = generator.getDeclaredMethod("structureVisitRewards", settingsType, int.class);
+            rewardsMethod.setAccessible(true);
+            var tierRewards = (com.google.gson.JsonArray) rewardsMethod.invoke(null, tierSettings, 3);
+            var noneRewards = (com.google.gson.JsonArray) rewardsMethod.invoke(null, noneSettings, 3);
+            require(!tierRewards.isEmpty(), "Tier-rewarded structure visit tasks have no generated rewards");
+            require(noneRewards.isEmpty(), "Reward mode NONE generated structure visit rewards");
+
+            var repairMethod = generator.getDeclaredMethod("repairEmptyStructureVisitRewards",
+                    com.google.gson.JsonObject.class, settingsType, int.class);
+            repairMethod.setAccessible(true);
+            var legacy = new com.google.gson.JsonObject();
+            legacy.addProperty("generatedBy", "xero_quest_journal");
+            legacy.add("rewards", new com.google.gson.JsonArray());
+            legacy.add("generatedRewards", new com.google.gson.JsonArray());
+            require((boolean) repairMethod.invoke(null, legacy, tierSettings, 3)
+                            && !legacy.getAsJsonArray("rewards").isEmpty(),
+                    "Empty legacy structure visit rewards were not repaired");
+
+            var authored = new com.google.gson.JsonObject();
+            authored.addProperty("generatedBy", "xero_quest_journal");
+            var authoredRewards = new com.google.gson.JsonArray();
+            var diamond = new com.google.gson.JsonObject();
+            diamond.addProperty("type", "item");
+            diamond.addProperty("item", "minecraft:diamond");
+            diamond.addProperty("count", 7);
+            authoredRewards.add(diamond);
+            authored.add("rewards", authoredRewards.deepCopy());
+            authored.add("generatedRewards", authoredRewards.deepCopy());
+            require(!(boolean) repairMethod.invoke(null, authored, tierSettings, 3)
+                            && authored.getAsJsonArray("rewards").get(0).getAsJsonObject()
+                            .get("count").getAsInt() == 7,
+                    "Structure visit repair overwrote authored rewards");
+        } catch (ReflectiveOperationException failure) {
+            throw new IllegalStateException("Unable to verify structure visit reward generation", failure);
+        }
     }
 
     private static void checkRecipeReachability(net.minecraft.server.MinecraftServer server) throws Exception {
@@ -472,17 +528,24 @@ final class TaskGenerationRegression {
                 recipeSettings, server.getWorldData().enabledFeatures(), Set.of(), planned);
         var recipe = (com.google.gson.JsonObject) jsonAccessor.invoke(planned.get("auto_item_minecraft_stick"));
         var recipeRewards = recipe.getAsJsonArray("rewards");
-        require(recipeRewards.size() == 1
-                        && recipeRewards.get(0).getAsJsonObject().get("item").getAsString().equals("minecraft:oak_log"),
-                "Existing recipe mode stopped rewarding recipe materials");
+        boolean recipeMaterial = false, recipeExperience = false;
+        for (var value : recipeRewards) {
+            var reward = value.getAsJsonObject();
+            recipeMaterial |= reward.get("type").getAsString().equals("item")
+                    && reward.get("item").getAsString().equals("minecraft:oak_log");
+            recipeExperience |= reward.get("type").getAsString().equals("experience")
+                    && reward.get("count").getAsInt() >= 1;
+        }
+        require(recipeMaterial && recipeExperience,
+                "Recipe mode did not preserve its material reward and configured experience");
         planned.clear();
         method.invoke(null, recipes, Set.of(net.minecraft.world.item.Items.OAK_LOG, net.minecraft.world.item.Items.STICK),
                 recipeSettings, server.getWorldData().enabledFeatures(), Set.of(), planned);
         recipe = (com.google.gson.JsonObject) jsonAccessor.invoke(planned.get("auto_item_minecraft_stick"));
         recipeRewards = recipe.getAsJsonArray("rewards");
-        require(recipeRewards.size() == 1
-                        && recipeRewards.get(0).getAsJsonObject().get("type").getAsString().equals("item")
-                        && recipeRewards.get(0).getAsJsonObject().get("item").getAsString().equals("minecraft:oak_log"),
+        require(recipeRewards.asList().stream().anyMatch(value -> value.getAsJsonObject()
+                        .get("type").getAsString().equals("item")
+                        && value.getAsJsonObject().get("item").getAsString().equals("minecraft:oak_log")),
                 "Loot-seeded craftable item fell back to experience instead of its recipe materials");
         var gathered = (com.google.gson.JsonObject) jsonAccessor.invoke(planned.get("auto_item_minecraft_oak_log"));
         require(gathered.getAsJsonArray("rewards").get(0).getAsJsonObject().get("item").getAsString()

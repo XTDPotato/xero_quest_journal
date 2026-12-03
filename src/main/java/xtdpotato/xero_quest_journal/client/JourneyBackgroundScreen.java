@@ -214,8 +214,7 @@ final class JourneyBackgroundScreen extends AnimatedQuestScreen {
     @Override
     protected void renderContents(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
         int x = left(), y = top(), w = panelWidth(), h = panelHeight();
-        graphics.fill(x - 1, y - 1, x + w + 1, y + h + 1, 0xFFE2CCA1);
-        graphics.fill(x, y, x + w, y + h, 0xFF29343B);
+        JournalOverlayArt.panel(graphics, x, y, w, h);
         graphics.drawString(font, text("edit_backgrounds"), x + 10, y + 9, 0xFFF3DFAE);
         if (!error.isBlank()) graphics.drawString(font, error, x + 10, y + h - 70, 0xFFFF8888);
         super.renderContents(graphics, mouseX, mouseY, delta);

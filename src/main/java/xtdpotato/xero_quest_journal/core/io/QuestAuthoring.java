@@ -836,6 +836,10 @@ public final class QuestAuthoring {
                 if (draft.name() != null) json.addProperty("name", draft.name());
                 if (draft.icon() != null) json.addProperty("icon", draft.icon());
                 if (draft.appearance() != null) json.add("journeyAppearance", GSON.toJsonTree(draft.appearance()));
+                if (draft.entrySound() != null) {
+                    if (draft.entrySound().isEmpty()) json.remove("journeyEntrySound");
+                    else json.addProperty("journeyEntrySound", draft.entrySound());
+                }
                 QuestAuthoringHistory.write(author, id, "journey", file, GSON.toJson(json));
                 return "config_saved";
             } catch (Exception failure) {

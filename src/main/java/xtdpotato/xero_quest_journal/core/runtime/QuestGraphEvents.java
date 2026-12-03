@@ -29,10 +29,18 @@ public final class QuestGraphEvents {
         if (e.getEntity() instanceof ServerPlayer p) QuestEventGraphs.fire(p, "jump", "");
     }
     @SubscribeEvent public static void join(PlayerEvent.PlayerLoggedInEvent e) {
-        if (e.getEntity() instanceof ServerPlayer p) QuestEventGraphs.fire(p, "join", "");
+        if (e.getEntity() instanceof ServerPlayer p) {
+            QuestInventoryAcquisition.start(p);
+            xtdpotato.xero_quest_journal.core.network.NotificationSoundNetwork.send(p);
+            xtdpotato.xero_quest_journal.core.network.QuestBookNetwork.joined(p);
+            QuestEventGraphs.fire(p, "join", "");
+        }
     }
     @SubscribeEvent public static void leave(PlayerEvent.PlayerLoggedOutEvent e) {
-        if (e.getEntity() instanceof ServerPlayer p) QuestEventGraphs.fire(p, "leave", "");
+        if (e.getEntity() instanceof ServerPlayer p) {
+            QuestInventoryAcquisition.stop(p);
+            QuestEventGraphs.fire(p, "leave", "");
+        }
     }
     @SubscribeEvent public static void dimension(PlayerEvent.PlayerChangedDimensionEvent e) {
         if (e.getEntity() instanceof ServerPlayer p) QuestEventGraphs.fire(p, "dimension", e.getTo().location().toString());
@@ -43,7 +51,10 @@ public final class QuestGraphEvents {
             QuestEventGraphs.fire(p, "kill", BuiltInRegistries.ENTITY_TYPE.getKey(e.getEntity().getType()).toString());
     }
     @SubscribeEvent public static void respawn(PlayerEvent.PlayerRespawnEvent e) {
-        if (e.getEntity() instanceof ServerPlayer p) QuestEventGraphs.fire(p, "respawn", "");
+        if (e.getEntity() instanceof ServerPlayer p) {
+            QuestInventoryAcquisition.start(p);
+            QuestEventGraphs.fire(p, "respawn", "");
+        }
     }
     @SubscribeEvent(priority = EventPriority.LOWEST) public static void breakBlock(BlockEvent.BreakEvent e) {
         if (e.getPlayer() instanceof ServerPlayer p)
@@ -75,6 +86,7 @@ public final class QuestGraphEvents {
         if (e.getEntity() instanceof ServerPlayer p) {
             if (p.tickCount % 20 == 0) QuestEventGraphs.fire(p, "tick", "");
             if (p.isSleeping() && p.getSleepTimer() == 1) QuestEventGraphs.fire(p, "sleep", "");
+            QuestInventoryAcquisition.tick(p);
         }
     }
     @SubscribeEvent public static void worldTick(LevelTickEvent.Post e) {

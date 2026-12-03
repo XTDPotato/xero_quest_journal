@@ -127,7 +127,7 @@ public final class ClientQuestDefinitions {
         return cachedChapters = local() ? QuestRepository.chapters().stream()
                 .map(c -> new QuestCatalog.Chapter(c.id(), c.name(), c.description(), c.icon(),
                         c.groupId(), c.quests(), c.backgrounds(), c.journeyAppearance(), c.timeline(),
-                        QuestCatalog.chapterFingerprint(c.file()))).toList()
+                        QuestCatalog.chapterFingerprint(c.file()), c.entrySound())).toList()
                 : ClientQuestProgress.catalog().chapters();
     }
 

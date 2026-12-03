@@ -14,6 +14,8 @@ import xtdpotato.xero_quest_journal.client.CoordinateRoute;
 import xtdpotato.xero_quest_journal.client.CoordinateGuidance;
 import xtdpotato.xero_quest_journal.client.JournalListButton;
 import xtdpotato.xero_quest_journal.client.QuestHudRenderer;
+import xtdpotato.xero_quest_journal.client.QuestCompletionToast;
+import xtdpotato.xero_quest_journal.client.NoticeGeometry;
 import xtdpotato.xero_quest_journal.client.QuestIcons;
 import xtdpotato.xero_quest_journal.client.QuestUnlockToast;
 import xtdpotato.xero_quest_journal.client.QuestMarkerProjection;
@@ -59,6 +61,7 @@ final class TrackingHudRegression {
     private static volatile String locatedPosition = "";
     private static boolean locatedMarkerVerified;
     private static boolean ordinaryTrackedTaskOpened;
+    private static HudOverlayLayout.Rect trackingBeforeCompletion;
 
     private record Fixture(String name, String type, String style, String cover, String trackedImage) {
         String id() { return "tracking_hud_" + name; }
@@ -84,6 +87,7 @@ final class TrackingHudRegression {
                                 && !(game.getSingleplayerServer().overworld().getChunkSource().getGenerator()
                                 instanceof net.minecraft.world.level.levelgen.FlatLevelSource),
                         "Coordinate locate experiment did not create a normal terrain world");
+                verifyMarkerOcclusion(game);
                 originalMotion = ClientPreferences.get().reducedMotion;
                 originalHud = ClientPreferences.get().trackingHud;
                 originalMarkerScale = ClientPreferences.get().trackingMarkerScalePercent;
@@ -284,7 +288,8 @@ final class TrackingHudRegression {
                 index = 0;
                 stage = 7;
                 game.setScreen(null);
-                resize(game, 854, 480);
+                game.options.guiScale().set(4);
+                game.resizeDisplay();
                 wait = 12;
                 return false;
             }
@@ -297,15 +302,42 @@ final class TrackingHudRegression {
             case 8 -> {
                 game.setScreen(null);
                 checkHud(game, FIXTURES.getLast(), false);
-                resize(game, 1920, 1080);
+                game.options.guiScale().set(2);
+                game.resizeDisplay();
                 ClientPreferences.get().trackingHud = true;
                 ClientPreferences.get().reducedMotion = false;
             }
             case 9 -> {
                 game.setScreen(null);
                 checkHud(game, FIXTURES.getLast(), true);
+                QuestUnlockToast.clear();
+                QuestCompletionToast.clear();
             }
             case 10 -> {
+                checkHud(game, FIXTURES.getLast(), true);
+                trackingBeforeCompletion = QuestHudRenderer.hudRect();
+                QuestCompletionToast.enqueue(FIXTURES.getFirst().id());
+                wait = 18;
+            }
+            case 11 -> {
+                require(QuestCompletionToast.visible() && QuestHudRenderer.hudRect() == null,
+                        "Tracking HUD still reserved a separate position during completion");
+                var completion = QuestHudRenderer.class.getDeclaredMethod("completionRect");
+                completion.setAccessible(true);
+                require(trackingBeforeCompletion.equals(completion.invoke(null)),
+                        "Completion used a different slot from the tracked task");
+                checkHud(game, FIXTURES.getLast(), false);
+                capture(game, "tracking-hud-completion-replacement-1080");
+                wait = 1;
+            }
+            case 12 -> {
+                if (QuestCompletionToast.visible() || QuestHudRenderer.hudRect() == null) return false;
+                require(trackingBeforeCompletion.equals(QuestHudRenderer.hudRect()),
+                        "Tracking did not return to its original position after completion");
+                checkHud(game, FIXTURES.getLast(), true);
+                capture(game, "tracking-hud-restored-1080");
+            }
+            case 13 -> {
                 if (!MailBannerTrackingRegression.tick(game)) return false;
                 ItemPickupToast.clear();
                 for (int picked = 1; picked <= 5; picked++)
@@ -318,11 +350,11 @@ final class TrackingHudRegression {
                                 && ItemPickupToast.newest().current() == 75,
                         "Item pickup HUD did not prioritize the most recent acquisition");
                 game.setScreen(null);
-                stage = 11;
+                stage = 14;
                 wait = 15;
                 return false;
             }
-            case 11 -> {
+            case 14 -> {
                 capture(game, "tracking-hud-item-pickup");
                 ItemPickupToast.clear();
                 ClientPreferences.get().trackingHud = originalHud;
@@ -333,7 +365,7 @@ final class TrackingHudRegression {
             default -> throw new AssertionError("Unknown tracking HUD stage " + stage);
         }
         stage++;
-        wait = 15;
+        if (stage <= 10) wait = 15;
         return false;
     }
 
@@ -414,6 +446,44 @@ final class TrackingHudRegression {
                 "Coordinate marker replay did not unlock at the animation end");
     }
 
+    private static void verifyMarkerOcclusion(Minecraft game) throws Exception {
+        var camera = game.gameRenderer.getMainCamera();
+        var direction = new net.minecraft.world.phys.Vec3(camera.getLookVector()).normalize();
+        var wallCenter = camera.getPosition().add(direction.scale(3));
+        var wallBlock = net.minecraft.core.BlockPos.containing(wallCenter);
+        var targetCenter = camera.getPosition().add(direction.scale(8));
+        var targetBlock = net.minecraft.core.BlockPos.containing(targetCenter);
+        var previous = new java.util.LinkedHashMap<net.minecraft.core.BlockPos,
+                net.minecraft.world.level.block.state.BlockState>();
+        for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) for (int z = -1; z <= 1; z++) {
+            var position = wallBlock.offset(x, y, z);
+            previous.put(position.immutable(), game.level.getBlockState(position));
+        }
+        previous.putIfAbsent(targetBlock.immutable(), game.level.getBlockState(targetBlock));
+        var method = QuestHudRenderer.class.getDeclaredMethod("visibleMarkerFromCamera",
+                Minecraft.class, net.minecraft.client.Camera.class, net.minecraft.world.phys.Vec3.class);
+        method.setAccessible(true);
+        try {
+            previous.keySet().stream().filter(position -> !position.equals(targetBlock)).forEach(position ->
+                    game.level.setBlock(position, net.minecraft.world.level.block.Blocks.STONE.defaultBlockState(), 3));
+            boolean visibleThroughWall = (boolean) method.invoke(null, game, camera, targetCenter);
+            require(!visibleThroughWall, "Tracking marker remained visible through an intervening wall");
+            var routeMethod = QuestHudRenderer.class.getDeclaredMethod("visibleFromCamera",
+                    Minecraft.class, net.minecraft.client.Camera.class, net.minecraft.world.phys.Vec3.class);
+            routeMethod.setAccessible(true);
+            require(!(boolean) routeMethod.invoke(null, game, camera, targetCenter),
+                    "Guidance route points remained visible through an intervening wall");
+
+            previous.keySet().stream().filter(position -> !position.equals(targetBlock))
+                    .forEach(position -> game.level.setBlock(position, previous.get(position), 3));
+            game.level.setBlock(targetBlock, net.minecraft.world.level.block.Blocks.STONE.defaultBlockState(), 3);
+            boolean visibleAtTargetBlock = (boolean) method.invoke(null, game, camera, targetBlock.getCenter());
+            require(visibleAtTargetBlock, "Marker was hidden when its own target block was hit");
+        } finally {
+            previous.forEach((position, state) -> game.level.setBlock(position, state, 3));
+        }
+    }
+
     private static void verifyHudOverlayCollisionLayout() {
         for (var mapCorner : HudOverlayLayout.Corner.values()) {
             HudOverlayLayout.clearReservations();
@@ -444,8 +514,11 @@ final class TrackingHudRegression {
         int screenWidth = game.getWindow().getGuiScaledWidth();
         int screenHeight = game.getWindow().getGuiScaledHeight();
         var preferences = ClientPreferences.get();
+        var toast = NoticeGeometry.task(screenWidth, preferences.taskToastScalePercent,
+                preferences.taskToastTextScalePercent, preferences.taskToastIconScalePercent);
         var expected = HudOverlayLayout.atPercent(screenWidth, screenHeight,
-                Math.min(360, Math.max(120, screenWidth - 16)), 34,
+                Math.max(360, Math.round(toast.width() * toast.scale())),
+                Math.max(34, Math.round(toast.height() * toast.scale())),
                 preferences.taskToastXPercent, preferences.taskToastYPercent, 8);
         int matches = countColor(game, expected.x() + 18, expected.y(), 16, 16, fixture.color());
         require(visible ? matches >= 2 : matches == 0,

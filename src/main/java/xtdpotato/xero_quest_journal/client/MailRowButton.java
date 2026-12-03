@@ -13,10 +13,33 @@ public final class MailRowButton extends StyledButton {
     private final MailboxRuntime.View mail;
     private final boolean treasureBox;
     private boolean multiSelect, multiSelected;
+    private final MailboxMotion.Phase hover = new MailboxMotion.Phase();
+    private long selectedAt, badgeAt;
 
     public void multiSelection(boolean enabled, boolean selected) {
         multiSelect = enabled;
         multiSelected = selected;
+    }
+
+    @Override public void setSelectionHighlighted(boolean value) {
+        if (value && !selectionHighlighted()) selectedAt = System.nanoTime();
+        super.setSelectionHighlighted(value);
+    }
+
+    @Override public void copyMotionFrom(StyledButton previous) {
+        super.copyMotionFrom(previous);
+        if (!(previous instanceof MailRowButton row)) return;
+        hover.copyFrom(row.hover);
+        if (row.isNew()) badgeAt = row.badgeAt;
+        selectedAt = row.selectedAt;
+        super.setSelectionHighlighted(row.selectionHighlighted());
+    }
+
+    @Override protected PopupAnimationProfile.Transform visualMotion(long now) {
+        var result = hover.move("row_hover", isHovered() && active, now);
+        double phase = MailboxMotion.progress("row_selected", selectedAt, now);
+        return !selectionHighlighted() || phase >= 1 ? result
+                : MailboxMotion.combine(result, MailboxMotion.sample("row_selected", phase));
     }
 
     public MailRowButton(int x, int y, int width, int height, MailboxRuntime.View mail,
@@ -39,10 +62,10 @@ public final class MailRowButton extends StyledButton {
     protected void renderSurface(GuiGraphics graphics, ButtonStyle style, int background, int border) {
         boolean subdued = !mail.claimable() && (mail.read() || !mail.attachments().isEmpty());
         super.renderSurface(graphics, style,
-                subdued && !selectionHighlighted() ? 0xFF343841 : background, border);
+                subdued && !selectionHighlighted() ? motionColor(0xFF343841) : background, border);
         int opacity = Math.round(hoverProgress() * 255);
         if (opacity > 0) graphics.renderOutline(getX(), getY(), getWidth(), getHeight(),
-                opacity << 24 | 0xFFFFFF);
+                motionColor(opacity << 24 | 0xFFFFFF));
     }
 
     @Override
@@ -57,36 +80,43 @@ public final class MailRowButton extends StyledButton {
                 : subdued ? 0xFF9A9DA5 : 0xFFF4F3EF;
         MailDecor.text(graphics, font, fittedSubject.value(), left,
                 getY() + Math.round((21 - font.lineHeight * fittedSubject.scale()) / 2F),
-                fittedSubject.scale(), subjectColor);
+                fittedSubject.scale(), motionColor(subjectColor));
         String expiry = expiryLabel();
         int expiryWidth = Math.min(font.width(expiry), Math.max(1, (getWidth() - 65) / 2));
         expiry = font.plainSubstrByWidth(expiry, expiryWidth);
         int senderLeft = left + 12;
         int senderRight = getRight() - 8 - (expiry.isEmpty() ? 0 : expiryWidth + 14);
         String sender = ellipsize(font, mail.sender(), Math.max(1, senderRight - senderLeft));
-        JournalNavButton.drawIcon(graphics, "mail_sender", left, getY() + 22, 9, 0xFFADB0B8);
+        JournalNavButton.drawIcon(graphics, "mail_sender", left, getY() + 22, 9, motionColor(0xFFADB0B8));
         graphics.drawString(font, sender, senderLeft, getY() + 22,
-                selectionHighlighted() ? 0xFF777B83 : 0xFFADB0B8, false);
+                motionColor(selectionHighlighted() ? 0xFF777B83 : 0xFFADB0B8), false);
         graphics.drawString(font, expiry, getRight() - 8 - font.width(expiry), getY() + 22,
-                selectionHighlighted() ? 0xFFAAA59E : 0xFFA6ABB4, false);
+                motionColor(selectionHighlighted() ? 0xFFAAA59E : 0xFFA6ABB4), false);
         graphics.fill(getX() + 5, getY() + 5, getX() + 37, getBottom() - 5,
-                selectionHighlighted() ? 0x30505761 : 0x4020242B);
+                motionColor(selectionHighlighted() ? 0x30505761 : 0x4020242B));
         if (mail.icon().isBlank()) JournalNavButton.drawIcon(graphics, "mail_envelope",
-                getX() + 8, getY() + 8, 26, 0xFFFFFFFF);
-        else QuestIcons.render(graphics, mail.icon(), getX() + 8, getY() + 8, 26);
+                getX() + 8, getY() + 8, 26, motionColor(0xFFFFFFFF));
+        else QuestIcons.render(graphics, mail.icon(), getX() + 8, getY() + 8, 26, 26, motionOpacity());
         if (mail.starred()) {
-            JournalNavButton.drawIcon(graphics, "mail_star", getRight() - 38, getY() + 5, 13, 0xFFFFDB00);
+            JournalNavButton.drawIcon(graphics, "mail_star", getRight() - 38, getY() + 5, 13, motionColor(0xFFFFDB00));
         }
-        if (isNew()) newBadge(graphics, getRight() - 22, getY() + 1, 20);
+        if (isNew()) {
+            long now = System.nanoTime();
+            if (badgeAt == 0) badgeAt = now;
+            double progress = MailboxMotion.progress("new_badge", badgeAt, now);
+            var frame = AnimatedQuestScreen.animationMillis() == 0 ? MailboxMotion.IDENTITY
+                    : MailboxMotion.sample("new_badge", progress);
+            drawAnimatedBadge(graphics, getRight() - 22, getY() + 1, 20, frame, motionOpacity());
+        }
         if (mail.claimable()) {
             JournalNavButton.drawIcon(graphics, "mail_pending",
-                    getRight() - 18, getY() + 4, 13, 0xFFFFFFFF);
+                    getRight() - 18, getY() + 4, 13, motionColor(0xFFFFFFFF));
         }
         if (multiSelect) {
             int x = getX() + 27, y = getY() + 27;
-            graphics.fill(x, y, x + 13, y + 13, 0xFF343B48);
-            if (multiSelected) JournalNavButton.drawIcon(graphics, "choose", x + 1, y + 1, 11, 0xFFF3D48B);
-            else graphics.renderOutline(x + 2, y + 2, 9, 9, 0xFFE1E6EE);
+            graphics.fill(x, y, x + 13, y + 13, motionColor(0xFF343B48));
+            if (multiSelected) JournalNavButton.drawIcon(graphics, "choose", x + 1, y + 1, 11, motionColor(0xFFF3D48B));
+            else graphics.renderOutline(x + 2, y + 2, 9, 9, motionColor(0xFFE1E6EE));
         }
     }
 
@@ -151,16 +181,28 @@ public final class MailRowButton extends StyledButton {
         return Component.translatable("screen.xero_quest_journal.mailbox.expiry." + key, count).getString();
     }
 
-    static void newBadge(GuiGraphics graphics, int x, int y, int size) {
+    static void drawAnimatedBadge(GuiGraphics graphics, int x, int y, int size,
+                                  PopupAnimationProfile.Transform transform, float parentOpacity) {
+        float opacity = (float) transform.opacity() * parentOpacity;
+        if (opacity < .02F || transform.scale() == 0) return;
+        MailboxMotion.push(graphics, x + size / 2.0, y + size / 2.0, transform);
+        try {
+            newBadge(graphics, x, y, size, opacity);
+        } finally {
+            graphics.pose().popPose();
+        }
+    }
+
+    private static void newBadge(GuiGraphics graphics, int x, int y, int size, float opacity) {
         JournalNavButton.drawIcon(graphics, MailboxAnimationStore.attribute("new_badge", "background", "mail_new_bg"),
-                x, y, size, MailboxAnimationStore.color("new_badge", "background", 0xFFC88008));
+                x, y, size, JournalOverlayArt.faded(MailboxAnimationStore.color("new_badge", "background", 0xFFC88008), opacity));
         JournalNavButton.drawIcon(graphics, MailboxAnimationStore.attribute("new_badge", "frame", "mail_new_frame"),
-                x, y, size, MailboxAnimationStore.color("new_badge", "border", 0xFFF0C038));
+                x, y, size, JournalOverlayArt.faded(MailboxAnimationStore.color("new_badge", "border", 0xFFF0C038), opacity));
         String value = MailboxAnimationStore.attribute("new_badge", "text", "");
         if (value.isEmpty()) value = Component.translatable("screen.xero_quest_journal.mailbox.new").getString();
         var font = Minecraft.getInstance().font;
         float scale = Math.min(1.25F, (size - 7F) / Math.max(1, font.width(value)));
         MailDecor.centered(graphics, font, value, x + size / 2, y + Math.round((size - font.lineHeight * scale) / 2),
-                scale, MailboxAnimationStore.color("new_badge", "text", 0xFFF8F070));
+                scale, JournalOverlayArt.faded(MailboxAnimationStore.color("new_badge", "text", 0xFFF8F070), opacity));
     }
 }

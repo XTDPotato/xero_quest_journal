@@ -106,14 +106,14 @@ final class RewardPopupRegression {
                 if (ClientQuestProgress.completionNotices().stream()
                         .anyMatch(notice -> notice.questId().equals(ID))) return false;
                 journal.tick();
-                require(!QuestScreen.matchesCategory(ClientQuestDefinitions.find(ID), "active")
-                                && QuestScreen.matchesCategory(ClientQuestDefinitions.find(ID), "completed"),
-                        "Completed task was not routed to the completed category");
+                require(QuestScreen.matchesCategory(ClientQuestDefinitions.find(ID), "active")
+                                && !QuestScreen.matchesCategory(ClientQuestDefinitions.find(ID), "completed"),
+                        "Unclaimed task disappeared from the active category");
                 require(hasGroup(journal), "Unclaimed reward group disappeared from active list");
                 var overview = QuestScreen.overview(journal);
                 game.setScreen(overview);
                 require(hasGroup(overview), "Empty group was removed from overview too");
-                set(journal, "category", "completed");
+                set(journal, "category", "active");
                 set(journal, "selectedId", ID);
                 set(journal, "searchQuery", ID);
                 game.setScreen(journal);

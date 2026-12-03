@@ -24,6 +24,11 @@ public abstract class AnimatedQuestScreen extends Screen {
     private int popupBackdrop;
     private boolean popupSurfaceIsolated;
     private boolean entered;
+    private final LootRewardTooltip lootRewardTooltip = new LootRewardTooltip();
+    final void offerLootReward(xtdpotato.xero_quest_journal.core.model.QuestDefinition.Reward reward) {
+        lootRewardTooltip.offer(reward);
+    }
+    protected final boolean scrollLootTooltip(double vertical) { return lootRewardTooltip.scroll(vertical); }
     private boolean closing;
     private boolean closingBook;
     private boolean capturing;
@@ -144,6 +149,7 @@ public abstract class AnimatedQuestScreen extends Screen {
     }
     protected Viewport popupBounds() { return new Viewport(0, 0, width, height); }
     protected boolean isModalScreen() { return false; }
+    protected boolean modalFadeOnly() { return false; }
     protected boolean blurWorldBackground() { return false; }
     protected void renderBeforeBlur(GuiGraphics graphics, float delta) {}
     protected void renderModalBackground(GuiGraphics graphics, float delta) {}
@@ -155,9 +161,7 @@ public abstract class AnimatedQuestScreen extends Screen {
     }
 
     protected final void backdrop(GuiGraphics graphics, int color) {
-        String configured = ClientQuestProgress.uiTheme().get("background");
-        if (!configured.isBlank()) color = (color & 0xFF000000)
-                | (ButtonStyle.parseColor(configured, color) & 0x00FFFFFF);
+        color = QuestConfigScreen.themeColor("background", color);
         backdrop = color;
         if (!capturing) graphics.fill(0, 0, width, height, color);
     }
@@ -169,6 +173,13 @@ public abstract class AnimatedQuestScreen extends Screen {
 
     @Override
     public final void render(GuiGraphics graphics, int x, int y, float delta) {
+        lootRewardTooltip.begin();
+        renderAnimated(graphics, x, y, delta);
+        if (minecraft.screen == this && !inputBlocked())
+            lootRewardTooltip.render(graphics, x, y, width, height);
+    }
+
+    private void renderAnimated(GuiGraphics graphics, int x, int y, float delta) {
         if (!entered) {
             entered = true;
             motion.target(true, System.nanoTime(), screenAnimationMillis());
@@ -220,6 +231,11 @@ public abstract class AnimatedQuestScreen extends Screen {
         return normalizedY * travel * (1 - Math.clamp(progress, 0, 1));
     }
 
+    protected final float screenEntranceOffset(double centerY) {
+        return motion.settled() || modalFadeOnly() ? 0
+                : controlEntranceOffset(height, centerY, motion.eased());
+    }
+
     private void renderModal(GuiGraphics graphics, int x, int y, float delta) {
         renderModalBackground(graphics, delta);
         graphics.flush();
@@ -231,7 +247,7 @@ public abstract class AnimatedQuestScreen extends Screen {
         graphics.pose().pushPose();
         graphics.pose().translate(0, 0, 1000);
         Viewport scrim = modalScrimBounds();
-        int scrimColor = popupScrimColor();
+        int scrimColor = JournalOverlayArt.scrim(popupScrimColor());
         graphics.fill(scrim.left(), scrim.top(), scrim.right(), scrim.bottom(),
                 Math.round((scrimColor >>> 24) * alpha) << 24 | scrimColor & 0x00FFFFFF);
         graphics.flush();
@@ -248,9 +264,13 @@ public abstract class AnimatedQuestScreen extends Screen {
             return;
         }
         Viewport bounds = popupBounds();
-        compositor.centered(graphics, width, height, bounds.left(), bounds.top(),
-                bounds.right(), bounds.bottom(), 0.88F + 0.12F * alpha, alpha);
+        boolean slide = modalSlidesVertically();
+        if (modalFadeOnly() || slide || motion.position() >= 1) {
+            compositor.centered(graphics, width, height, bounds.left(), bounds.top(), bounds.right(), bounds.bottom(), 1F, alpha);
+        } else drawPopupTransform(compositor, graphics, bounds, motion.position());
     }
+
+    protected boolean modalSlidesVertically() { return false; }
 
     private void renderPopupLayer(GuiGraphics graphics, int x, int y, float delta) {
         Object currentPopup = popupKey();
@@ -292,14 +312,21 @@ public abstract class AnimatedQuestScreen extends Screen {
         // Parent item models may write depth beyond ordinary widget layers.
         com.mojang.blaze3d.systems.RenderSystem.clear(org.lwjgl.opengl.GL11.GL_DEPTH_BUFFER_BIT,
                 net.minecraft.client.Minecraft.ON_OSX);
-        int scrim = popupScrimColor();
+        int scrim = JournalOverlayArt.scrim(popupScrimColor());
         graphics.fill(0, 0, width, height,
                 (scrim & 0xFFFFFF) | Math.round((scrim >>> 24) * alpha) << 24);
-        float eased = popupMotion.eased();
         Viewport bounds = currentPopup != null || popupTransitionBounds == null
                 ? popupBounds() : popupTransitionBounds;
-        popupCompositor.centered(graphics, width, height, bounds.left(), bounds.top(),
-                bounds.right(), bounds.bottom(), 0.88F + 0.12F * eased, alpha);
+        if (popupMotion.position() >= 1) {
+            popupCompositor.centered(graphics, width, height, bounds.left(), bounds.top(),
+                    bounds.right(), bounds.bottom(), 1, 1);
+        } else drawPopupTransform(popupCompositor, graphics, bounds, popupMotion.position());
+    }
+
+    private void drawPopupTransform(UiCompositor surface, GuiGraphics graphics, Viewport bounds, double progress) {
+        var transform = ClientPreferences.get().popupAnimation.sample(progress);
+        surface.transformed(graphics, width, height, bounds.left(), bounds.top(), bounds.right(), bounds.bottom(),
+                transform.scale(), transform.x(), transform.y(), transform.rotation(), transform.opacity());
     }
 
     private void renderWithChoicePopup(GuiGraphics graphics, int x, int y, float delta) {
@@ -394,8 +421,7 @@ public abstract class AnimatedQuestScreen extends Screen {
             }
             Viewport viewport = widgetViewport(widget);
             if (viewport != null && !viewport.intersects(widget)) continue;
-            float offsetY = motion.settled() ? 0
-                    : controlEntranceOffset(height, widget.getY() + widget.getHeight() / 2.0, motion.eased());
+            float offsetY = screenEntranceOffset(widget.getY() + widget.getHeight() / 2.0);
             graphics.pose().pushPose();
             graphics.pose().translate(0, offsetY, 0);
             try {
@@ -449,6 +475,7 @@ public abstract class AnimatedQuestScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double x, double y, double horizontal, double vertical) {
+        if (scrollLootTooltip(vertical)) return true;
         return scrollChoicePopup(x, y, horizontal, vertical)
                 || super.mouseScrolled(x, y, horizontal, vertical);
     }

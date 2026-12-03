@@ -197,7 +197,7 @@ Deletion executes only with the final `confirm`; the shorter routes display a pr
 Permission 2. Values: `max_tracked` 1-3; `default_item_count` 1-1,000,000;
 `animation_ms` 0-2000; the other two are Boolean.
 Global page animation duration and the client's popup duration are separate settings.
-Popup defaults are 100 ms; global disable/reduced motion can suppress animation.
+Page and popup transitions default to 200 ms. Disabling animations globally or enabling reduced motion skips these transitions.
 
 ## Send Mail
 
@@ -365,6 +365,10 @@ Optional arguments appear as separate executable leaf paths. Forge 1.20.1 adds
 | `/xero_anecdote <targets> <x> <y> <scale> <position>` | 2 |
 
 <!-- COMMAND_ROUTES_END -->
+
+## Unlock Guide Notes
+
+Use `/xero_quest guide_note unlock <id> [players]` with permission level 2. Omit `players` to unlock the note for yourself. The server console requires explicit targets. For example, `/xero_quest guide_note unlock village_intro @a` unlocks `village_intro` for online players. A task node can also unlock a note.
 
 ## Source And Scope
 

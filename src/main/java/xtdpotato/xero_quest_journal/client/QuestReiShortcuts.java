@@ -1,5 +1,6 @@
 package xtdpotato.xero_quest_journal.client;
 
+import com.mojang.serialization.DataResult;
 import java.util.List;
 import net.minecraft.resources.ResourceLocation;
 import xtdpotato.xero_quest_journal.platform.PlatformServices;
@@ -43,8 +44,8 @@ public final class QuestReiShortcuts {
     }
     private static Object createEntry(String kind) throws ReflectiveOperationException {
         Object type = registry().getClass().getMethod("get", ResourceLocation.class).invoke(registry(), ID);
-        Object result = type.getClass().getMethod("fromArgs", Object[].class)
+        var result = (DataResult<?>) type.getClass().getMethod("fromArgs", Object[].class)
                 .invoke(type, (Object) new Object[]{kind});
-        return result.getClass().getMethod("orElseThrow").invoke(result);
+        return result.result().orElseThrow();
     }
 }

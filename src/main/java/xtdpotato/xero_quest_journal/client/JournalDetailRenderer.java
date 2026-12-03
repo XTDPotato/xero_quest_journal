@@ -175,8 +175,7 @@ final class JournalDetailRenderer {
                 int cardY = top + 20;
                 boolean hovered = mouseX >= cardX && mouseX < cardX + RewardCardRenderer.WIDTH
                         && mouseY >= cardY && mouseY < cardY + RewardCardRenderer.HEIGHT;
-                RewardCardRenderer.render(g, font, QuestRewardsScreen.icon(reward.type(), reward.item()),
-                        reward.count(), reward.quality(), reward.background(), cardX, cardY,
+                RewardCardRenderer.render(g, font, reward, cardX, cardY,
                         1F, 1F, claimed, hovered);
             }
         }
@@ -245,8 +244,7 @@ final class JournalDetailRenderer {
             int size = Math.round(RewardCardRenderer.WIDTH * BONUS_SCALE);
             boolean hovered = mouseX >= cardX && mouseX < cardX + size
                     && mouseY >= cardY && mouseY < cardY + RewardCardRenderer.scaledHeight(BONUS_SCALE);
-            RewardCardRenderer.render(g, font, QuestRewardsScreen.icon(reward.type(), reward.item()),
-                    reward.count(), reward.quality(), reward.background(), cardX, cardY,
+            RewardCardRenderer.render(g, font, reward, cardX, cardY,
                     BONUS_SCALE, 1F, state.bonusClaimed(), hovered);
         }
         String refresh = Component.translatable("screen.xero_quest_journal.daily.refresh", countdown()).getString();

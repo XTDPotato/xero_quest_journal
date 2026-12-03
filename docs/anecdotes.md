@@ -34,7 +34,7 @@
 
 ## 文件与字段
 
-每个条目独立存放于 `config/xero_quest/anecdotes/<id>.json`。
+每个条目放在当前任务书的 `anecdotes/` 中，例如 `config/xero_quest/_quests/default/anecdotes/<id>.json`。
 
 | 字段 | 含义 |
 | --- | --- |

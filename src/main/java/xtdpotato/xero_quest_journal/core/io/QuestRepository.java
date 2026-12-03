@@ -2,7 +2,6 @@ package xtdpotato.xero_quest_journal.core.io;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonParser;
-import xtdpotato.xero_quest_journal.platform.PlatformServices;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Element;
 import org.jsoup.parser.Parser;
@@ -70,17 +69,18 @@ public final class QuestRepository {
     public record Chapter(String id, String name, String description, String icon, String groupId,
                           List<String> quests, Path file, List<JourneyBackdrop> backgrounds,
                           JourneyAppearance journeyAppearance,
-                          xtdpotato.xero_quest_journal.core.model.JourneyTimeline timeline) {
+                          xtdpotato.xero_quest_journal.core.model.JourneyTimeline timeline, String entrySound) {
         public Chapter(String id, String name, String description, String icon, String groupId,
                        List<String> quests, Path file, List<JourneyBackdrop> backgrounds,
                        JourneyAppearance journeyAppearance) {
-            this(id, name, description, icon, groupId, quests, file, backgrounds, journeyAppearance, null);
+            this(id, name, description, icon, groupId, quests, file, backgrounds, journeyAppearance, null, "");
         }
         public Chapter {
             quests = List.copyOf(quests);
             backgrounds = backgrounds == null ? List.of() : List.copyOf(backgrounds);
             journeyAppearance = journeyAppearance == null ? JourneyAppearance.empty() : journeyAppearance;
             timeline = timeline == null ? xtdpotato.xero_quest_journal.core.model.JourneyTimeline.empty() : timeline;
+            entrySound = entrySound == null ? "" : entrySound;
         }
 
         public Chapter(String id, String name, String description, String icon, String groupId,
@@ -98,7 +98,7 @@ public final class QuestRepository {
     }
 
     public static Path root() {
-        return PlatformServices.configDir().resolve("xero_quest/groups").toAbsolutePath().normalize();
+        return QuestBooks.groups();
     }
 
     /**
@@ -108,7 +108,7 @@ public final class QuestRepository {
     public record Scan(List<QuestDefinition> quests, List<Group> groups, List<Chapter> chapters,
                        Map<String, Path> files, Map<String, String> membership, QuestUnlockLayout unlockLayout,
                        xtdpotato.xero_quest_journal.core.model.QuestJournalOrder journalOrder,
-                       List<String> problems, long revisionAtStart) {}
+                       List<String> problems, long revisionAtStart, Path root) {}
 
     public static synchronized void reload() {
         QuestLootStore.reload();
@@ -121,13 +121,14 @@ public final class QuestRepository {
 
     /** Applies a scan; returns false (keeping the previous snapshot) when it reported problems. */
     public static synchronized boolean apply(Scan scan) {
+        if (!root().equals(scan.root())) return false;
         errors = List.copyOf(scan.problems());
         if (!scan.problems().isEmpty()) {
             scan.problems().forEach(problem -> XeroQuestJournal.LOGGER.warn("Quest definition error: {}", problem));
             return false; // Broken reloads do not replace a previously valid snapshot.
         }
         List<QuestDefinition> nextQuests = new ArrayList<>(scan.quests());
-        if (nextQuests.isEmpty()) {
+        if (nextQuests.isEmpty() && QuestBooks.activeId().equals(QuestBooks.DEFAULT)) {
             nextQuests.add(new QuestDefinition("example_intro", "example_intro", "", "normal", "",
                     true, false, 0, null, "quest.xero_quest_journal.welcome",
                     "quest.xero_quest_journal.welcome_description", ""));
@@ -149,6 +150,10 @@ public final class QuestRepository {
 
     /** Reads and validates every definition file without touching the live snapshot. */
     public static Scan scan() {
+        return scan(root(), true);
+    }
+
+    static Scan scan(Path root, boolean create) {
         long revisionAtStart = revision();
         List<QuestDefinition> nextQuests = new ArrayList<>();
         List<Group> nextGroups = new ArrayList<>();
@@ -157,11 +162,14 @@ public final class QuestRepository {
         Map<String, String> nextMembership = new HashMap<>();
         List<String> problems = new ArrayList<>();
         try {
-            Files.createDirectories(root());
-            List<Path> paths;
-            try (var walk = Files.walk(root())) {
-                paths = walk.filter(path -> Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS))
-                        .filter(path -> !path.getFileName().toString().endsWith(".tmp")).sorted().toList();
+            if (QuestBooks.enabled()) QuestBooks.requireRegularPath(root);
+            if (create) Files.createDirectories(root);
+            List<Path> paths = List.of();
+            if (Files.exists(root, LinkOption.NOFOLLOW_LINKS)) {
+                try (var walk = Files.walk(root)) {
+                    paths = walk.filter(path -> Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS))
+                            .filter(path -> !path.getFileName().toString().endsWith(".tmp")).sorted().toList();
+                }
             }
             for (Path path : paths) {
                 if (!path.getFileName().toString().equals("group_manifest.json")) {
@@ -216,7 +224,9 @@ public final class QuestRepository {
                                 data.has("journeyAppearance") ? GSON.fromJson(data.get("journeyAppearance"),
                                         JourneyAppearance.class) : JourneyAppearance.empty(),
                                 data.has("journeyTimeline") ? GSON.fromJson(data.get("journeyTimeline"),
-                                        xtdpotato.xero_quest_journal.core.model.JourneyTimeline.class) : null));
+                                        xtdpotato.xero_quest_journal.core.model.JourneyTimeline.class) : null,
+                                data.has("journeyEntrySound") && data.get("journeyEntrySound").isJsonPrimitive()
+                                        ? data.get("journeyEntrySound").getAsString() : ""));
                         continue;
                     }
                     QuestDefinition quest = parseDefinition(path, source);
@@ -232,24 +242,26 @@ public final class QuestRepository {
             }
             validateDependencies(nextQuests, nextGroups, nextChapters, problems);
             QuestUnlockLayout nextUnlockLayout = QuestUnlockLayout.empty();
-            Path unlockFile = unlockLayoutFile();
+            Path unlockFile = root.getParent().resolve("unlock_layout.json");
             if (Files.exists(unlockFile)) {
                 try {
+                    if (QuestBooks.enabled()) QuestBooks.requireRegularPath(unlockFile);
                     QuestUnlockLayout readLayout = GSON.fromJson(read(unlockFile), QuestUnlockLayout.class);
                     nextUnlockLayout = new QuestUnlockLayout(readLayout.positions());
                 } catch (Exception invalid) {
                     problems.add(unlockFile + ": " + invalid.getMessage());
                 }
             }
-            var nextJournalOrder = journalOrder();
-            try { nextJournalOrder = QuestJournalOrderStore.read(); }
-            catch (Exception invalid) { problems.add(QuestJournalOrderStore.file() + ": " + invalid.getMessage()); }
+            var nextJournalOrder = xtdpotato.xero_quest_journal.core.model.QuestJournalOrder.empty();
+            Path orderFile = root.getParent().resolve("journal_order.json");
+            try { nextJournalOrder = QuestJournalOrderStore.read(orderFile); }
+            catch (Exception invalid) { problems.add(orderFile + ": " + invalid.getMessage()); }
             return new Scan(nextQuests, nextGroups, nextChapters, nextFiles, nextMembership, nextUnlockLayout,
-                    nextJournalOrder, problems, revisionAtStart);
+                    nextJournalOrder, problems, revisionAtStart, root);
         } catch (Exception exception) {
             XeroQuestJournal.LOGGER.error("Unable to scan definitions; retaining previous snapshot", exception);
             return new Scan(List.of(), List.of(), List.of(), Map.of(), Map.of(), QuestUnlockLayout.empty(),
-                    journalOrder(), List.of(exception.toString()), revisionAtStart);
+                    journalOrder(), List.of(exception.toString()), revisionAtStart, root);
         }
     }
 

@@ -122,7 +122,7 @@ abstract class ScriptEditorScreenBase extends AnimatedQuestScreen {
             int x = referenceLeft(), w = referenceRight() - x;
             for (int i = 0; i < 2; i++) {
                 String tab = i == 0 ? "reference" : "examples";
-                var button = new StyledButton(x + i * (w / 2 + 2), bodyTop(), w / 2 - 2, 22,
+                var button = new StyledButton(x + i * ((w + 2) / 3), bodyTop(), (w - 4) / 3, 22,
                         text(tab), ignored -> {
                             referenceTab = tab;
                             referenceScroll.jump(0);
@@ -131,6 +131,9 @@ abstract class ScriptEditorScreenBase extends AnimatedQuestScreen {
                 button.setSelectionHighlighted(referenceTab.equals(tab));
                 addRenderableWidget(button);
             }
+            addRenderableWidget(new StyledButton(x + 2 * ((w + 2) / 3), bodyTop(), (w - 4) / 3, 22,
+                    ScriptGuide.text("open"), ignored -> minecraft.setScreen(new ScriptGuideScreen(this, kind)),
+                    styles, "script-guide", "toolbar-button"));
             if (referenceTab.equals("examples")) {
                 var examples = QuestScriptReference.examples(kind);
                 var selected = examples.stream().filter(value -> value.id().equals(exampleId)).findFirst().orElse(examples.getFirst());

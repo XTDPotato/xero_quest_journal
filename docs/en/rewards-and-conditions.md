@@ -92,6 +92,25 @@ These options affect presentation, not item damage, enchantments or server attri
 
 ## Loot Tables
 
+Loot reward icons show a bounded tooltip with candidate icons, quantities and normalized
+base per-draw probabilities (first-draw probabilities for tables without replacement;
+eligibility conditions are evaluated on the server). Choice tables show selectable rewards rather than random odds.
+Keep the pointer on the reward and use the wheel to scroll long tooltips.
+
+Difficulty generation selects reusable `generated_tier_1` through `generated_tier_6`
+tables. Missing defaults are created under `config/xero_quest/loot/`; existing files are
+preserved. The same tables can be referenced from other tasks, graph rewards and mail.
+Their six default qualities are common, uncommon, rare, epic, legendary and mythic.
+
+The loot editor quantity field accepts a fixed value such as `5` or an inclusive range
+such as `1-10`. Ranges are uniform by default. Quantity probabilities opens an editor for
+independent integer weights per quantity; only positive-weight configured quantities are
+eligible in custom mode. JSON uses optional `minCount`, `maxCount` and
+`countWeights: [{"count": 5, "weight": 80}, {"count": 10, "weight": 20}]`.
+Legacy entries retain their fixed `count`. Entry probability and conditional quantity
+probability are separate: a 20% entry chance and an 80% quantity chance yield 16% jointly.
+Quantities, including choice candidates, freeze with rewards and do not reroll on claim.
+
 | Top field | Meaning |
 | --- | --- |
 | ID | Stable reference used by rewards and mail |

@@ -12,7 +12,7 @@ import java.util.*;
 public final class QuestAuthoringHistory {
     private static final int LIMIT = 64;
     private static final long BYTE_LIMIT = 32L * 1024 * 1024;
-    private static final Map<MinecraftServer, Map<UUID, History>> SERVERS = new WeakHashMap<>();
+    private static final Map<MinecraftServer, Map<String, Map<UUID, History>>> SERVERS = new WeakHashMap<>();
     private static long revision;
     private record Change(String id, String kind, Map<Path, String> before, Map<Path, String> after, long bytes) {}
     private static final class History {
@@ -27,6 +27,7 @@ public final class QuestAuthoringHistory {
 
     private static History history(ServerPlayer author) {
         return SERVERS.computeIfAbsent(author.getServer(), ignored -> new HashMap<>())
+                .computeIfAbsent(QuestBooks.activeId(), ignored -> new HashMap<>())
                 .computeIfAbsent(author.getUUID(), ignored -> new History());
     }
     public static State state(ServerPlayer author) {
@@ -51,8 +52,8 @@ public final class QuestAuthoringHistory {
     private static Path safe(Path file) throws IOException {
         Path path = file.toAbsolutePath().normalize(), root = QuestRepository.root();
         if (!(path.startsWith(root) && !path.equals(root))
-                && !(path.startsWith(root.getParent().resolve("templates"))
-                && !path.equals(root.getParent().resolve("templates")))
+                && !(path.startsWith(xtdpotato.xero_quest_journal.core.QuestTemplateStore.root())
+                && !path.equals(xtdpotato.xero_quest_journal.core.QuestTemplateStore.root()))
                 && !path.equals(root.getParent().resolve("unlock_layout.json"))
                 && !path.equals(QuestJournalOrderStore.file())
                 && !path.equals(xtdpotato.xero_quest_journal.core.TemplateLibraryStore.file()))

@@ -106,6 +106,7 @@ public final class QuestGenerator {
         BuiltInRegistries.ITEM.keySet().forEach(key -> result.add(key.getNamespace()));
         BuiltInRegistries.ENTITY_TYPE.keySet().forEach(key -> result.add(key.getNamespace()));
         server.registryAccess().registryOrThrow(Registries.STRUCTURE).keySet().forEach(key -> result.add(key.getNamespace()));
+        generationDimensions(server).forEach(id -> result.add(id.getNamespace()));
         xtdpotato.xero_quest_journal.core.compat.TacticalItemCompat.models(server.registryAccess())
                 .forEach(model -> result.add(model.id().getNamespace()));
         return result;
@@ -132,15 +133,16 @@ public final class QuestGenerator {
                             Set<Item> lootItems, Set<String> standardModelRecipes,
                             List<TacticalTask> tacticalTasks, List<TacticalRecipe> tacticalRecipes,
                             FeatureFlagSet features, Set<String> existing, Map<String, Integer> hotCounts,
-                            List<StructureData> structures) {}
+                            List<StructureData> structures, List<ResourceLocation> dimensions) {}
 
     /**
-     * How generated tasks are rewarded. {@code TIER}: experience (and emeralds/diamonds) by difficulty;
+     * How generated tasks are rewarded. {@code LOOT}: reusable loot tables by difficulty with optional XP.
+     * {@code TIER}: experience and configured tier rewards;
      * {@code RECIPE}: item tasks give recipe materials, or their target when no recipe is available;
      * other task types use difficulty rewards. {@code OUTPUT}: item tasks reward their target item.
      */
     public enum RewardMode {
-        TIER, RECIPE, OUTPUT, NONE;
+        TIER, RECIPE, OUTPUT, NONE, LOOT;
 
         public static RewardMode parse(String value) {
             for (RewardMode mode : values())
@@ -158,7 +160,8 @@ public final class QuestGenerator {
         public TierItemReward {
             tier = Math.clamp(tier, 1, 6);
             item = item == null ? "minecraft:iron_ingot" : item.strip();
-            if (!item.matches("[a-z0-9_.-]+:[a-z0-9_./-]+"))
+            if (!item.matches("[a-z0-9_.-]+:[a-z0-9_./-]+")
+                    && !item.matches("loot:[A-Za-z0-9._-]{1,128}"))
                 item = "minecraft:iron_ingot";
             count = Math.clamp(count, 1, 64);
             weight = Math.clamp(weight, 1, 1_000_000);
@@ -173,20 +176,20 @@ public final class QuestGenerator {
                                  boolean itemRewards, boolean advancements, boolean itemTasks,
                                  boolean combatTasks, boolean structureTasks) {
             this(taskMultiplier, rewardMultiplier, rewardMultiplier, "auto", bonusExperience, itemRewards,
-                    advancements, itemTasks, combatTasks, structureTasks, defaultTierItemRewards());
+                    advancements, itemTasks, combatTasks, structureTasks, defaultTierLootRewards());
         }
         public GenerationOptions(int taskMultiplier, int rewardMultiplier, int experienceMultiplier,
                                  boolean bonusExperience, boolean itemRewards, boolean advancements,
                                  boolean itemTasks, boolean combatTasks, boolean structureTasks) {
             this(taskMultiplier, rewardMultiplier, experienceMultiplier, "auto", bonusExperience,
-                    itemRewards, advancements, itemTasks, combatTasks, structureTasks, defaultTierItemRewards());
+                    itemRewards, advancements, itemTasks, combatTasks, structureTasks, defaultTierLootRewards());
         }
         public GenerationOptions(int taskMultiplier, int rewardMultiplier, int experienceMultiplier,
                                  String experienceUnit, boolean bonusExperience, boolean itemRewards,
                                  boolean advancements, boolean itemTasks, boolean combatTasks,
                                  boolean structureTasks) {
             this(taskMultiplier, rewardMultiplier, experienceMultiplier, experienceUnit, bonusExperience,
-                    itemRewards, advancements, itemTasks, combatTasks, structureTasks, defaultTierItemRewards());
+                    itemRewards, advancements, itemTasks, combatTasks, structureTasks, defaultTierLootRewards());
         }
         public GenerationOptions {
             taskMultiplier = Math.clamp(taskMultiplier, 1, 64);
@@ -196,14 +199,19 @@ public final class QuestGenerator {
                 case "points", "levels" -> experienceUnit;
                 default -> "auto";
             };
-            tierItemRewards = tierItemRewards == null ? defaultTierItemRewards()
+            tierItemRewards = tierItemRewards == null ? defaultTierLootRewards()
                     : tierItemRewards.stream().filter(java.util.Objects::nonNull).limit(128).toList();
         }
         public static GenerationOptions defaults() {
             return new GenerationOptions(1, 1, 1, "auto", true, true, true, true, true, true,
-                    defaultTierItemRewards());
+                    defaultTierLootRewards());
         }
-        private static List<TierItemReward> defaultTierItemRewards() {
+        public static List<TierItemReward> defaultTierLootRewards() {
+            return java.util.stream.IntStream.rangeClosed(1, 6)
+                    .mapToObj(tier -> new TierItemReward(tier, "loot:generated_tier_" + tier,
+                            tier == 5 ? 2 : 1, 1)).toList();
+        }
+        public static List<TierItemReward> defaultTierItemRewards() {
             return List.of(
                     new TierItemReward(1, "minecraft:coal", 1, 1),
                     new TierItemReward(1, "minecraft:raw_copper", 1, 1),
@@ -270,7 +278,10 @@ public final class QuestGenerator {
         return RUNNING.get();
     }
 
-    public record DeleteResult(int tasks, String error) {}
+    public record DeleteResult(int tasks, int anecdotes, String error) {
+        public DeleteResult(int tasks, String error) { this(tasks, 0, error); }
+        public int total() { return tasks + anecdotes; }
+    }
 
     /** Only generator-owned tasks are removed; manual tasks inside generated groups survive. */
     public static DeleteResult deleteGenerated(MinecraftServer server, String namespace) {
@@ -283,6 +294,7 @@ public final class QuestGenerator {
             synchronized (QuestRepository.class) {
                 QuestRepository.reload();
                 if (!QuestRepository.errors().isEmpty()) return new DeleteResult(0, "definitions");
+                var anecdotes = xtdpotato.xero_quest_journal.core.io.AnecdoteStore.generatedEntries(filter);
                 Set<String> tasks = new HashSet<>();
                 for (var quest : QuestRepository.all()) {
                     String group = QuestRepository.groupOf(quest.id());
@@ -298,7 +310,12 @@ public final class QuestGenerator {
                             .anyMatch(prefix -> quest.id().startsWith(prefix + owner + "_"));
                     if (marked && quest.id().startsWith("auto_") || legacy) tasks.add(quest.id());
                 }
-                if (tasks.isEmpty()) return new DeleteResult(0, null);
+                if (tasks.isEmpty()) {
+                    int deleted = deleteGeneratedAnecdotes(server, anecdotes);
+                    if (filter.isBlank())
+                        xtdpotato.xero_quest_journal.core.runtime.AnecdoteGenerationData.get(server).disable();
+                    return new DeleteResult(0, deleted, null);
+                }
                 Set<String> groups = new HashSet<>();
                 Set<String> chapters = new HashSet<>();
                 for (var group : QuestRepository.groups()) {
@@ -316,7 +333,11 @@ public final class QuestGenerator {
                             && chapter.quests().stream().allMatch(tasks::contains)) chapters.add(chapter.id());
                 }
                 var result = QuestBatchAuthoring.deleteGenerated(server, tasks, groups, chapters);
-                return new DeleteResult(result.successful() ? tasks.size() : 0, result.error());
+                if (!result.successful()) return new DeleteResult(0, 0, result.error());
+                int deleted = deleteGeneratedAnecdotes(server, anecdotes);
+                if (filter.isBlank())
+                    xtdpotato.xero_quest_journal.core.runtime.AnecdoteGenerationData.get(server).disable();
+                return new DeleteResult(tasks.size(), deleted, null);
             }
         } catch (Exception failure) {
             XeroQuestJournal.LOGGER.warn("Unable to remove generated tasks", failure);
@@ -324,6 +345,14 @@ public final class QuestGenerator {
         } finally {
             RUNNING.set(false);
         }
+    }
+
+    private static int deleteGeneratedAnecdotes(MinecraftServer server,
+            List<xtdpotato.xero_quest_journal.core.model.AnecdoteDefinition> entries) throws Exception {
+        var deleted = xtdpotato.xero_quest_journal.core.io.AnecdoteStore.deleteGenerated(entries);
+        var progress = xtdpotato.xero_quest_journal.core.runtime.QuestProgressData.get(server);
+        deleted.forEach(progress::forgetAnecdote);
+        return deleted.size();
     }
 
     private static boolean generatedChapter(String id, String group) {
@@ -428,7 +457,15 @@ public final class QuestGenerator {
         TacticalSnapshot tactical = tacticalSnapshot(server, recipes.keySet(), lootItems, standardModelRecipes);
         return new Snapshot(List.copyOf(advancements), recipes, Set.copyOf(lootItems), standardModelRecipes,
                 tactical.tasks(), tactical.recipes(),
-                server.getWorldData().enabledFeatures(), Set.copyOf(existing), Map.copyOf(hotCounts), structureSnapshot(server));
+                server.getWorldData().enabledFeatures(), Set.copyOf(existing), Map.copyOf(hotCounts),
+                structureSnapshot(server), generationDimensions(server));
+    }
+
+    private static List<ResourceLocation> generationDimensions(MinecraftServer server) {
+        return server.levelKeys().stream().map(key -> key.location())
+                .filter(id -> !id.toString().equals("minecraft:overworld")
+                        && !id.getNamespace().equals("xero_quest_journal"))
+                .sorted().toList();
     }
 
     private static List<String> advancementItems(MinecraftServer server, ResourceLocation advancement) {
@@ -641,8 +678,8 @@ public final class QuestGenerator {
                     structureName, "minecraft:compass", title,
                     List.of(new xtdpotato.xero_quest_journal.core.model.AnecdoteDefinition.Record(
                             "arrival", title, body, "minecraft:compass", arrivalQuestId)),
-                    false, false, anecdoteOrder++, List.of(new xtdpotato.xero_quest_journal.core.model.QuestDefinition.Reward(
-                    "experience", "", 2)));
+                    false, false, anecdoteOrder++,
+                    xtdpotato.xero_quest_journal.core.model.AnecdoteDefinition.defaultRewards());
             definitions.put(entryId, entry);
             stageNew(xtdpotato.xero_quest_journal.core.io.AnecdoteStore.fileFor(entryId), GSON.toJson(entry), writes);
 
@@ -1192,17 +1229,27 @@ public final class QuestGenerator {
     private static void runStory(MinecraftServer server, Settings settings, Snapshot snapshot, Reporter reporter) throws Exception {
         var plan = new LinkedHashMap<String, Planned>();
         var allItems = new LinkedHashMap<String, Planned>();
-        var sourceSettings = new Settings(Set.of(), RewardMode.RECIPE, settings.multiplier(),
+        boolean smart = settings.generation() == GenerationMode.BOTH;
+        boolean lootRewards = settings.mode() == RewardMode.LOOT;
+        var sourceSettings = new Settings(Set.of(), lootRewards ? RewardMode.LOOT : RewardMode.RECIPE,
+                settings.multiplier(),
                 settings.generation(), settings.relatedRecipes(), settings.options());
         if (settings.generation() != GenerationMode.STRUCTURE && settings.options().itemTasks())
             planItems(snapshot.recipes(), snapshot.lootItems(), sourceSettings, snapshot.features(), Set.of(), allItems);
         var recipeRewards = new HashMap<String, JsonArray>();
-        allItems.forEach((id, task) -> recipeRewards.put(id, task.json().getAsJsonArray("rewards").deepCopy()));
+        if (!lootRewards)
+            allItems.forEach((id, task) -> recipeRewards.put(id, task.json().getAsJsonArray("rewards").deepCopy()));
         var advancementTasks = new LinkedHashMap<String, Planned>();
         if (settings.generation() != GenerationMode.STRUCTURE && settings.options().advancements())
             planAdvancements(snapshot.advancements(), settings, Set.of(), advancementTasks);
         var wantedItems = new LinkedHashSet<String>();
         var originParents = new HashMap<String, String>();
+        if (smart && settings.relatedRecipes()) {
+            for (var item : snapshot.recipes().keySet().stream().map(BuiltInRegistries.ITEM::getKey)
+                    .filter(id -> matches(settings.namespaces(), id)).sorted().toList()) {
+                collectRelatedItems(baseId("auto_item", item), allItems, wantedItems);
+            }
+        }
         for (var advancement : snapshot.advancements()) {
             if (!matches(settings.namespaces(), advancement.id()) || settings.generation() == GenerationMode.STRUCTURE) continue;
             for (String item : advancement.items()) {
@@ -1215,8 +1262,9 @@ public final class QuestGenerator {
         }
         if (settings.relatedRecipes()) for (String item : wantedItems) plan.put(item, allItems.get(item));
         plan.putAll(advancementTasks);
+        if (smart && settings.options().combatTasks()) planKills(settings, snapshot.features(), Set.of(), plan);
         // Each progression reward supplies a small part of a following milestone's actual recipe.
-        for (var data : snapshot.advancements()) {
+        if (!lootRewards) for (var data : snapshot.advancements()) {
             String id = baseId("auto_adv", data.id());
             var task = plan.get(id); if (task == null) continue;
             var supplies = new LinkedHashMap<String, Integer>();
@@ -1250,7 +1298,7 @@ public final class QuestGenerator {
                     task.json(), parents, task.spotlightScore(), task.groupId()));
         }
         // Give recipe tasks support for their next operation instead of returning the task item.
-        for (var task : plan.values()) if (task.category().equals("items")) {
+        if (!lootRewards) for (var task : plan.values()) if (task.category().equals("items")) {
             var rewards = new JsonArray();
             var next = plan.values().stream().filter(candidate -> candidate.parentCandidates().contains(task.id())
                     && candidate.category().equals("items")).findFirst().orElse(null);
@@ -1275,6 +1323,24 @@ public final class QuestGenerator {
             story.put(id, new Planned(id, task.namespace(), "story", task.chapter(), task.json(),
                     task.parentCandidates().stream().filter(renamed::containsKey).map(renamed::get).distinct().toList(),
                     0, task.groupId()));
+        }
+        if (smart && settings.options().structureTasks()) {
+            for (var dimension : snapshot.dimensions()) {
+                if (!matches(settings.namespaces(), dimension)) continue;
+                String id = baseId("auto_story_dimension", dimension);
+                String target = dimension.toString();
+                var name = Component.translatableWithFallback("dimension." + dimension.getNamespace() + "."
+                        + dimension.getPath().replace('/', '.'), target);
+                var json = quest(id, Component.translatable("generate.xero_quest_journal.title.dimension", name),
+                        Component.translatable("generate.xero_quest_journal.description.dimension"),
+                        "world", "minecraft:compass");
+                json.add("triggers", trigger("dimension", target, 1));
+                json.addProperty("rewardMode", "manual");
+                json.addProperty("generatedDifficultyTier", 3);
+                json.add("rewards", structureVisitRewards(settings, 3));
+                story.put(id, new Planned(id, dimension.getNamespace(), "story", "7_exploration", json,
+                        List.of(), 0, structureGroupId(dimension.getNamespace())));
+            }
         }
         if (settings.options().structureTasks()) {
             var dimensions = snapshot.structures().stream()
@@ -1331,13 +1397,16 @@ public final class QuestGenerator {
                 json.add("presentation", GSON.toJsonTree(template.presentation(id)));
                 json.addProperty("generatedLocate", true);
                 json.addProperty("rewardMode", "manual");
-                var rewards = new JsonArray();
-                json.add("rewards", rewards);
                 json.addProperty("generatedDifficultyTier", 3);
+                var rewards = structureVisitRewards(settings, 3);
+                json.add("rewards", rewards);
+                json.add("generatedRewards", rewards.deepCopy());
                 String parent = previous.put(route, id);
                 if (parent == null) {
+                    String entry = baseId("auto_story_dimension", ResourceLocation.parse(structure.dimension()));
                     String gate = dimensionGateQuestId(structure.dimension());
-                    if (story.containsKey(gate) || QuestRepository.find(gate) != null) parent = gate;
+                    if (story.containsKey(entry)) parent = entry;
+                    else if (story.containsKey(gate) || QuestRepository.find(gate) != null) parent = gate;
                 }
                 if (parent == null && settings.generation() == GenerationMode.BOTH)
                     parent = snapshot.advancements().stream().filter(a -> a.id().getNamespace().equals(structure.id().getNamespace()))
@@ -1348,9 +1417,15 @@ public final class QuestGenerator {
             }
         }
         if (story.isEmpty()) { reporter.send(Component.translatable("command.xero_quest_journal.generate_none"), false); return; }
-        for (var task : story.values())
+        for (var task : story.values()) {
             applyGeneratedRewardOptions(task.json().getAsJsonArray("rewards"), settings,
                     generatedDifficultyTier(task.json()));
+            if (settings.mode() == RewardMode.LOOT) {
+                task.json().remove("generatedRewardReason");
+                task.json().addProperty("generatedDifficultyTier", generatedDifficultyTier(task.json()));
+                markGeneratedRewards(task.json(), settings);
+            }
+        }
         // Stage the whole cross-mod graph before publishing, so forward dependencies are never discarded.
         var writes = new LinkedHashMap<Path, String>();
         var expectedExisting = new LinkedHashMap<Path, String>();
@@ -1369,13 +1444,14 @@ public final class QuestGenerator {
                         && !Files.isSymbolicLink(existingFile) && Files.exists(existingFile)) {
                     String original = Files.readString(existingFile);
                     var existing = JsonParser.parseString(original).getAsJsonObject();
-                    if (existing.has("generatedBy")
-                            && existing.get("generatedBy").getAsString().equals("xero_quest_journal")
+                    if (generatedStructureVisit(existing, task.id())
                             && task.groupId().startsWith("auto_structures_")) {
                         if (Files.exists(file)) throw new java.io.IOException("Structure task target already exists");
                         expectedExisting.put(existingFile.toAbsolutePath().normalize(), original);
                         deletions.put(existingFile, original);
-                        writes.put(file, original);
+                        boolean updated = settings.mode() == RewardMode.LOOT
+                                && updateGeneratedRewards(existing, task.json());
+                        writes.put(file, updated ? GSON.toJson(existing) : original);
                         removeFromPreviousChapters(task.id(), existingFile, writes, expectedExisting);
                         continue;
                     }
@@ -1383,9 +1459,19 @@ public final class QuestGenerator {
                 if (!Files.isSymbolicLink(file) && Files.exists(file)) {
                     String original = Files.readString(file);
                     var existing = JsonParser.parseString(original).getAsJsonObject();
-                    boolean changed = updateGeneratedTriggers(existing, task.json());
-                    changed |= repairMalformedGeneratedRewards(existing);
-                    changed |= repairEmptyStoryRewards(existing, task.json());
+                    boolean changed;
+                    if (generatedStructureVisit(existing, task.id())) {
+                        changed = repairEmptyStructureVisitRewards(existing, settings, 3);
+                    } else {
+                        changed = updateGeneratedTriggers(existing, task.json());
+                        changed |= repairMalformedGeneratedRewards(existing);
+                        changed |= repairEmptyStoryRewards(existing, task.json());
+                    }
+                    if (settings.mode() == RewardMode.LOOT && existing.has("generatedRewards")
+                            && updateGeneratedRewards(existing, task.json())) {
+                        existing.remove("generatedRewardReason");
+                        changed = true;
+                    }
                     if (changed) {
                         writes.put(file, GSON.toJson(existing));
                         expectedExisting.put(file.toAbsolutePath().normalize(), original);
@@ -1553,6 +1639,7 @@ public final class QuestGenerator {
                 type = "loot";
             }
             if (type.equals("item") && item.isBlank()) continue;
+            if (settings.mode() == RewardMode.LOOT && Set.of("item", "loot", "loot_choice").contains(type)) continue;
             if (!settings.options().itemRewards() && Set.of("item", "loot", "loot_choice").contains(type)
                     || !settings.options().bonusExperience() && Set.of("experience", "levels").contains(type)) continue;
             String tableId = type.equals("loot") ? inlineLootTableId(item) : "";
@@ -1574,13 +1661,27 @@ public final class QuestGenerator {
                     .filter(configured -> configured.tier() == difficultyTier)
                     .toList();
             if (!tierEntries.isEmpty()) {
+                var reference = tierEntries.stream().filter(value -> value.item().startsWith("loot:"))
+                        .findFirst().orElse(null);
+                if (reference != null && values.asList().stream().noneMatch(value -> value.isJsonObject()
+                        && value.getAsJsonObject().has("type")
+                        && value.getAsJsonObject().get("type").getAsString().equals("loot")
+                        && value.getAsJsonObject().has("item")
+                        && value.getAsJsonObject().get("item").getAsString().equals(reference.item().substring(5)))) {
+                    JsonObject added = reward("loot", reference.item().substring("loot:".length()),
+                            Math.min(128, reference.count() * settings.options().rewardMultiplier()));
+                    added.addProperty("quality",
+                            xtdpotato.xero_quest_journal.core.model.QuestRewardQuality.forTier(difficultyTier));
+                    values.add(added);
+                } else if (reference == null && settings.mode() != RewardMode.LOOT) {
                 var entries = new ArrayList<xtdpotato.xero_quest_journal.core.model.LootDefinition.Entry>();
                 int entryIndex = 0;
                 for (TierItemReward configured : tierEntries) {
                     entries.add(new xtdpotato.xero_quest_journal.core.model.LootDefinition.Entry(
                             "tier-" + difficultyTier + "-" + entryIndex++, "item", configured.item(),
                             Math.min(1_000_000, configured.count() * settings.options().rewardMultiplier()),
-                            configured.weight(), "always", true, "", ""));
+                            configured.weight(), "always", true,
+                            xtdpotato.xero_quest_journal.core.model.QuestRewardQuality.forTier(difficultyTier), ""));
                 }
                 int rolls = Math.min(128, (difficultyTier == 5 ? 2 : 1)
                         * settings.options().rewardMultiplier());
@@ -1590,7 +1691,10 @@ public final class QuestGenerator {
                         xtdpotato.xero_quest_journal.core.model.LootDefinition.Mode.RANDOM_WITH_REPLACEMENT,
                         1, "", entries);
                 JsonObject added = reward("loot", "inline:" + GSON.toJson(table), rolls);
+                added.addProperty("quality",
+                        xtdpotato.xero_quest_journal.core.model.QuestRewardQuality.forTier(difficultyTier));
                 values.add(added);
+                }
             }
         }
         boolean hasExperience = false;
@@ -1602,7 +1706,7 @@ public final class QuestGenerator {
             }
         }
         if (!hasExperience && settings.options().bonusExperience()
-                && settings.mode() != RewardMode.NONE && settings.mode() != RewardMode.OUTPUT)
+                && settings.mode() != RewardMode.NONE)
             values.add(experienceReward(difficultyTier, settings.options().experienceMultiplier(),
                     settings.options().experienceUnit()));
     }
@@ -1641,6 +1745,7 @@ public final class QuestGenerator {
                 String target = reward.get("item").getAsString();
                 if (target.startsWith("random:")) target = target.substring("random:".length());
                 else if (target.startsWith("choice:")) target = target.substring("choice:".length());
+                if (target.equals(expectedId)) return true;
                 if (!target.startsWith("inline:")) continue;
                 var table = GSON.fromJson(target.substring("inline:".length()),
                         xtdpotato.xero_quest_journal.core.model.LootDefinition.class);
@@ -1737,6 +1842,35 @@ public final class QuestGenerator {
         existing.add("rewards", replacement.deepCopy());
         existing.add("generatedRewards", replacement.deepCopy());
         return true;
+    }
+
+    private static boolean generatedStructureVisit(JsonObject data, String id) {
+        return id != null && id.startsWith("auto_story_visit_")
+                && data.has("generatedBy") && data.get("generatedBy").isJsonPrimitive()
+                && data.get("generatedBy").getAsString().equals("xero_quest_journal");
+    }
+
+    private static boolean repairEmptyStructureVisitRewards(JsonObject existing, Settings settings, int tier) {
+        JsonArray current = existing.has("rewards") && existing.get("rewards").isJsonArray()
+                ? existing.getAsJsonArray("rewards") : new JsonArray();
+        if (!current.isEmpty()) return false;
+        JsonArray generated = existing.has("generatedRewards") && existing.get("generatedRewards").isJsonArray()
+                ? existing.getAsJsonArray("generatedRewards") : new JsonArray();
+        if (!generated.isEmpty()) return false;
+        var replacement = structureVisitRewards(settings, tier);
+        if (replacement.isEmpty()) return false;
+        existing.add("rewards", replacement.deepCopy());
+        existing.add("generatedRewards", replacement.deepCopy());
+        existing.addProperty("generatedRewardMode", settings.mode().name().toLowerCase(Locale.ROOT));
+        existing.addProperty("generatedRewardMultiplier", settings.multiplier());
+        existing.addProperty("generatedDifficultyTier", tier);
+        return true;
+    }
+
+    private static JsonArray structureVisitRewards(Settings settings, int tier) {
+        JsonArray result = rewards(tier, settings);
+        applyGeneratedRewardOptions(result, settings, tier);
+        return result;
     }
 
     private static String storyGroupIcon(String groupId, java.util.Collection<Planned> tasks) {
@@ -2399,16 +2533,23 @@ public final class QuestGenerator {
                     .map(QuestRepository.Chapter::file).findFirst()
                     .orElse(directory.resolve(chapterId + ".chapter.json"));
             JsonObject chapter;
+            String defaultChapterName = Component.translatable("generate.xero_quest_journal.chapter."
+                    + chapterKey.substring(2)).getString();
+            String generatedName = generatedChapterName(groupId, defaultChapterName);
             if (Files.exists(file)) {
                 String original = Files.readString(file);
                 if (expectedExisting != null) expectedExisting.put(file.toAbsolutePath().normalize(), original);
                 chapter = JsonParser.parseString(original).getAsJsonObject();
+                if (generatedChapter(chapterId, groupId)
+                        && chapter.has("name") && chapter.get("name").isJsonPrimitive()
+                        && chapter.get("name").getAsString().equals(defaultChapterName)) {
+                    chapter.addProperty("name", generatedName);
+                }
             } else {
                 chapter = new JsonObject();
                 chapter.addProperty("id", chapterId);
                 chapter.addProperty("uid", UUID.randomUUID().toString());
-                chapter.addProperty("name", Component.translatable("generate.xero_quest_journal.chapter."
-                        + chapterKey.substring(2)).getString());
+                chapter.addProperty("name", generatedName);
                 chapter.addProperty("description", "");
                 chapter.addProperty("group", groupId);
                 chapter.add("quests", new JsonArray());
@@ -2421,6 +2562,16 @@ public final class QuestGenerator {
             writes.put(file, GSON.toJson(chapter));
         }
         return writes;
+    }
+
+    private static String generatedChapterName(String groupId, String fallbackName) {
+        if (!groupId.startsWith("auto_")) return fallbackName;
+        String namespace = groupNamespace(groupId);
+        String owner = modName(namespace);
+        String modLabel = owner + " (" + namespace + ")";
+        if (groupId.startsWith("auto_structures_"))
+            return Component.translatable("generate.xero_quest_journal.chapter.structure_route", modLabel).getString();
+        return modLabel + " · " + fallbackName;
     }
 
     private static String groupIcon(List<Planned> quests) {

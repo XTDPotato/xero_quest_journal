@@ -29,6 +29,10 @@ public final class QuestClientInbox {
             new java.util.ArrayDeque<>();
     private static AnecdoteNetwork.Snapshot anecdoteSnapshot;
     private static AnecdoteNetwork.Result anecdoteResult;
+    private static GuideNoteNetwork.State guideNotes;
+    private static final Map<Long, GuideNoteNetwork.State> guideResults = new LinkedHashMap<>();
+    private static final java.util.ArrayDeque<GuideNoteNetwork.Notice> guideNotices = new java.util.ArrayDeque<>();
+    private static NotificationSoundNetwork.State notificationSounds;
     private static QuestNetwork.OpenScreenPayload openScreen;
     private static final java.util.ArrayDeque<QuestNetwork.LocatedQuestPayload> locatedQuests =
             new java.util.ArrayDeque<>();
@@ -152,6 +156,33 @@ public final class QuestClientInbox {
     }
 
     public static synchronized void accept(AnecdoteNetwork.Snapshot payload) { anecdoteSnapshot = payload; }
+    public static synchronized void accept(GuideNoteNetwork.State payload) {
+        if (payload.sequence() == 0) guideNotes = payload;
+        else {
+            if (!payload.json().isEmpty()) guideNotes = null;
+            guideResults.put(payload.sequence(), payload);
+            while (guideResults.size() > 16) guideResults.remove(guideResults.keySet().iterator().next());
+        }
+    }
+    public static synchronized GuideNoteNetwork.State takeGuideResult(long sequence) {
+        return guideResults.remove(sequence);
+    }
+    public static synchronized void accept(GuideNoteNetwork.Notice payload) {
+        if (guideNotices.size() >= 32) guideNotices.removeFirst();
+        guideNotices.addLast(payload);
+    }
+    public static synchronized GuideNoteNetwork.Notice takeGuideNotice() { return guideNotices.pollFirst(); }
+    public static synchronized void accept(NotificationSoundNetwork.State payload) { notificationSounds = payload; }
+    public static synchronized NotificationSoundNetwork.State takeNotificationSounds() {
+        var next = notificationSounds;
+        notificationSounds = null;
+        return next;
+    }
+    public static synchronized GuideNoteNetwork.State takeGuideNotes() {
+        var next = guideNotes;
+        guideNotes = null;
+        return next;
+    }
     public static synchronized AnecdoteNetwork.Snapshot takeAnecdoteSnapshot() {
         var next = anecdoteSnapshot;
         anecdoteSnapshot = null;
@@ -213,7 +244,6 @@ public final class QuestClientInbox {
     public static synchronized QuestNetwork.MailboxSnapshotPayload takeMailbox() {
         var next = mailbox;
         mailbox = null;
-        mailboxNotices.clear();
         return next;
     }
 
@@ -244,8 +274,16 @@ public final class QuestClientInbox {
     public static synchronized void accept(QuestGenerationNetwork.Offer offer) { generationOffer = offer; }
     public static synchronized QuestGenerationNetwork.Offer generationOffer() { return generationOffer; }
     public static synchronized void clearGenerationOffer() { generationOffer = null; }
+    private static QuestBookNetwork.Active activeBook;
+    public static synchronized void accept(QuestBookNetwork.Active value) { activeBook = value; }
+    public static synchronized QuestBookNetwork.Active takeActiveBook() {
+        var next = activeBook;
+        activeBook = null;
+        return next;
+    }
 
     public static synchronized void clear() {
+        activeBook = null;
         generationOffer = null;
         locatedQuests.clear();
         uiTheme = null;
@@ -264,6 +302,11 @@ public final class QuestClientInbox {
         anecdoteSnapshot = null;
         anecdoteResult = null;
         automaticClaims.clear();
+        guideNotes = null;
+        guideResults.clear();
+        guideNotices.clear();
+        notificationSounds = null;
+        mailboxNotices.clear();
         actionResults.clear();
         mailboxActionResults.clear();
     }

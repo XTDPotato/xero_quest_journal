@@ -30,6 +30,8 @@ public class StyledButton extends Button {
     private boolean hoverMotion;
     private final ButtonActionAnimation motion = new ButtonActionAnimation();
     private String actionMotionKey;
+    private float motionOpacity = 1;
+    private PopupAnimationProfile.Transform sampleMotion;
     // Kept for compatibility with existing UI extensions and smoke tests.
     private float hoverProgress;
     private float liftProgress;
@@ -54,6 +56,14 @@ public class StyledButton extends Button {
     protected String motionShape() { return "rectangle"; }
     protected int motionCornerRadius() { return 0; }
     protected boolean pressed() { return pressed; }
+    protected PopupAnimationProfile.Transform visualMotion(long now) {
+        return actionMotionKey == null ? MailboxMotion.IDENTITY
+                : motion.actionTransform(actionMotionKey, isHovered() && active, now);
+    }
+    final void previewMotion(PopupAnimationProfile.Transform value) { sampleMotion = value; }
+    final void previewClick(double fraction) { motion.previewClick(fraction); }
+    protected final int motionColor(int color) { return JournalOverlayArt.faded(color, motionOpacity); }
+    protected final float motionOpacity() { return motionOpacity; }
 
     public void copyMotionFrom(StyledButton previous) {
         if (previous == null) return;
@@ -83,6 +93,22 @@ public class StyledButton extends Button {
             liftProgress = motion.liftProgress();
             motion.push(graphics, getX(), getY(), getWidth(), getHeight(), hoverScale());
         }
+        var transform = sampleMotion == null ? visualMotion(System.nanoTime()) : sampleMotion;
+        boolean transformed = transform != MailboxMotion.IDENTITY;
+        motionOpacity = (float) transform.opacity();
+        if (transformed) MailboxMotion.push(graphics, getX() + getWidth() / 2.0, getY() + getHeight() / 2.0, transform);
+        try {
+            if (motionOpacity * 255 < 4 || transform.scale() == 0) return;
+            drawWidget(graphics);
+        } finally {
+            if (transformed) graphics.pose().popPose();
+            if (hoverMotion) graphics.pose().popPose();
+            if (clipLeft != null) graphics.disableScissor();
+            motionOpacity = 1;
+        }
+    }
+
+    private void drawWidget(GuiGraphics graphics) {
         int state = (isHovered() && active ? 1 : 0) | (pressed() && active ? 2 : 0)
                 | (!active ? 4 : 0) | (isFocused() ? 8 : 0) | (selectionHighlighted ? 16 : 0);
         if (cachedRevision != styleSheet.revision()) {
@@ -108,7 +134,8 @@ public class StyledButton extends Button {
             }
             cachedStyles[state] = style;
         }
-        int alpha = Math.max(0, Math.min(255, Math.round(style.opacity() * this.alpha * 255.0F)));
+        style = JournalPalette.current().style(style, state);
+        int alpha = Math.max(0, Math.min(255, Math.round(style.opacity() * this.alpha * motionOpacity * 255.0F)));
         int background = withAlpha(style.backgroundColor(), alpha);
         int border = withAlpha(style.borderColor(), alpha);
         int text = withAlpha(style.textColor(), alpha);
@@ -118,12 +145,8 @@ public class StyledButton extends Button {
             renderHoverOutline(graphics, withAlpha(0xFFFFE6B4, alpha));
         }
         if (actionMotionKey != null) motion.ripple(graphics, actionMotionKey, getX(), getY(),
-                getWidth(), getHeight(), motionShape(), motionCornerRadius(), style.opacity() * this.alpha);
+                getWidth(), getHeight(), motionShape(), motionCornerRadius(), style.opacity() * this.alpha * motionOpacity);
         renderContent(graphics, style, text);
-        if (hoverMotion) graphics.pose().popPose();
-        if (clipLeft != null) {
-            graphics.disableScissor();
-        }
     }
 
     protected void renderSurface(GuiGraphics graphics, ButtonStyle style, int background, int border) {

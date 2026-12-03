@@ -5,6 +5,7 @@ import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Checkbox;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.MultiLineEditBox;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.network.chat.Component;
 import xtdpotato.xero_quest_journal.core.mailbox.MailboxRuntime;
 import xtdpotato.xero_quest_journal.core.mailbox.MailClipboardCodec;
@@ -23,6 +24,42 @@ import java.util.concurrent.CompletableFuture;
 
 /** Mail drafts share the task reward editor; delivery remains server-authoritative. */
 public final class MailComposeScreen extends AnimatedQuestScreen {
+    private static final int HEADER_HEIGHT = 38, FOOTER_HEIGHT = 36;
+    private static final int DIVIDER = 0xFF48454A, LABEL = 0xFFF1EDE5, MUTED = 0xFFC7C2CD;
+    private static final String PRIMARY_CSS = """
+            button { color: #241e21; background-color: #f2d29a; border-color: #ffe5b8; border-width: 1px; }
+            button:hover { color: #241e21; background-color: #ffe5b8; border-color: #fff5e1; }
+            button:focus { border-color: #fff5e1; }
+            button:disabled { color: #aaa7b0; background-color: #292831; border-color: #48454a; }
+            """;
+
+    private record Layout(int left, int mainWidth, int sideX, int sideWidth, int footer, int step) {
+        int right() { return sideX + sideWidth; }
+        int firstFieldY() { return 74; }
+        int expiryY() { return firstFieldY() + step; }
+        int keepsakeY() { return expiryY() + 25; }
+        int rewardsY() { return keepsakeY() + 25; }
+        int bannerY() { return rewardsY() + 25; }
+        int bodyTop() { return firstFieldY() + step * 2 + 10; }
+        int bodyBottom() { return footer - 23; }
+    }
+
+    private record DraftDialog(int left, int top, int width, int height) {
+        int buttonWidth() { return (width - 36) / 3; }
+        int buttonX(int index) { return left + 12 + index * (buttonWidth() + 6); }
+        int buttonY() { return top + height - 34; }
+        boolean contains(double x, double y) {
+            return x >= left && x < left + width && y >= top && y < top + height;
+        }
+        int actionAt(double x, double y) {
+            if (y >= buttonY() && y < buttonY() + 22) {
+                for (int i = 0; i < 3; i++)
+                    if (x >= buttonX(i) && x < buttonX(i) + buttonWidth()) return i;
+            }
+            return -2;
+        }
+    }
+
     private final MailboxScreen parent;
     private String id = "mail_" + UUID.randomUUID().toString().replace("-", "");
     private EditBox recipient, sender, subject, icon, expiry;
@@ -40,7 +77,8 @@ public final class MailComposeScreen extends AnimatedQuestScreen {
     private int pressedCloseAction = -1;
     private final Deque<String> bodyUndo = new ArrayDeque<>(), bodyRedo = new ArrayDeque<>();
     private boolean restoringBody;
-    private EditorIconButton bodyUndoButton, bodyRedoButton, bodyEditorButton;
+    private StyledButton bodyUndoButton, bodyRedoButton, bodyEditorButton;
+    private StyledChoiceButton<Boolean> clock;
     private MailboxRuntime.View editingMail;
     private MailboxRuntime.View resendSource;
     private String initialExpiryValue;
@@ -114,6 +152,47 @@ public final class MailComposeScreen extends AnimatedQuestScreen {
         return addRenderableWidget(box);
     }
 
+    private Layout layout() {
+        int contentWidth = Math.min(720, width - 24);
+        int left = (width - contentWidth) / 2;
+        int sideWidth = Math.max(125, contentWidth * 34 / 100);
+        int mainWidth = contentWidth - sideWidth - 24;
+        return new Layout(left, mainWidth, left + mainWidth + 24, sideWidth,
+                height - FOOTER_HEIGHT, height < 300 ? 34 : 42);
+    }
+
+    private int templateWidth(Layout layout) {
+        return Math.min(116, Math.max(68, (layout.right() - layout.left()) / 4));
+    }
+
+    private StyledButton command(ButtonStyleSheet styles, int x, int y, int width, int height, Component label,
+                                 String id, String iconName, boolean iconOnly, boolean primary, Runnable action) {
+        var button = new StyledButton(x, y, width, height, label, ignored -> action.run(), styles, id) {
+            @Override protected void renderContent(GuiGraphics g, ButtonStyle style, int color) {
+                int iconSize = iconName.isEmpty() ? 0 : 12;
+                int gap = iconSize > 0 && !iconOnly ? 5 : 0;
+                String caption = iconOnly ? "" : fit(getMessage(), getWidth() - iconSize - gap - 8);
+                int iconX = getX() + (getWidth() - iconSize - gap - font.width(caption)) / 2;
+                if (iconSize > 0)
+                    JournalNavButton.drawIcon(g, iconName, iconX, getY() + (getHeight() - iconSize) / 2,
+                            iconSize, primary || !active ? color : QuestConfigScreen.accent());
+                if (!caption.isEmpty()) g.drawString(font, caption, iconX + iconSize + gap,
+                        getY() + (getHeight() - font.lineHeight) / 2 + 1, color, false);
+            }
+        };
+        button.setTooltip(Tooltip.create(label));
+        button.defaultCss(QuestConfigScreen.CONTROL_CSS);
+        if (primary) button.extraCss(PRIMARY_CSS);
+        return addRenderableWidget(button);
+    }
+
+    private String fit(Component label, int maxWidth) {
+        String value = label.getString();
+        if (font.width(value) <= maxWidth) return value;
+        return maxWidth < font.width("...") ? "" :
+                font.plainSubstrByWidth(value, maxWidth - font.width("...")) + "...";
+    }
+
     private void remember() {
         if (recipient == null) return;
         recipientValue = recipient.getValue();
@@ -130,115 +209,113 @@ public final class MailComposeScreen extends AnimatedQuestScreen {
         clearWidgets();
         invalidWidget = null;
         var styles = ButtonStyleSheet.load();
-        int left = 18, gap = 18, contentWidth = Math.max(280, width - left * 2);
-        int sideWidth = Math.min(400, Math.max(150, contentWidth / 3));
-        int mainWidth = Math.max(120, contentWidth - sideWidth - gap);
-        int sideX = left + mainWidth + gap;
-        boolean shortScreen = height < 300;
-        int recipientY = shortScreen ? 58 : 96;
-        int subjectY = shortScreen ? 92 : 130, bodyY = shortScreen ? 142 : 174;
-        int templateY = shortScreen ? 22 : 40;
+        var layout = layout();
+        int left = layout.left(), mainWidth = layout.mainWidth();
+        int sideX = layout.sideX(), sideWidth = layout.sideWidth();
+        int recipientY = layout.firstFieldY(), subjectY = recipientY + layout.step(), bodyY = layout.bodyTop();
+        int closeX = layout.right() - 22;
+        int templateWidth = templateWidth(layout);
+        int saveTemplateX = closeX - 6 - templateWidth;
+        command(styles, saveTemplateX - 6 - templateWidth, 8, templateWidth, 22, text("template_picker"),
+                "mail-compose-templates", "", false, false, this::chooseTemplate);
+        command(styles, saveTemplateX, 8, templateWidth, 22, text("save_template"),
+                "mail-compose-save-template", "", false, false, () -> saveTemplate(false));
+        command(styles, closeX, 8, 22, 22, text("cancel"), "mail-compose-close",
+                "close", true, false, this::onClose);
 
-        StyledButton templates = new StyledButton(left, templateY, mainWidth, 22, text("template_picker"),
-                ignored -> chooseTemplate(), styles, "mail-compose-templates");
-        addRenderableWidget(templates);
-        StyledButton saveTemplate = new StyledButton(sideX, templateY, sideWidth, 22, text("save_template"),
-                ignored -> saveTemplate(false), styles, "mail-compose-save-template");
-        saveTemplate.active = pending == null;
-        addRenderableWidget(saveTemplate);
-
-        int recipientWidth = (mainWidth - 10) / 2;
-        recipient = field(left, recipientY, Math.max(80, recipientWidth - 26), 256,
+        int recipientWidth = (mainWidth - 8) * 3 / 5;
+        recipient = field(left, recipientY, recipientWidth - 24, 256,
                 "recipient_label", recipientValue);
         recipient.setHint(text("recipient_self"));
         recipient.setEditable(editingMail == null);
-        var pickRecipient = addRenderableWidget(new StyledButton(left + recipientWidth - 22, recipientY, 22, 20,
-                Component.literal("..."), ignored -> pickRecipient(), styles, "mail-compose-pick-recipient"));
+        var pickRecipient = command(styles, left + recipientWidth - 20, recipientY, 20, 20,
+                text("recipient_picker"), "mail-compose-pick-recipient", "mail_sender", true, false, this::pickRecipient);
         pickRecipient.active = editingMail == null;
-        sender = field(left + recipientWidth + 10, recipientY, mainWidth - recipientWidth - 10,
+        sender = field(left + recipientWidth + 8, recipientY, mainWidth - recipientWidth - 8,
                 256, "sender_label", senderValue);
         subject = field(left, subjectY, mainWidth, 512, "subject_label", subjectValue);
 
-        int bodyHeight = Math.max(24, height - bodyY - 60);
+        int bodyHeight = Math.max(16, layout.bodyBottom() - bodyY);
         body = new SmoothTextBox(font, left, bodyY, mainWidth, bodyHeight,
                 text("body_label"), text("body_label"));
         body.setCharacterLimit(8192);
         body.setValue(bodyValue);
         body.setValueListener(this::bodyChanged);
         addRenderableWidget(body);
-        bodyUndoButton = addRenderableWidget(new EditorIconButton(left + mainWidth - 80, bodyY - 28,
+        bodyUndoButton = command(styles, left + mainWidth - 68, bodyY - 21, 20, 18,
                 Component.translatable("screen.xero_quest_journal.layout.rich_undo"),
-                () -> restoreBody(bodyUndo, bodyRedo), styles, "mail-body-undo", "undo"));
-        bodyRedoButton = addRenderableWidget(new EditorIconButton(left + mainWidth - 52, bodyY - 28,
+                "mail-body-undo", "undo", true, false, () -> restoreBody(bodyUndo, bodyRedo));
+        bodyRedoButton = command(styles, left + mainWidth - 44, bodyY - 21, 20, 18,
                 Component.translatable("screen.xero_quest_journal.layout.rich_redo"),
-                () -> restoreBody(bodyRedo, bodyUndo), styles, "mail-body-redo", "redo"));
-        bodyEditorButton = addRenderableWidget(new EditorIconButton(left + mainWidth - 24, bodyY - 28,
+                "mail-body-redo", "redo", true, false, () -> restoreBody(bodyRedo, bodyUndo));
+        bodyEditorButton = command(styles, left + mainWidth - 20, bodyY - 21, 20, 18,
                 Component.translatable("screen.xero_quest_journal.layout.rich_editor"),
-                this::openBodyEditor, styles, "mail-body-editor", "expand"));
+                "mail-body-editor", "expand", true, false, this::openBodyEditor);
         updateBodyTools();
 
-        var rewardEditor = addRenderableWidget(new StyledButton(sideX, recipientY, sideWidth, 22, text("rewards", rewards.size()),
-                ignored -> {
-                    remember();
-                    minecraft.setScreen(QuestRewardsScreen.mail(this, rewards,
-                            values -> rewards = List.copyOf(values)));
-                }, styles, "mail-compose-rewards"));
-        rewardEditor.active = editingMail == null || editingMail.attachments().stream().noneMatch(
-                MailboxRuntime.Attachment::claimed);
-        int iconY = recipientY + 32;
-        icon = field(sideX, iconY, sideWidth - 30, 8192, "icon_label", iconValue);
+        int iconY = layout.firstFieldY();
+        icon = field(sideX, iconY, sideWidth - 24, 8192, "icon_label", iconValue);
         icon.setHint(text("icon_default"));
-        addRenderableWidget(new StyledButton(sideX + sideWidth - 24, iconY, 24, 20,
-                Component.literal("..."), ignored -> {
-                    remember();
-                    minecraft.setScreen(QuestScreen.pickResource(this, iconValue, false, icon::setValue));
-                }, styles, "mail-compose-pick-icon"));
+        command(styles, layout.right() - 20, iconY, 20, 20, text("icon_label"),
+                "mail-compose-pick-icon", "item", true, false, () -> {
+            remember();
+            minecraft.setScreen(QuestScreen.pickResource(this, iconValue, false, value -> icon.setValue(value)));
+        });
 
-        int optionsY = iconY + 32;
-        addRenderableWidget(Checkbox.builder(text("treasured"), font).pos(sideX, optionsY)
-                .selected(treasured).onValueChange((box, value) -> {
-                    treasured = value;
-                    if (expiry != null) expiry.active = !value;
-                }).build());
-        int expiryY = optionsY + 32;
-        int expiryWidth = (sideWidth - 10) / 2;
-        expiry = field(sideX, expiryY, expiryWidth, 6, "expiry_days", expiryValue);
-        expiry.active = !treasured;
-        addRenderableWidget(new StyledChoiceButton<>(sideX + expiryWidth + 10, expiryY,
-                sideWidth - expiryWidth - 10, 20,
-                text("clock"), List.of(false, true), gameTime,
+        int expiryWidth = sideWidth * 2 / 5;
+        expiry = field(sideX, layout.expiryY(), expiryWidth, 6, "expiry_days", expiryValue);
+        expiry.setTooltip(Tooltip.create(text("expiry_days")));
+        clock = addRenderableWidget(new StyledChoiceButton<>(sideX + expiryWidth + 6, layout.expiryY(),
+                sideWidth - expiryWidth - 6, 20, text("clock"), List.of(false, true), gameTime,
                 value -> text("clock." + (value ? "game" : "real")),
                 value -> gameTime = value, styles, "mail-compose-clock"));
-        int optionWidth = (sideWidth - 6) / 2;
-        int extraY = expiryY + 32;
-        addRenderableWidget(new StyledButton(sideX, extraY, optionWidth, 22, text("add_to_rewards"),
-                ignored -> addToRewards(), styles, "mail-compose-add-to-rewards"));
-        addRenderableWidget(new StyledButton(sideX + optionWidth + 6, extraY,
-                sideWidth - optionWidth - 6, 22, text("banner_settings"), ignored -> {
+        clock.defaultCss(QuestConfigScreen.CONTROL_CSS);
+        addRenderableWidget(Checkbox.builder(text("treasured"), font).pos(sideX, layout.keepsakeY())
+                .selected(treasured).onValueChange((box, value) -> {
+                    treasured = value;
+                    updateExpiryControls();
+                }).build());
+        updateExpiryControls();
+
+        var rewardEditor = command(styles, sideX, layout.rewardsY(), sideWidth, 22, text("rewards", rewards.size()),
+                "mail-compose-rewards", "gift", false, false, () -> {
+            remember();
+            minecraft.setScreen(QuestRewardsScreen.mail(this, rewards, values -> rewards = List.copyOf(values)));
+        });
+        rewardEditor.active = editingMail == null || editingMail.attachments().stream().noneMatch(
+                MailboxRuntime.Attachment::claimed);
+        command(styles, sideX, layout.bannerY(), sideWidth, 22, text("banner_settings"),
+                "mail-compose-banner", "preview", false, false, () -> {
             remember();
             minecraft.setScreen(new MailBannerScreen(this, bannerValue, targetTaskId, bannerTiming, value -> {
                 bannerValue = value.image();
                 targetTaskId = value.task();
                 bannerTiming = value.timing();
             }));
-        }, styles, "mail-compose-banner"));
+        });
 
-        int buttonY = height - (shortScreen ? 26 : 30), buttonW = (contentWidth - 12) / 3;
-        addRenderableWidget(new StyledButton(left, buttonY, buttonW, 22,
+        int buttonY = layout.footer() + 7;
+        int auxWidth = Math.min(116, (layout.right() - left - 138) / 2);
+        command(styles, left, buttonY, auxWidth, 22, text("copy_command"),
+                "mail-compose-copy", "", false, false, this::copyCommand);
+        command(styles, left + auxWidth + 6, buttonY, auxWidth, 22, text("add_to_rewards"),
+                "mail-compose-add-to-rewards", "", false, false, this::addToRewards);
+        command(styles, layout.right() - 126, buttonY, 52, 22, text("cancel"),
+                "mail-compose-cancel", "", false, false, this::onClose);
+        command(styles, layout.right() - 68, buttonY, 68, 22,
                 editingMail == null ? text("send") : Component.translatable("screen.xero_quest_journal.save"),
-                ignored -> { if (editingMail == null) send(); else saveMail(); }, styles, "mail-compose-send"));
-        addRenderableWidget(new StyledButton(left + buttonW + 6, buttonY, buttonW, 22, text("copy_command"),
-                ignored -> copyCommand(), styles, "mail-compose-copy"));
-        addRenderableWidget(new StyledButton(left + (buttonW + 6) * 2, buttonY, buttonW, 22, text("cancel"),
-                ignored -> onClose(), styles, "mail-compose-cancel"));
-        addRenderableWidget(new StyledButton(width - 28, 8, 20, 20, Component.literal("\u00d7"),
-                ignored -> onClose(), styles, "mail-compose-close"));
+                "mail-compose-send", editingMail == null ? "send" : "save", false, true,
+                () -> { if (editingMail == null) send(); else saveMail(); });
         if (pending != null) children().stream().filter(AbstractWidget.class::isInstance)
                 .map(AbstractWidget.class::cast)
                 .filter(widget -> !(widget instanceof StyledButton button
                         && (button.styleId().equals("mail-compose-close") || button.styleId().equals("mail-compose-cancel"))))
                 .forEach(widget -> widget.active = false);
         setInitialFocus(recipient);
+    }
+
+    private void updateExpiryControls() {
+        expiry.active = clock.active = pending == null && !treasured;
     }
 
     private void bodyChanged(String value) {
@@ -543,76 +620,82 @@ public final class MailComposeScreen extends AnimatedQuestScreen {
 
     @Override protected void renderContents(GuiGraphics graphics, int x, int y, float delta) {
         updateBodyTools();
-        backdrop(graphics, 0xF0181D23);
-        int left = 18, gap = 18, contentWidth = Math.max(280, width - left * 2);
-        int sideWidth = Math.min(400, Math.max(150, contentWidth / 3));
-        int mainWidth = Math.max(120, contentWidth - sideWidth - gap);
-        int sideX = left + mainWidth + gap;
-        int panelTop = 34, panelHeight = Math.max(1, height - 76);
-        RewardEditorTheme.panel(graphics, left - 6, panelTop, mainWidth + 12, panelHeight,
-                RewardEditorTheme.GOLD);
-        RewardEditorTheme.panel(graphics, sideX - 6, panelTop, sideWidth + 12, panelHeight,
-                RewardEditorTheme.GREEN);
-        graphics.drawString(font, editingMail == null ? title : text("edit_mail"), left, 12,
-                RewardEditorTheme.GOLD, false);
-        if (height >= 300) {
-            graphics.drawString(font, text("compose.content"), left + 12, 68, RewardEditorTheme.TEXT, false);
-            graphics.drawString(font, text("compose.delivery"), sideX + 12, 68, RewardEditorTheme.TEXT, false);
-        }
+        var layout = layout();
+        int accent = QuestConfigScreen.accent();
+        int header = QuestConfigScreen.themeColor("header", JOURNAL_HEADER);
+        int left = layout.left(), sideX = layout.sideX(), right = layout.right();
+        backdrop(graphics, 0xFF252329);
+        graphics.fill(0, 0, width, HEADER_HEIGHT, header);
+        graphics.fill(0, HEADER_HEIGHT - 1, width, HEADER_HEIGHT, DIVIDER);
+        graphics.fill(0, layout.footer(), width, height, header);
+        graphics.fill(0, layout.footer(), width, layout.footer() + 1, DIVIDER);
+        graphics.fill(sideX - 12, 48, sideX - 11, layout.bodyBottom(), DIVIDER);
+        JournalNavButton.drawIcon(graphics, "mail", left, 11, 16, accent);
+        var heading = editingMail != null ? text("edit_mail") : resendSource != null ? text("resend_mail") : title;
+        int titleWidth = right - left - 64 - 2 * templateWidth(layout);
+        graphics.drawString(font, fit(heading, titleWidth), left + 23, 15, accent, false);
+        graphics.drawString(font, text("compose.content"), left, 48, accent, false);
+        graphics.drawString(font, fit(text("compose.delivery"), layout.sideWidth()), sideX, 48, accent, false);
         for (var entry : java.util.Map.of(recipient, "recipient_short", sender, "sender_label",
-                subject, "subject_label", icon, "icon_label", expiry, "expiry_days").entrySet())
-            graphics.drawString(font, text(entry.getValue()), entry.getKey().getX(),
-                    entry.getKey().getY() - 12, 0xFFBCC8D6, false);
-        graphics.drawString(font, text("body_label"), body.getX(), body.getY() - 12, 0xFFBCC8D6, false);
-        if (feedback != null) graphics.drawString(font,
-                font.plainSubstrByWidth(feedback.getString(), height < 300 ? body.getWidth() : width - 36),
-                18, height - 45, 0xFFFFB4A8, false);
+                subject, "subject_label", icon, "icon_label", expiry, "compose.expiry").entrySet())
+            fieldLabel(graphics, entry.getKey(), entry.getValue());
+        fieldLabel(graphics, clock, "clock");
+        graphics.drawString(font, text("body_label"), body.getX(), body.getY() - 16, MUTED, false);
+        if (pending != null || feedback != null) {
+            Component status = pending != null ? text("compose.waiting") : feedback;
+            graphics.drawString(font, fit(status, right - left), left, layout.footer() - 15,
+                    invalidWidget == null ? LABEL : 0xFFFFB4A8, false);
+        }
         super.renderContents(graphics, x, y, delta);
         if (invalidWidget != null) {
             graphics.renderOutline(invalidWidget.getX() - 1, invalidWidget.getY() - 1,
                     invalidWidget.getWidth() + 2, invalidWidget.getHeight() + 2, 0xFFFF7676);
         }
-        int dialogW = HalfScreenDialog.width(width), dialogH = HalfScreenDialog.height(height);
-        int dialogLeft = (width - dialogW) / 2, dialogTop = (height - dialogH) / 2;
+        var dialog = draftDialog();
         renderAnimatedMenu(graphics, "confirm", confirmClose ? "confirm" : null,
-                viewport(Math.max(0, dialogLeft - 14), Math.max(0, dialogTop - 14),
-                        Math.min(width, dialogLeft + dialogW + 14), Math.min(height, dialogTop + dialogH + 14)),
-                0xCC111720, () -> {
+                viewport(Math.max(0, dialog.left() - 14), Math.max(0, dialog.top() - 14),
+                        Math.min(width, dialog.left() + dialog.width() + 14),
+                        Math.min(height, dialog.top() + dialog.height() + 14)),
+                JournalOverlayArt.scrim(0xCC17151A), () -> {
             graphics.pose().pushPose();
             graphics.pose().translate(0, 0, 1000);
-            int w = HalfScreenDialog.width(width), h = HalfScreenDialog.height(height);
-            int confirmLeft = (width - w) / 2, top = (height - h) / 2, part = (w - 24) / 3;
-            MailDecor.frame(graphics, confirmLeft, top, w, h, true);
-            var lines = font.split(text("save_draft_question"), Math.max(1, w - 24));
-            for (int i = 0; i < Math.min(3, lines.size()); i++)
-                graphics.drawString(font, lines.get(i), confirmLeft + 12, top + 16 + i * font.lineHeight, 0xFF505A6B, false);
+            int dialogRight = dialog.left() + dialog.width();
+            JournalOverlayArt.panel(graphics, dialog.left(), dialog.top(), dialog.width(), dialog.height());
+            JournalOverlayArt.rail(graphics, dialog.left() + 12, dialog.top() + dialog.height() - 40,
+                    dialogRight - 12);
+            HalfScreenDialog.drawBody(graphics, font, List.of(text("save_draft_question")), width / 2,
+                    dialog.top() + 14, dialog.width() - 24, dialog.height() - 52, LABEL);
             String[] keys = {"save_draft_yes", "save_draft_no", "cancel"};
             for (int i = 0; i < 3; i++) {
-                int bx = confirmLeft + 8 + i * (part + 4), by = top + h - 34;
-                graphics.fill(bx, by, bx + part, by + 24, 0xFF303C50);
-                String label = text(keys[i]).getString();
-                float scale = Math.min(1, (part - 8F) / Math.max(1, font.width(label)));
-                graphics.pose().pushPose();
-                graphics.pose().translate(bx + part / 2F, by + 12F, 0);
-                graphics.pose().scale(scale, scale, 1);
-                graphics.drawString(font, label, -font.width(label) / 2, -font.lineHeight / 2, 0xFFFFFFFF, false);
-                graphics.pose().popPose();
+                int bx = dialog.buttonX(i), by = dialog.buttonY(), part = dialog.buttonWidth();
+                boolean hover = confirmClose && dialog.actionAt(x, y) == i;
+                boolean primary = i == 0;
+                int surface = JournalOverlayArt.actionSurface(primary, hover, pressedCloseAction == i);
+                JournalOverlayArt.slab(graphics, bx, by, part, 22, 6, surface);
+                String label = fit(text(keys[i]), part - 8);
+                graphics.drawString(font, label, bx + (part - font.width(label)) / 2,
+                        by + 7, JournalOverlayArt.actionText(primary, surface), false);
             }
             graphics.pose().popPose();
         });
     }
 
+    private void fieldLabel(GuiGraphics graphics, AbstractWidget field, String key) {
+        graphics.drawString(font, fit(text(key), field.getWidth()), field.getX(), field.getY() - 12, MUTED, false);
+    }
+
+    private DraftDialog draftDialog() {
+        int w = Math.min(316, width - 24), h = 100;
+        return new DraftDialog((width - w) / 2, (height - h) / 2, w, h);
+    }
+
+    @Override protected int animationHeaderBottom() { return HEADER_HEIGHT; }
+    @Override protected int animationFooterTop() { return height - FOOTER_HEIGHT; }
+
     @Override public boolean mouseClicked(double x, double y, int button) {
         if (inputBlocked()) return true;
         if (confirmClose) {
-            if (button != 0) return true;
-            int w = HalfScreenDialog.width(width), h = HalfScreenDialog.height(height);
-            int left = (width - w) / 2, top = (height - h) / 2, part = (w - 24) / 3;
-            if (y >= top + h - 34 && y < top + h - 10 && x >= left + 8 && x < left + w - 8) {
-                int column = (int) ((x - left - 8) / (part + 4));
-                int withinColumn = (int) ((x - left - 8) % (part + 4));
-                if (column >= 0 && column < 3 && withinColumn < part) pressedCloseAction = column;
-            } else pressedCloseAction = -2;
+            if (button == 0) pressedCloseAction = draftDialog().actionAt(x, y);
             return true;
         }
         return super.mouseClicked(x, y, button);
@@ -623,17 +706,12 @@ public final class MailComposeScreen extends AnimatedQuestScreen {
         if (button == 0 && pressedCloseAction != -1) {
             int action = pressedCloseAction;
             pressedCloseAction = -1;
-            int w = HalfScreenDialog.width(width), h = HalfScreenDialog.height(height);
-            int left = (width - w) / 2, top = (height - h) / 2, part = (w - 24) / 3;
+            var dialog = draftDialog();
             if (action == -2) {
-                if (x < left || x >= left + w || y < top || y >= top + h) confirmClose = false;
+                if (!dialog.contains(x, y)) confirmClose = false;
                 return true;
             }
-            if (y < top + h - 34 || y >= top + h - 10
-                    || x < left + 8 || x >= left + w - 8) return true;
-            int column = (int) ((x - left - 8) / (part + 4));
-            int withinColumn = (int) ((x - left - 8) % (part + 4));
-            if (column != action || withinColumn >= part) return true;
+            if (dialog.actionAt(x, y) != action) return true;
             if (action == 0) {
                 saveDraft();
                 confirmClose = false;

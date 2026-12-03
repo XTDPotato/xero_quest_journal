@@ -61,6 +61,10 @@ public final class ClientSmokeTest {
         renderedFrames++;
         if (Boolean.getBoolean("xero.unlockGraphPerf")) UnlockGraphPerformance.frame();
     }
+    @SubscribeEvent
+    public static void beforeFrame(net.neoforged.neoforge.client.event.RenderFrameEvent.Pre event) {
+        if (Boolean.getBoolean("xero.guideNotesTest")) GuideNotesRegression.positionPointer(Minecraft.getInstance());
+    }
     private static final Path OUTPUT = Path.of("..", "build", "verification");
     private static final long START = System.nanoTime();
     private static int stage;
@@ -90,12 +94,14 @@ public final class ClientSmokeTest {
         if ((!Boolean.getBoolean("xero.smokeTest") && !Boolean.getBoolean("xero.mailboxTest") && !Boolean.getBoolean("xero.mailReferenceTest")
                 && !Boolean.getBoolean("xero.authoringDocsTest")
                 && !Boolean.getBoolean("xero.scriptCompletionTest")
+                && !Boolean.getBoolean("xero.scriptGuideTest")
                 && !Boolean.getBoolean("xero.anecdoteTest")
                 && !Boolean.getBoolean("xero.anecdoteUiTest")
                 && !Boolean.getBoolean("xero.anecdoteAuthoringTest")
                 && !Boolean.getBoolean("xero.taskWorkflowTest")
                 && !Boolean.getBoolean("xero.generationTest")
                 && !Boolean.getBoolean("xero.popupAnimationTest")
+                && !Boolean.getBoolean("xero.overlayArtTest")
                 && !Boolean.getBoolean("xero.mailBodyEditorTest")
                 && !Boolean.getBoolean("xero.mailAdminTest")
                 && !Boolean.getBoolean("xero.hotEventsTest")
@@ -103,6 +109,8 @@ public final class ClientSmokeTest {
                 && !Boolean.getBoolean("xero.journeyTest")
                 && !Boolean.getBoolean("xero.journeyEditingTest")
                 && !Boolean.getBoolean("xero.overviewTest")
+                && !Boolean.getBoolean("xero.guideNotesTest")
+                && !Boolean.getBoolean("xero.questBookTest")
                 && !Boolean.getBoolean("xero.overviewAuthoringTest")
                 && !Boolean.getBoolean("xero.journalFocusTest")
                 && !Boolean.getBoolean("xero.journalOrderTest")
@@ -144,6 +152,14 @@ public final class ClientSmokeTest {
             long timeout = 360_000_000_000L;
             require(System.nanoTime() - START < timeout, "Client test timed out at stage " + stage);
             if (game.getOverlay() != null || --waitTicks > 0) {
+                return;
+            }
+            if (Boolean.getBoolean("xero.questBookTest") && stage >= 2) {
+                if (game.player != null && game.level != null && QuestBookRegression.tick(game, OUTPUT)) {
+                    finished = true;
+                    XeroQuestJournal.LOGGER.info("XERO_QUEST_BOOK_PASS");
+                    game.stop();
+                }
                 return;
             }
             if (Boolean.getBoolean("xero.mailboxTest")) {
@@ -279,7 +295,7 @@ public final class ClientSmokeTest {
                 if (!LootDisplayRegression.tick(game)) return;
                 Files.createDirectories(OUTPUT);
                 Files.writeString(OUTPUT.resolve("loot-table-result.txt"),
-                        "PASS: weight redistribution, quality/background round-trip, legacy gift fallback, display icon save/reload, frozen choice icon, catalog cache, mailbox NBT and network round-trips, picker Apply/reset/undo/redo, desktop/compact non-overlap geometry, smooth scrolling, Chinese 1920x1080 editor/mail screenshots.\n");
+                        "PASS: weight redistribution, quality/background round-trip, legacy gift fallback, display icon save/reload, frozen choice icon, catalog cache, mailbox NBT and network round-trips, picker Apply/reset/undo/redo, desktop/compact non-overlap geometry, smooth scrolling; quantity range endpoints, 80/20 weighted quantities, JSON/catalog transport, frozen actual claim with no duplicate; reusable six-tier tables, icon/probability tooltip and wheel scrolling, choice labels, quantity editor save; Chinese 1920x1080 screenshots.\n");
                 Files.copy(OUTPUT.resolve("loot-table-result.txt"), OUTPUT.resolve("result.txt"),
                         java.nio.file.StandardCopyOption.REPLACE_EXISTING);
                 finished = true;
@@ -315,12 +331,21 @@ public final class ClientSmokeTest {
                     Files.createDirectories(OUTPUT);
                     Files.writeString(OUTPUT.resolve("anecdote-authoring-result.txt"),
                             "PASS: per-entry layout legacy defaults/JSON/save/network, live numeric and drag move/width/height/scale, "
-                                    + "text font size/background, undo/redo, record list language and close controls, "
+                                    + "text font size/background, undo/redo, record link preservation, draft reorder/confirm/commit, long-text wrapping, "
                                     + "four-column sticker pages/clear/replay/empty fixed panel, server claim no duplicate, "
                                     + "picker smooth intermediate frames/tooltip reuse, native 1080p and compact screenshots.\n");
                     Files.copy(OUTPUT.resolve("anecdote-authoring-result.txt"), OUTPUT.resolve("result.txt"),
                             java.nio.file.StandardCopyOption.REPLACE_EXISTING);
                     finished = true; game.stop();
+                }
+                return;
+            }
+            if (Boolean.getBoolean("xero.scriptGuideTest") && stage >= 2) {
+                if (game.player == null || game.level == null) return;
+                if (ScriptGuideRegression.tick(game)) {
+                    XeroQuestJournal.LOGGER.info("XERO_SCRIPT_GUIDE_PASS");
+                    finished = true;
+                    game.stop();
                 }
                 return;
             }
@@ -368,6 +393,16 @@ public final class ClientSmokeTest {
                 }
                 return;
             }
+            if (Boolean.getBoolean("xero.overlayArtTest") && stage >= 2) {
+                if (game.player == null || game.level == null) return;
+                Files.createDirectories(OUTPUT);
+                if (OverlayArtRegression.tick(game)) {
+                    finished = true;
+                    XeroQuestJournal.LOGGER.info("XERO_OVERLAY_ART_PASS");
+                    game.stop();
+                }
+                return;
+            }
             if (Boolean.getBoolean("xero.popupAnimationTest") && stage >= 2) {
                 if (game.player == null || game.level == null) return;
                 if (PopupAnimationRegression.tick(game)) {
@@ -391,7 +426,8 @@ public final class ClientSmokeTest {
                     Files.writeString(OUTPUT.resolve("mail-body-editor-result.txt"),
                             "PASS: inline body typing/paste undo/redo, redo invalidation, toolbar states,\n"
                                     + "resize/child-editor history retention, shared rich editor cancel/save/styles/limit,\n"
-                                    + "mail clipboard and delivery preservation, styled wrapping, desktop/compact screenshots.\n");
+                                    + "clipboard, draft confirmation, validation, actual mail delivery and styled wrapping,\n"
+                                    + "1920x1080 composer controls and screenshots at GUI scales 2 and 4.\n");
                     Files.copy(OUTPUT.resolve("mail-body-editor-result.txt"), OUTPUT.resolve("result.txt"),
                             java.nio.file.StandardCopyOption.REPLACE_EXISTING);
                     finished = true;
@@ -472,13 +508,16 @@ public final class ClientSmokeTest {
                 if (JournalFocusRegression.tick(game)) {
                     Files.createDirectories(OUTPUT);
                     Files.writeString(OUTPUT.resolve("journal-focus-result.txt"),
-                            "PASS: group-only focus, first unlocked quest selection, manual in-group switching,\n"
-                                    + "automatic group progression and ordinary tracked-successor progression,\n"
+                            "PASS: 1920x1080 at GUI scales 2 and 4, start/stop confirmations and fades,\n"
+                                    + "background, text, Escape, cancel and keyboard release, entry transition,\n"
+                                    + "both cooldowns at half opacity, exit toast, tracking badge,\n"
+                                    + "group and standalone focus, in-group selection, ordinary and cross-group successors,\n"
+                                    + "empty focus, delayed unlocking, snapshot updates and unrelated task isolation,\n"
                                     + "focus restore/exit/reset, player/NBT/network isolation,\n"
                                     + "all unlocked tasks in active, category order, uncategorized footer, editor locks and circular tools,\n"
                                     + "selected-tab category headings/icons, group-toggle retention and scroll-row geometry,\n"
                                     + "task settings round-trip, list accent defaults/overrides, tracking styles and double-wave timing,\n"
-                                    + "desktop/small-window focus switch, selection arrow bounds and rendered icon atlas.\n");
+                                    + "desktop/compact focus switch, selection arrow bounds and rendered icon atlas.\n");
                     Files.copy(OUTPUT.resolve("journal-focus-result.txt"), OUTPUT.resolve("result.txt"),
                             java.nio.file.StandardCopyOption.REPLACE_EXISTING);
                     finished = true;
@@ -505,6 +544,22 @@ public final class ClientSmokeTest {
                 }
                 return;
             }
+            if (Boolean.getBoolean("xero.guideNotesTest") && stage >= 2) {
+                if (game.player == null || game.level == null) return;
+                if (GuideNotesRegression.tick(game, OUTPUT)) {
+                    Path result = OUTPUT.resolve("guide-notes-result.txt");
+                    Files.writeString(result,
+                            "PASS at 1920x1080: overview entry and return, 70% overlay pixel checks, tabs, group filter, hover and selection, "
+                                    + "release outside, scrolling and rebound, add/edit/discard/delete, disk persistence, "
+                                    + "permissions and layouts at GUI scales 2 and 4. "
+                                    + "Ordering, unlock command, player isolation, sound override, HUD notice, and deep link.\n");
+                    Files.copy(result, OUTPUT.resolve("result.txt"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                    finished = true;
+                    XeroQuestJournal.LOGGER.info("XERO_GUIDE_NOTES_PASS");
+                    game.stop();
+                }
+                return;
+            }
             if (Boolean.getBoolean("xero.overviewTest") && stage >= 2) {
                 if (game.player == null || game.level == null) return;
                 if (OverviewRegression.tick(game)) {
@@ -512,7 +567,8 @@ public final class ClientSmokeTest {
                     Files.writeString(OUTPUT.resolve("overview-result.txt"),
                             "PASS: configurable overview background, image picker, default/player node scopes,\n"
                                     + "server save/reload, player isolation, once/reset, theme codecs,\n"
-                                    + "live update, responsive layout, guide navigation and preserved property nodes.\n");
+                                    + "live update, guide navigation and preserved property nodes,\n"
+                                    + "1920x1080 GUI scales 2 and 4, empty page, hover, press, outside release and keyboard navigation.\n");
                     Files.copy(OUTPUT.resolve("overview-result.txt"), OUTPUT.resolve("result.txt"),
                             java.nio.file.StandardCopyOption.REPLACE_EXISTING);
                     finished = true;
@@ -525,7 +581,12 @@ public final class ClientSmokeTest {
                 if (game.player == null || game.level == null) return;
                 if (JourneyEditingRegression.tick(game)) {
                     Files.createDirectories(OUTPUT);
-                    Files.writeString(OUTPUT.resolve("journey-editing-result.txt"),
+                    boolean entrySound = Boolean.getBoolean("xero.journeyEntrySoundTest");
+                    Path result = OUTPUT.resolve(entrySound ? "journey-entry-sound-result.txt" : "journey-editing-result.txt");
+                    Files.writeString(result, entrySound
+                            ? "PASS at 1920 x 1080: sound picker, preview, validation, save/reopen/clear,\n"
+                              + "destination sound on tab clicks and both swipe directions, no duplicate/blank playback.\n"
+                            :
                             "PASS: recommended journey focus, task default inclusion and visibility,\n"
                                     + "chapter task picker, empty membership, dragged positions and display-only connections,\n"
                                     + "server permission/conflict validation, catalog round-trip,\n"
@@ -537,10 +598,10 @@ public final class ClientSmokeTest {
                                     + "distinct icons, finite line endpoints, overscroll rebound,\n"
                                     + "desktop/compact editor geometry, loot toolbar and hot-event exit icon,\n"
                                     + "single native tooltip per frame, edit/exit glyphs, chapter selection glyph and multi-selector.\n");
-                    Files.copy(OUTPUT.resolve("journey-editing-result.txt"), OUTPUT.resolve("result.txt"),
+                    Files.copy(result, OUTPUT.resolve("result.txt"),
                             java.nio.file.StandardCopyOption.REPLACE_EXISTING);
                     finished = true;
-                    XeroQuestJournal.LOGGER.info("XERO_JOURNEY_EDITING_PASS");
+                    XeroQuestJournal.LOGGER.info(entrySound ? "XERO_JOURNEY_ENTRY_SOUND_PASS" : "XERO_JOURNEY_EDITING_PASS");
                     game.stop();
                 }
                 return;
@@ -774,6 +835,18 @@ public final class ClientSmokeTest {
             }
             if (Boolean.getBoolean("xero.animationTest") && stage >= 2) {
                 if (game.player == null || game.level == null) return;
+                if (Boolean.getBoolean("xero.legendaryFilterTest")) {
+                    if (AnimationRegression.legendaryFilterTick(game)) {
+                        Files.writeString(OUTPUT.resolve("legendary-filter-result.txt"),
+                                "PASS at 1920 x 1080: panel pixels faded in and out, outside clicks dismissed "
+                                + "without click-through, unconfirmed filters discarded, confirmation applied, "
+                                + "and reduced motion switched immediately.\n");
+                        XeroQuestJournal.LOGGER.info("XERO_LEGENDARY_FILTER_PASS");
+                        finished = true;
+                        game.stop();
+                    }
+                    return;
+                }
                 if (AnimationRegression.tick(game)) {
                     Files.createDirectories(OUTPUT);
                     Files.writeString(OUTPUT.resolve("result.txt"),
@@ -807,7 +880,9 @@ public final class ClientSmokeTest {
                     Files.writeString(OUTPUT.resolve("result.txt"),
                             "PASS: reward-only source edits, multiple rewards, author permissions/conflicts/validation,\n"
                             + "completion snapshots, inventory-full safety, duplicate claim protection,\n"
-                            + "left/right context isolation, reward controls, reward editor add/remove/save/cancel.\n");
+                            + "left/right context isolation, reward controls, reward editor add/remove/save/cancel,\n"
+                            + "unlock/complete target selection and grid reward editing at 1920x1080.\n");
+                    XeroQuestJournal.LOGGER.info("XERO_REWARDS_PASS");
                     finished = true;
                     game.stop();
                 }
@@ -874,8 +949,10 @@ public final class ClientSmokeTest {
                                     ? "anecdote-ui-result.txt" : "anecdote-result.txt"),
                             Boolean.getBoolean("xero.anecdoteUiTest")
                                     ? "PASS: anecdote overview navigation, default map icon, create entry/reward/record editors,"
-                                    + " entry reward editing without toolbar plus, clickable reward item details, adaptive floating book popup,"
-                                    + " completed stickers, book-close and reward entrance;"
+                                    + " entry reward editing without toolbar plus, completed stickers,"
+                                    + " 1920x1080 at GUI scales 1, 2 and 4, window shrink and restoration,"
+                                    + " animated and direct dismissal,"
+                                    + " horizontal reward scrolling, hover outline, release and keyboard confirmation;"
                                     + " command/selector parsing, codec and persistence. Toast playback stages skipped.\n"
                                     : "PASS: command/selector parsing and permission checks, queue payload codec,\n"
                                     + "single-shot playback, serial queue including 24 identical requests, full fade-out gate,\n"
@@ -968,7 +1045,7 @@ public final class ClientSmokeTest {
                     game.createWorldOpenFlows().createFreshLevel(
                             "Xero-Smoke-" + System.currentTimeMillis(),
                             new LevelSettings("Xero Smoke Test", GameType.CREATIVE, false, Difficulty.PEACEFUL,
-                                    true, new GameRules(), WorldDataConfiguration.DEFAULT),
+                                    !Boolean.getBoolean("xero.questBookTest"), new GameRules(), WorldDataConfiguration.DEFAULT),
                             new WorldOptions(42L, Boolean.getBoolean("xero.trackingHudTest") || Boolean.getBoolean("xero.generationTest"), false),
                             registries -> registries.registryOrThrow(Registries.WORLD_PRESET)
                                     .getHolderOrThrow(Boolean.getBoolean("xero.trackingHudTest") || Boolean.getBoolean("xero.generationTest")
@@ -1175,17 +1252,15 @@ public final class ClientSmokeTest {
                     capture(game, "13-settings");
                     requireModernButtons(game);
                     var prefs = xtdpotato.xero_quest_journal.client.ClientPreferences.get();
+                    var draft = (xtdpotato.xero_quest_journal.client.ClientPreferences)
+                            field(field(game.screen, "draft"), "local");
                     boolean previous = prefs.trackingHud;
                     clickId(game, "config-hud");
-                    var hudToggle = choiceId(game, "config-hud");
-                    require(hudToggle.isOpen(), "Styled toggle list did not open");
-                    require(prefs.trackingHud == previous, "Styled toggle changed before choosing a list item");
-                    selectChoice(game, hudToggle, !previous);
-                    require(prefs.trackingHud != previous, "Styled toggle list selection failed");
+                    require(draft.trackingHud != previous && prefs.trackingHud == previous,
+                            "HUD switch did not stage its change");
                     clickId(game, "config-hud");
-                    selectChoice(game, hudToggle, previous);
-                    require(prefs.trackingHud == previous, "Styled toggle did not restore its original value");
-                    clickId(game, "done");
+                    require(draft.trackingHud == previous, "HUD switch did not restore its original value");
+                    clickId(game, "config-save");
                 }
                 case 17 -> {
                     if (propertyUiStep == 1) {
@@ -1432,7 +1507,7 @@ public final class ClientSmokeTest {
                 }
                 case 27 -> {
                     capture(game, "18-settings-chinese");
-                    clickId(game, "done");
+                    clickId(game, "config-save");
                     safetyTests = CompletableFuture.runAsync(() -> {
                         try {
                             var server = game.getSingleplayerServer();

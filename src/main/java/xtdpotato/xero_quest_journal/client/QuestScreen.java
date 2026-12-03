@@ -52,6 +52,7 @@ public final class QuestScreen extends AnimatedQuestScreen {
     private long categoryTransitionStart;
     private String categoryTransitionTarget = "";
     private boolean adminAtInit;
+    private boolean bookAccessAtInit;
     private boolean authorAtInit;
     private List<QuestDefinition> quests = List.of();
     private int listPage;
@@ -172,6 +173,8 @@ public final class QuestScreen extends AnimatedQuestScreen {
     private StyledChoiceButton<String> chapterControl;
     private long progressRevision;
     private CompletableFuture<String> actionPending;
+    private QuestFocusButton focusControl;
+    private boolean footerHasJourney;
     private String trackingActionQuestId = "";
     private boolean trackingActionWasTracked;
     private String actionMessage;
@@ -439,6 +442,38 @@ public final class QuestScreen extends AnimatedQuestScreen {
         return ClientEditMode.enabled() && isAdmin() && minecraft.getSingleplayerServer() != null;
     }
 
+    Screen bookParent() { return parent; }
+
+    private boolean canChooseBook() {
+        if (!overviewMode || !ClientEditMode.enabled() || minecraft == null || minecraft.player == null
+                || minecraft.getConnection() == null) return false;
+        var server = minecraft.getSingleplayerServer();
+        boolean owner = server != null && server.isSingleplayerOwner(minecraft.player.getGameProfile());
+        return (isAdmin() || owner)
+                && minecraft.getConnection().hasChannel(
+                        xtdpotato.xero_quest_journal.core.network.QuestBookNetwork.Request.TYPE.id());
+    }
+
+    private int overviewBookX() {
+        int available = width - (canAuthor() && !editMode ? 212 : editMode ? 124 : 150);
+        return Math.min(52 + OverviewArt.labelWidth(font, title, editMode ? 1F : 1.3F),
+                Math.max(78, available - 28));
+    }
+
+    private void addBookButton(int y) {
+        if (!canChooseBook()) return;
+        var label = QuestBookScreen.text("title");
+        var button = new JournalNavButton(overviewBookX(), y, 25, 24, label,
+                ignored -> minecraft.setScreen(new QuestBookScreen(this)), styles,
+                "overview-quest-book", JournalNavButton.Kind.ICON, "overview") {
+            @Override protected void renderContent(GuiGraphics graphics, ButtonStyle style, int color) {
+                QuestBookScreen.drawBookIcon(graphics, getX() + 5, getY() + 4, color);
+            }
+        };
+        button.setTooltip(Tooltip.create(label));
+        addRenderableWidget(button);
+    }
+
     private boolean isAdmin() {
         return minecraft != null && minecraft.player != null && minecraft.player.hasPermissions(2);
     }
@@ -491,6 +526,7 @@ public final class QuestScreen extends AnimatedQuestScreen {
         chapterControl = null;
         styles = ButtonStyleSheet.load();
         adminAtInit = isAdmin();
+        bookAccessAtInit = canChooseBook();
         authorAtInit = canAuthor();
         revision = ClientQuestDefinitions.revision();
         progressRevision = ClientQuestProgress.listRevision();
@@ -604,6 +640,7 @@ public final class QuestScreen extends AnimatedQuestScreen {
                     () -> minecraft.setScreen(new QuestLootScreen(this)));
             loot.setTooltip(Tooltip.create(text("loot.title")));
         }
+        if (overviewMode) addBookButton(headerControlY());
         nav("close", "close", width - 34, headerControlY(), 22, 24, JournalNavButton.Kind.ICON, "close", this::onClose);
         if (hasClaimableTasks()) {
             var claimAll = nav("claim_all", "claim_all", width - 118, headerControlY(), 22, 24,
@@ -637,6 +674,7 @@ public final class QuestScreen extends AnimatedQuestScreen {
                 .journal-action:hover { background-color:#fff1da; }
                 """ + MailboxAnimationStore.animation("claim_all_hover").css + "\n"
                 + MailboxAnimationStore.animation("claim_all_click").css);
+        footerHasJourney = !editMode && !overviewMode && selected != null && JourneyScreen.containsQuest(selected.id());
         initFocusControl();
         if (overviewMode) {
             JournalNavButton hotEvents = nav("hot-events", "hot_events.title", width - 164, height - 34, 24, 24,
@@ -650,9 +688,11 @@ public final class QuestScreen extends AnimatedQuestScreen {
             // tasks keep "track" at the far right with the action button beside it when there is room.
             register("system:track", track);
         }
-        if (!editMode && !overviewMode && selected != null && JourneyScreen.containsQuest(selected.id())) {
-            int actionX = width - 136 - (dualFooter() ? 128 : 0);
-            var journey = new MailboxActionButton(actionX - 128, height - 34, 120, 24,
+        if (footerHasJourney) {
+            boolean stacked = stackedJourneyControl();
+            int actionX = stacked ? width - 136 - (stackedFocusControl() ? focusWidth() + 8 : 0)
+                    : width - 24 - baseFooterActionsWidth() - 120;
+            var journey = new MailboxActionButton(actionX, height - (stacked ? 60 : 34), 120, 24,
                     text("journey.open"), ignored -> minecraft.setScreen(new JourneyScreen(this, selected.id())),
                     styles, "open-journey", JournalNavButton.Kind.ACTION, "guide", "claim_all")
                     .compactContent();
@@ -748,16 +788,31 @@ public final class QuestScreen extends AnimatedQuestScreen {
     }
 
     private boolean showFocusControl() {
-        String focusGroup = ClientQuestProgress.focusGroupId();
+        return !editMode && !overviewMode && (!ClientQuestProgress.focusGroupId().isBlank()
+                || !selectedFocusScope().isBlank());
+    }
+
+    private String selectedFocusScope() {
         String selectedGroup = groupId.isBlank() && selected != null
                 ? ClientQuestDefinitions.groupOf(selected.id()) : groupId;
-        return !editMode && !overviewMode && (!focusGroup.isBlank()
-                || !selectedGroup.isBlank() && ClientQuestDefinitions.groups().stream().anyMatch(group ->
-                group.id().equals(selectedGroup) && group.focusAvailable()));
+        if (!selectedGroup.isBlank() && ClientQuestDefinitions.groups().stream()
+                .anyMatch(group -> group.id().equals(selectedGroup) && group.focusAvailable())) return selectedGroup;
+        if (selected != null && ClientQuestDefinitions.groupOf(selected.id()).isBlank()
+                && ClientQuestProgress.focusSeries().hasSuccessors(selected.id()))
+            return xtdpotato.xero_quest_journal.core.model.QuestFocusSeries.taskScope(selected.id());
+        return "";
     }
 
     private boolean stackedFocusControl() {
         return showFocusControl() && width < 152 + footerActionsWidth() + font.width(text("focus")) + 56;
+    }
+
+    private boolean stackedJourneyControl() {
+        return footerHasJourney && width < 176 + baseFooterActionsWidth() + 128;
+    }
+
+    private boolean stackedFooterControl() {
+        return stackedJourneyControl() || stackedFocusControl();
     }
 
     /** Submit/confirm sits left of "track" (which stays rightmost) when the footer is wide enough. */
@@ -768,38 +823,57 @@ public final class QuestScreen extends AnimatedQuestScreen {
     }
 
     /** Width taken by the right-hand footer actions (one button, or action + track). */
-    private int footerActionsWidth() {
+    private int baseFooterActionsWidth() {
         return dualFooter() ? 248 : 120;
     }
 
+    private int footerActionsWidth() {
+        return baseFooterActionsWidth() + (footerHasJourney && !stackedJourneyControl() ? 128 : 0);
+    }
+
+    private int focusWidth() {
+        return Math.min(width - 32, font.width(text("focus")) + 44);
+    }
+
     private void initFocusControl() {
+        focusControl = null;
         if (!showFocusControl()) return;
         String focusedGroup = ClientQuestProgress.focusGroupId();
-        String selectedGroup = groupId.isBlank() && selected != null
-                ? ClientQuestDefinitions.groupOf(selected.id()) : groupId;
-        String target = focusedGroup.isBlank() ? selectedGroup : focusedGroup;
+        boolean stopping = !focusedGroup.isBlank();
+        String target = stopping ? focusedGroup : selectedFocusScope();
         if (target.isBlank()) return;
-        int w = Math.min(width - 32, font.width(text("focus")) + 44);
+        int w = focusWidth();
         int x = stackedFocusControl() ? width - 16 - w : width - 24 - footerActionsWidth() - w;
         int y = height - (stackedFocusControl() ? 60 : 34);
-        var button = new QuestFocusButton(x, y, w, text("focus"), !focusedGroup.isBlank(), ignored -> {
-            if (actionPending != null) return;
-            actionMessage = null;
-            actionPending = ClientQuestProgress.toggleFocus(target);
-            init();
+        var button = new QuestFocusButton(x, y, w, text("focus"), stopping, ignored -> {
+            if (actionPending != null || ClientQuestProgress.focusCooldownElapsed() < QuestFocusButton.COOLDOWN_NANOS)
+                return;
+            var task = ClientQuestDefinitions.find(ClientQuestProgress.focusedId());
+            minecraft.setScreen(new QuestFocusScreen(this, focusName(target),
+                    task == null ? null : QuestText.title(task), stopping, () -> {
+                if (!focusedGroup.equals(ClientQuestProgress.focusGroupId()) || actionPending != null) return null;
+                actionMessage = null;
+                actionPending = ClientQuestProgress.toggleFocus(target);
+                return actionPending;
+            }));
         }, styles);
-        boolean available = ClientQuestDefinitions.groups().stream()
-                .anyMatch(group -> group.id().equals(target) && group.focusAvailable())
-                && ClientQuestDefinitions.all().stream()
-                .filter(quest -> ClientQuestDefinitions.groupOf(quest.id()).equals(target))
-                .anyMatch(quest -> {
-                    var view = ClientQuestProgress.view(quest.id());
-                    return quest.trackable() && view != null && view.unlocked() && !view.completed()
+        boolean available = stopping || ClientQuestProgress.focusSeries().tasks(target).stream().anyMatch(id -> {
+                    var quest = ClientQuestDefinitions.find(id);
+                    var view = ClientQuestProgress.view(id);
+                    return quest != null && quest.trackable() && view != null && view.status().equals("active")
                             && !view.hidden() && view.triggersEnabled();
                 });
-        button.active = actionPending == null && (!focusedGroup.isBlank() || available);
-        button.setTooltip(Tooltip.create(text(focusedGroup.isBlank() ? "focus.start_hint" : "focus.stop_hint")));
+        focusControl = button.journalControl(actionPending == null && available);
+        button.setTooltip(Tooltip.create(text(stopping ? "focus.stop_hint" : "focus.start_hint")));
         register("system:focus", button);
+    }
+
+    private Component focusName(String scope) {
+        String root = xtdpotato.xero_quest_journal.core.model.QuestFocusSeries.rootTask(scope);
+        var quest = ClientQuestDefinitions.find(root);
+        if (quest != null) return QuestText.title(quest);
+        return ClientQuestDefinitions.groups().stream().filter(group -> group.id().equals(scope)).findFirst()
+                .<Component>map(group -> Component.literal(group.name())).orElseGet(() -> Component.literal(scope));
     }
 
     private void rebuildQuestListData() {
@@ -1046,6 +1120,7 @@ public final class QuestScreen extends AnimatedQuestScreen {
                         editMode ? () -> openTaskInGroup(ClientQuestDefinitions.groupOf(quest.id()), quest.id()) : null)
                         .accent(taskAccent(quest))
                         .newTask(!editMode && view != null && view.newTask())
+                        .focusedTask(!editMode && view != null && view.focused())
                         .claimable(claimable)
                         .trackingType(quest.type())
                         .locked(editMode && view != null && !view.unlocked())
@@ -1603,26 +1678,27 @@ public final class QuestScreen extends AnimatedQuestScreen {
     }
 
     private int overviewLeft() { return (width - overviewContentWidth()) / 2; }
-    private int overviewContentWidth() { return width < 480 ? width - 32 : Math.min(960, width * 3 / 4); }
-    private int overviewTop() { return Math.max(50, height / 4); }
+    private int overviewContentWidth() { return width < 480 ? width - 32 : Math.min(960, width * 5 / 6); }
+    private int overviewTop() { return Math.max(46, height / 5); }
     private int overviewTypeRows() { return 4; }
-    private int overviewVisibleRows() { return 5; }
-    private int overviewColumnGap() { return Math.max(8, overviewContentWidth() / 14); }
+    private int overviewRowGap() { return Math.clamp(height / 42, 5, 14); }
+    private int overviewColumnGap() { return Math.clamp(overviewContentWidth() / 14, 14, 56); }
     private int overviewFeatureWidth() {
         int available = Math.max(1, overviewContentWidth() - overviewColumnGap());
         int preferred = available * 3 / 5;
         return Math.max(1, Math.min(480, Math.min(preferred, Math.max(1, available - 1))));
     }
     private int overviewRowHeight() {
-        int available = Math.max(1, height - overviewTop() - 50);
-        return Math.max(18, Math.min(40, (available - 18) / overviewVisibleRows()));
+        int available = height - overviewTop() - 28 - 38;
+        return Math.clamp((available - (overviewTypeRows() - 1) * overviewRowGap()) / overviewTypeRows(), 16, 68);
     }
     private int overviewFeatureHeight() {
-        int rows = overviewVisibleRows();
-        return rows * overviewRowHeight() + (rows - 1) * 4;
+        int rows = overviewTypeRows();
+        return rows * overviewRowHeight() + (rows - 1) * overviewRowGap();
     }
 
     private void initOverviewPresentation() {
+        addBookButton(8);
         featuredGroup = ClientQuestDefinitions.groups().stream()
                 .filter(QuestCatalog.Group::recommended)
                 .filter(group -> ClientQuestDefinitions.all().stream().anyMatch(quest ->
@@ -1646,18 +1722,20 @@ public final class QuestScreen extends AnimatedQuestScreen {
                     () -> minecraft.setScreen(new OverviewBackgroundScreen(this)), styles, "overview-background", "minecraft:painting"));
         }
         addRenderableWidget(new JournalNavButton(width - 142, 8, 100, 24, text("overview_journal"),
-                ignored -> minecraft.setScreen(overviewJournal()), styles, "overview-journal",
-                JournalNavButton.Kind.ACTION, "guide") {
+                ignored -> minecraft.setScreen(new GuideNotesScreen(this)), styles, "overview-journal",
+                JournalNavButton.Kind.TAB, "guide-notes") {
             @Override protected void renderContent(GuiGraphics graphics, ButtonStyle style, int color) {
-                JournalNavButton.drawIcon(graphics, "guide", getX() + 2, getY() + 4, 16, color);
+                MailDecor.circle(graphics, getX() + 2, getY() + 2, 20,
+                        isHoveredOrFocused() ? JournalOverlayArt.titleColor() : GuideNotesScreen.PAPER);
+                GuideNoteIcons.draw(graphics, "notes", getX() + 5, getY() + 5, 14, GuideNotesScreen.INK);
                 graphics.drawString(font, font.plainSubstrByWidth(getMessage().getString(), 76),
-                        getX() + 22, getY() + 8, color, false);
+                        getX() + 26, getY() + 8, GuideNotesScreen.PAPER, false);
             }
         });
         int left = overviewLeft(), top = overviewTop(), feature = overviewFeatureWidth();
         int featureHeight = overviewFeatureHeight();
         if (selected != null) {
-            StyledButton open = new StyledButton(left, top + 22, feature, featureHeight,
+            StyledButton open = new StyledButton(left, top + 28, feature, featureHeight,
                     Component.empty(), ignored -> openOverviewTask(selectedId),
                     styles, "overview-feature", "toolbar-button") {
                 @Override
@@ -1675,44 +1753,22 @@ public final class QuestScreen extends AnimatedQuestScreen {
             addRenderableWidget(open);
         }
         else {
-            StyledButton empty = new StyledButton(left, top + 22, feature, featureHeight,
+            StyledButton empty = new StyledButton(left, top + 28, feature, featureHeight,
                 Component.empty(), ignored -> {},
                 styles, "overview-feature-empty", "toolbar-button") {
             @Override
             protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
-                int x = getX(), y = getY(), w = getWidth(), h = getHeight();
-                int frame = Math.max(2, Math.min(8, Math.min(w, h) / 28));
-                graphics.fill(x - 5, y + 5, getRight() + 7, getBottom() + 10, 0xFFBFA982);
-                graphics.fill(x - 8, y - 5, getRight() + 9, getBottom() + 3, 0xFFC9B28A);
-                graphics.fill(x - 2, y - 2, getRight() + 2, getBottom() + 2, 0xFFF8F5EE);
-                graphics.fill(x + frame, y + frame, getRight() - frame, getBottom() - frame, 0xFFE9D9B9);
-                int captionHeight = Math.max(30, Math.min(56, h / 8));
-                int imageBottom = getBottom() - frame - captionHeight;
-                graphics.fill(x + frame, y + frame, getRight() - frame, imageBottom, 0xFFE8D7B4);
-                graphics.fillGradient(x + frame, y + frame, getRight() - frame, imageBottom,
-                        0xFFF1E5CA, 0xFFE4D1AA);
-                for (int row = y + frame + 4, index = 0; row < imageBottom; row += 18, index++) {
-                    for (int column = x + frame + 5 + (index % 2) * 9;
-                         column < getRight() - frame; column += 18) {
-                        MailDecor.diamond(graphics, column, row, 3, 0x12A98A5D);
-                    }
-                }
-                int centerX = x + w / 2, centerY = y + frame + (imageBottom - y - frame) / 2;
-                JournalNavButton.drawIcon(graphics, "guide", centerX - Math.min(w, h) / 3,
-                        centerY - Math.min(w, h) / 3, Math.min(w, h) * 2 / 3, 0x2C8C714C);
-                graphics.fill(x + frame, imageBottom, getRight() - frame, getBottom() - frame, 0xFFFCFBF8);
-                int captionY = imageBottom + Math.max(4, (getBottom() - frame - imageBottom - font.lineHeight) / 2);
-                graphics.drawString(font, text("overview_feature_empty"), x + frame + 10, captionY,
-                        0xFF596274, true);
+                OverviewArt.emptyPage(graphics, font, text("overview_feature_empty"),
+                        getX(), getY(), getWidth(), getHeight());
             }
             };
             empty.active = false;
             addRenderableWidget(empty);
         }
         int rowLeft = left + feature + overviewColumnGap();
-        int rowTop = top + 22;
+        int rowTop = top + 28;
         int rowWidth = Math.max(1, overviewContentWidth() - feature - overviewColumnGap());
-        int rowGap = 4;
+        int rowGap = overviewRowGap();
         int rowHeight = overviewRowHeight();
         List<OverviewEntry> entries = List.of(
                 new OverviewEntry("main", "overview.category.travel", "category_journey"),
@@ -1732,7 +1788,6 @@ public final class QuestScreen extends AnimatedQuestScreen {
                         else openOverviewCategory(entry.id());
                     }, styles, "overview-" + entry.id(), entry.glyph());
             row.setLimitedRewardBadge(hasLimitedRewardForOverview(entry.id()));
-            row.setTooltip(Tooltip.create(text(entry.labelKey())));
             addRenderableWidget(row);
         }
     }
@@ -1805,7 +1860,8 @@ public final class QuestScreen extends AnimatedQuestScreen {
             & Renderable & net.minecraft.client.gui.narration.NarratableEntry> T addRenderableWidget(T widget) {
         if (widget instanceof StyledButton button) {
             // Recommended cards already animate their entire image/card separately.
-            if (!(button instanceof MailboxActionButton) && !button.styleId().equals("overview-feature"))
+            if (!(button instanceof MailboxActionButton) && !(button instanceof OverviewCategoryCard)
+                    && !button.styleId().startsWith("overview-feature"))
                 button.actionMotion("claim_all");
             button.copyMotionFrom(previousButtons.get(button.styleId()));
         }
@@ -1978,7 +2034,7 @@ public final class QuestScreen extends AnimatedQuestScreen {
     private int canvasLeft() { return detailsLeft; }
     private int canvasTop() { return detailsTop(); }
     private int canvasRight() { return previewViewport != null ? previewViewport.right() : width - 16; }
-    private int canvasBottom() { return previewViewport != null ? previewViewport.bottom() : Math.max(canvasTop() + 1, height - (stackedFocusControl() ? 72 : 52)); }
+    private int canvasBottom() { return previewViewport != null ? previewViewport.bottom() : Math.max(canvasTop() + 1, height - (stackedFooterControl() ? 72 : 52)); }
     private int canvasWidth() { return Math.max(1, canvasRight() - canvasLeft()); }
     private int canvasHeight() { return Math.max(1, canvasBottom() - canvasTop()); }
     private int taskWidth() { return layout.taskCanvas(selectedId).width(); }
@@ -2138,7 +2194,7 @@ public final class QuestScreen extends AnimatedQuestScreen {
     private int listTop() { return overviewMode && !editMode ? 102 : searchY() + 24 + 4; }
     private int listBottom() {
         return Math.max(listTop() + 1, height - (listPages > 1 ? 88 : 58)
-                - (stackedFocusControl() ? 26 : 0));
+                - (stackedFooterControl() ? 26 : 0));
     }
     private int listHeight() { return listBottom() - listTop(); }
     private double maxListScroll() { return Math.max(0, journalList.contentHeight() - listHeight()); }
@@ -2688,6 +2744,7 @@ public final class QuestScreen extends AnimatedQuestScreen {
         var hit = JournalDetailRenderer.cardAt(font, selected, displayedRewards(), detailsLeft,
                 detailContentBottom(), width - 14, mouseX, mouseY);
         if (hit == null || hit.bonus()) return;
+        if (hit.reward().type().equals("loot") || hit.reward().type().equals("loot_choice")) return;
         if (hit.reward().type().equals("experience") || hit.reward().type().equals("levels")) {
             setTooltipForNextRenderPass(QuestText.rewardTooltip(hit.reward()));
             return;
@@ -5368,6 +5425,7 @@ public final class QuestScreen extends AnimatedQuestScreen {
     @Override
     public void tick() {
         updateActionMessageTimeout();
+        if (focusControl != null) focusControl.refreshAvailability();
         if (iconPicker != null) {
             iconPicker.scroll.advance();
             updateIconPickerViewport();
@@ -5492,7 +5550,7 @@ public final class QuestScreen extends AnimatedQuestScreen {
             templatePending = null;
             init();
         }
-        if (adminAtInit != isAdmin() || authorAtInit != canAuthor()) init();
+        if (adminAtInit != isAdmin() || authorAtInit != canAuthor() || bookAccessAtInit != canChooseBook()) init();
         if (batchPending != null && batchPending.isDone()) {
             try {
                 var result = batchPending.join();
@@ -5569,6 +5627,8 @@ public final class QuestScreen extends AnimatedQuestScreen {
                 actionMessage = "save";
             }
             actionPending = null;
+            if ("focus_on".equals(actionMessage) || "focus_off".equals(actionMessage))
+                ClientQuestProgress.startFocusCooldown();
             if (claim != null && claim.overflowId() != null && actionMessage.equals("claimed"))
                 selectNeighborAfterClaim(claim.overflowId());
             ClientQuestProgress.tick();
@@ -5722,6 +5782,7 @@ public final class QuestScreen extends AnimatedQuestScreen {
         int titleRight = !overviewMode && width >= 400 ? categoryViewportLeft() - 28
                 : !overviewMode && !editMode ? width - taskNoticeHeaderInset() - 6
                 : width - (hasClaimableTasks() ? 144 : 98);
+        if (canChooseBook()) titleRight = Math.min(titleRight, overviewBookX() - 6);
         Component headerTitle = overviewMode ? title : categoryLabel(category);
         g.drawString(font, font.plainSubstrByWidth(headerTitle.getString(), Math.max(1, titleRight - 44)),
                 44, headerControlY() + 8, themeColor("accent", 0xFFF2D29A), false);
@@ -5737,10 +5798,11 @@ public final class QuestScreen extends AnimatedQuestScreen {
         if (taskSearch != null && !(overviewMode && !editMode)) {
             int searchWidth = Math.max(80, listWidth - (overviewMode && editMode ? 26 : 0));
             g.fill(listLeft(), searchY(), listLeft() + searchWidth, searchY() + 20, 0x66202633);
-            g.renderOutline(listLeft(), searchY(), searchWidth, 20, taskSearch.isFocused() ? 0xFFF3D38B : 0xFFA3A6AA);
+            g.renderOutline(listLeft(), searchY(), searchWidth, 20,
+                    taskSearch.isFocused() ? JournalOverlayArt.accent() : JournalOverlayArt.edgeColor());
             JournalNavButton.drawIcon(g, journalSearch.pending() ? "refresh" : "mail_search",
                     listLeft() + 5, searchY() + 3, 14,
-                    journalSearch.pending() ? 0xFFF2CF83 : 0xFFB6BAC3);
+                    journalSearch.pending() ? JournalOverlayArt.accent() : 0xFFB6BAC3);
         }
         if (listPages > 1 && listAvailable()) {
             String page = (listPage + 1) + "/" + listPages;
@@ -5749,12 +5811,12 @@ public final class QuestScreen extends AnimatedQuestScreen {
         }
         int contentTop = detailsTop();
         if (!editMode) MailDecor.divider(g, 16, width - 16,
-                height - (stackedFocusControl() ? 68 : 42), 0x408FA5AA);
+                height - (stackedFooterControl() ? 68 : 42), 0x408FA5AA);
         renderTaskDetails(g, mouseX, mouseY);
         if (editMode) {
             g.drawString(font, font.plainSubstrByWidth((actionMessage == null
                             ? text(systemLayout ? "system_layout" : "edit_mode") : actionText(actionMessage)).getString(),
-                    Math.max(1, detailsLeft - 26)), 16, height - 46, 0xFFF2CF83);
+                    Math.max(1, detailsLeft - 26)), 16, height - 46, JournalOverlayArt.accent());
             renderCoordinates(g);
         }
         if (!ClientQuestDefinitions.errors().isEmpty()) {
@@ -5766,15 +5828,15 @@ public final class QuestScreen extends AnimatedQuestScreen {
         if (error != null) {
             g.drawString(font, font.plainSubstrByWidth(text(error).getString(), width - 32), 16, height - 60, 0xFFFF7777);
         }
-        if (form == null && !editMode && actionMessage != null
-                && !Set.of("focus_on", "focus_off").contains(actionMessage)) renderActionToast(g);
+        if (form == null && !editMode && actionMessage != null && !"focus_on".equals(actionMessage))
+            renderActionToast(g);
         if (editMode && hierarchyOpen && selected != null) {
             int panelX = 16;
             int panelY = 94;
             int panelBottom = height - 54;
             g.fill(panelX - 2, panelY - 2, panelX + listWidth + 2, panelBottom + 2, 0xFF9DB4D2);
             g.fill(panelX, panelY, panelX + listWidth, panelBottom, 0xFA1C2026);
-            g.drawString(font, text("hierarchy"), panelX + 6, panelY + 7, 0xFFF2CF83);
+            g.drawString(font, text("hierarchy"), panelX + 6, panelY + 7, JournalOverlayArt.titleColor());
             g.drawString(font, Component.translatable("screen.xero_quest_journal.hierarchy.selected",
                     selectedLayoutIds.size()), panelX + listWidth - 64, panelY + 7, 0xFFB8C7D9);
         }
@@ -5798,9 +5860,7 @@ public final class QuestScreen extends AnimatedQuestScreen {
     }
 
     private int themeColor(String key, int fallback) {
-        String value = ClientQuestProgress.uiTheme().get(key);
-        return value.isBlank() ? fallback : (fallback & 0xFF000000)
-                | (ButtonStyle.parseColor(value, fallback) & 0x00FFFFFF);
+        return QuestConfigScreen.themeColor(key, fallback);
     }
 
     /** Server results are translation suffixes; batch resets carry their count after a colon. */
@@ -5812,8 +5872,17 @@ public final class QuestScreen extends AnimatedQuestScreen {
     }
 
     private void renderActionToast(GuiGraphics g) {
+        if ("focus_off".equals(actionMessage)) {
+            if (minecraft.screen != this) return;
+            var banner = StatusToastRenderer.bannerLayout(font, actionText(actionMessage), width, height);
+            double progress = StatusToastRenderer.lifetimeProgress(actionMessageStartedAt, 3000);
+            if (progress > 0) StatusToastRenderer.draw(g, font, banner, width / 2,
+                    Math.max(4, Math.round(height * .71F) - banner.height() / 2),
+                    (float) (progress * progress * (3 - 2 * progress)));
+            return;
+        }
         var layout = StatusToastRenderer.layout(font, actionText(actionMessage), width - 24, height - 84);
-        int y = Math.max(4, height - (stackedFocusControl() ? 66 : 38) - layout.height());
+        int y = Math.max(4, height - (stackedFooterControl() ? 66 : 38) - layout.height());
         StatusToastRenderer.drawAnimated(g, font, layout, width / 2, y,
                 StatusToastRenderer.lifetimeProgress(actionMessageStartedAt, 3000));
     }
@@ -5879,21 +5948,26 @@ public final class QuestScreen extends AnimatedQuestScreen {
 
     private void renderOverviewPresentation(GuiGraphics g) {
         backdrop(g, 0x77171820);
-        JournalNavButton.drawIcon(g, "overview", 16, 7, 24, 0xFFF1D5A0);
-        g.drawString(font, font.plainSubstrByWidth(title.getString(),
-                Math.max(1, width - (canAuthor() ? 214 : 152) - 46)), 46, 16, 0xFFF4DCB1, true);
+        int accent = JournalOverlayArt.accent();
+        int ink = JournalOverlayArt.titleColor();
+        JournalNavButton.drawIcon(g, "overview", 16, 7, 24, accent);
+        int titleRight = canChooseBook() ? overviewBookX() - 6 : width - (canAuthor() ? 214 : 152);
+        OverviewArt.label(g, font, title, 46, 20, Math.max(1, titleRight - 46), 1.3F, ink);
         int left = overviewLeft(), top = overviewTop(), feature = overviewFeatureWidth();
-        // "✦ Recommended" heading with a four-point star and an ornamented rule, as in Genshin.
-        fourPointStar(g, left + 4, top + font.lineHeight / 2, 4, 0xFFF4D79C);
-        g.drawString(font, text("overview_feature"), left + 12, top, 0xFFF4E0BD, true);
+        int lineY = top + 8;
+        float headingScale = overviewRowHeight() >= 48 ? 1.7F : 1.45F;
+        var featureTitle = text("overview_feature");
+        var typesTitle = text("overview_types");
+        fourPointStar(g, left + 4, lineY, 4, accent);
+        OverviewArt.label(g, font, featureTitle, left + 14, lineY, feature - 14, headingScale, ink);
         int rowLeft = left + feature + overviewColumnGap();
-        int rowTop = top + 22;
-        int typesWidth = font.width(text("overview_types"));
+        int rowTop = top + 28;
         int typesRight = left + overviewContentWidth();
-        int typesX = rowLeft + Math.max(0, (typesRight - rowLeft - typesWidth) / 2);
-        g.drawString(font, text("overview_types"), typesX, rowTop - 20, 0xFFF4E0BD, true);
-        int lineY = top + font.lineHeight / 2;
-        ornamentRule(g, left + Math.min(feature, font.width(text("overview_feature")) + 20), left + feature, lineY);
+        int typesWidth = Math.min(typesRight - rowLeft, OverviewArt.labelWidth(font, typesTitle, headingScale));
+        int typesX = rowLeft + (typesRight - rowLeft - typesWidth) / 2;
+        OverviewArt.label(g, font, typesTitle, typesX, lineY, typesWidth, headingScale, ink);
+        ornamentRule(g, left + Math.min(feature, OverviewArt.labelWidth(font, featureTitle, headingScale) + 22),
+                left + feature, lineY);
         ornamentRule(g, rowLeft, Math.max(rowLeft, typesX - 8), lineY);
         ornamentRule(g, Math.min(typesRight, typesX + typesWidth + 8), typesRight, lineY);
         if (ClientQuestProgress.daily().enabled() && !ClientQuestProgress.daily().quests().isEmpty()) {
@@ -5916,14 +5990,14 @@ public final class QuestScreen extends AnimatedQuestScreen {
         }
     }
 
-    /** Faint rule with a small diamond near each end and a dotted accent, like Genshin's headings. */
     private static void ornamentRule(GuiGraphics g, int left, int right, int y) {
         if (right - left < 12) return;
-        g.fill(left, y, right, y + 1, 0x448E877D);
-        MailDecor.diamond(g, left + 3, y, 2, 0x668E877D);
-        MailDecor.diamond(g, right - 3, y, 2, 0x668E877D);
+        int accent = JournalOverlayArt.accent();
+        g.fill(left, y, right, y + 1, JournalOverlayArt.faded(accent, .27F));
+        MailDecor.diamond(g, left + 3, y, 2, JournalOverlayArt.faded(accent, .54F));
+        MailDecor.diamond(g, right - 3, y, 2, JournalOverlayArt.faded(accent, .54F));
         if (right - left > 80) for (int i = 0; i < 5; i++)
-            g.fill(right - 30 + i * 4, y - 2, right - 29 + i * 4, y - 1, 0x558E877D);
+            g.fill(right - 30 + i * 4, y - 2, right - 29 + i * 4, y - 1, JournalOverlayArt.faded(accent, .35F));
     }
 
     private void renderOverviewFeature(GuiGraphics g, boolean hovered) {
@@ -5933,7 +6007,7 @@ public final class QuestScreen extends AnimatedQuestScreen {
         int left = overviewLeft(), top = overviewTop(), feature = overviewFeatureWidth();
         int featureHeight = overviewFeatureHeight();
         String image = featuredGroup == null ? selected.icon() : featuredGroup.icon();
-        int imageTop = top + 22;
+        int imageTop = top + 28;
         int imageHeight = Math.max(1, featureHeight - 20);
         float cardScale = 1 + 0.05F * hover;
         float centerX = left + feature / 2F, centerY = imageTop + featureHeight / 2F;
@@ -6565,9 +6639,15 @@ public final class QuestScreen extends AnimatedQuestScreen {
     }
 
     private List<QuestDefinition.Reward> displayedRewards() {
-        if (selected == null) return List.of();
-        var view = ClientQuestProgress.view(selected.id());
-        List<QuestDefinition.Reward> values = editMode || view == null ? selected.rewards() : view.rewards();
+        return displayedRewards(selected, selected == null ? null : ClientQuestProgress.view(selected.id()), editMode);
+    }
+
+    static List<QuestDefinition.Reward> displayedRewards(
+            QuestDefinition quest, xtdpotato.xero_quest_journal.core.runtime.QuestRuntime.View view,
+            boolean editMode) {
+        if (quest == null) return List.of();
+        List<QuestDefinition.Reward> values = view == null || !view.completed() && view.rewards().isEmpty()
+                ? quest.rewards() : view.rewards();
         return values.stream().filter(reward -> editMode || reward.displayed()).toList();
     }
 
@@ -6627,8 +6707,7 @@ public final class QuestScreen extends AnimatedQuestScreen {
             if (left + cardWidth > x + w || top + cardHeight > y + h) break;
             var reward = rewards.get(rewardIndex);
             boolean claimed = view != null && view.status().equals("claimed");
-            RewardCardRenderer.render(g, font, QuestRewardsScreen.icon(reward.type(), reward.item()),
-                    reward.count(), reward.quality(), reward.background(), left, top,
+            RewardCardRenderer.render(g, font, reward, left, top,
                     (float) canvasRenderScale(), alpha, claimed,
                     rewardIndex == hoveredReward);
         }
@@ -6984,7 +7063,7 @@ public final class QuestScreen extends AnimatedQuestScreen {
                 if (button == null || !button.visible) continue;
                 if (row.group() != null) {
                     if (selectedGroupIds.contains(row.group().id()) && !button.selectionHighlighted()) {
-                        g.renderOutline(button.getX(), button.getY(), button.getWidth(), button.getHeight(), 0xFFF2CF83);
+                        g.renderOutline(button.getX(), button.getY(), button.getWidth(), button.getHeight(), JournalOverlayArt.accent());
                     }
                     continue;
                 }
@@ -6997,7 +7076,7 @@ public final class QuestScreen extends AnimatedQuestScreen {
                 if (!editMode && button instanceof JournalListButton rowButton)
                     rowButton.renderSelectionArrow(g, System.nanoTime());
                 if (selectedTaskIds.contains(quest.id()) && !button.selectionHighlighted()) {
-                    g.renderOutline(button.getX(), button.getY(), button.getWidth(), button.getHeight(), 0xFFF2CF83);
+                    g.renderOutline(button.getX(), button.getY(), button.getWidth(), button.getHeight(), JournalOverlayArt.accent());
                 }
                 if (quest.id().equals(movingTask)) {
                     g.renderOutline(button.getX(), button.getY(), button.getWidth(), button.getHeight(), 0xFF85D6AA);
@@ -7008,14 +7087,14 @@ public final class QuestScreen extends AnimatedQuestScreen {
             if (maxListScroll() > 0) {
                 g.fill(listRight() - 3, listTop(), listRight(), listBottom(), 0xFF383F50);
                 g.fill(listRight() - 3, thumbTop(), listRight(), thumbTop() + thumbHeight(),
-                        listScrollbarDragging ? 0xFFF3D38B : 0xFFE6DFD1);
+                        listScrollbarDragging ? JournalOverlayArt.accent() : 0xFFE6DFD1);
             }
         }
         if (form == null && iconPicker == null && maxDetailScroll() > 0) {
             int right = width - 16;
             g.fill(right - 3, detailsTop(), right, detailContentBottom(), 0x22303848);
             g.fill(right - 3, detailThumbTop(), right, detailThumbTop() + detailThumbHeight(),
-                    detailScrollbarDragging ? 0xFFF3D38B : 0xFF9CA7B5);
+                    detailScrollbarDragging ? JournalOverlayArt.accent() : 0xFF9CA7B5);
         }
         if (form == null && iconPicker == null && !overviewMode && maxCategoryScroll(categories().size() + (editMode ? 1 : 0)) > 0) {
             int l = categoryViewportLeft(), r = categoryViewportRight(), y0 = categoryY() + categoryHeight() + 1;
@@ -8722,6 +8801,7 @@ public final class QuestScreen extends AnimatedQuestScreen {
 
     @Override
     public boolean mouseScrolled(double x, double y, double horizontal, double vertical) {
+        if (scrollLootTooltip(vertical)) return true;
         clearFrameElements();
         if (taskReorderDragging) return true;
         if (scrollChoicePopup(x, y, horizontal, vertical)) return true;
@@ -9228,17 +9308,22 @@ public final class QuestScreen extends AnimatedQuestScreen {
         }
         if (!overviewMode && menu.isEmpty() && !(getFocused() instanceof EditBox)
                 && (modifiers & (GLFW.GLFW_MOD_CONTROL | GLFW.GLFW_MOD_ALT | GLFW.GLFW_MOD_SHIFT)) == 0) {
+            if (key == GLFW.GLFW_KEY_F) {
+                StyledButton claim = controls.get("system:claim");
+                if (claim != null && claim.active && selected != null) {
+                    runAction(selected.id(), true);
+                    return true;
+                }
+                StyledButton track = controls.get("system:track");
+                if (track != null && track.active) toggleTrack();
+                return true;
+            }
             if (key == GLFW.GLFW_KEY_W || key == GLFW.GLFW_KEY_S) {
                 navigateTaskSelection(key == GLFW.GLFW_KEY_W ? -1 : 1);
                 return true;
             }
             if (key == GLFW.GLFW_KEY_Q || key == GLFW.GLFW_KEY_E) {
                 cycleCategory(key == GLFW.GLFW_KEY_Q ? -1 : 1);
-                return true;
-            }
-            if (key == GLFW.GLFW_KEY_F) {
-                StyledButton track = controls.get("system:track");
-                if (track != null && track.active) toggleTrack();
                 return true;
             }
         }

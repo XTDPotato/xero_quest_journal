@@ -2,8 +2,7 @@
 
 [简体中文](../README.md) | **English** · [Project home](../../README.en.md)
 
-This documentation covers **0.2.7**. Start with a workflow,
-then use the detailed reference for fields, permissions and persistence.
+For Minecraft 1.21.1 NeoForge `0.2.8-neoforge.1`, start with the [update guide](current-neoforge.md) and [new 1080p gallery](../current-gallery.md). The following links include shared `0.2.7` references and detailed configuration topics.
 
 ## Start Here
 
@@ -12,7 +11,8 @@ then use the detailed reference for fields, permissions and persistence.
 | Pick a loader, Java version and JAR | [Compatibility and verification](testing-and-compatibility.md) |
 | First-time player or author workflow | [User guide](guide.md) |
 | Find a control by its appearance | [English 1080p interface gallery](interface-gallery.md) |
-| Review current release verification | [0.2.7 verification](../release-verification-0.2.7.md) |
+| Review prerelease changes and verification | [0.2.8-neoforge.1 notes](../releases/0.2.8-neoforge.1.md) |
+| Review stable multi-loader verification | [0.2.7 verification](../release-verification-0.2.7.md) |
 | Position notices and avoid minimaps | [Notification settings and HUD notices](interface-gallery.md#settings-and-animation) |
 | Look up syntax and permissions | [All commands](commands.md) |
 | Review recipe generation and backpack capacity | [2026-10-19 fix verification](../generator-and-objective-verification-2026-10-18.md) |
@@ -25,7 +25,8 @@ then use the detailed reference for fields, permissions and persistence.
 | Inspect world structures and connectors | [Candidate selection and jigsaw tutorial](candidate-selectors-and-jigsaw.md) |
 | Recover a saved edit or deletion | [Undo and redo scope](task-edit-undo.md) |
 | Use combined search, prerequisite modes and minimap | [Search and unlock graph](task-search-and-unlock-graph.md) (development) |
-| Choose story generation, structure guidance and template groups | [Generation and template library](generation-and-template-library.md) (development) |
+| Configure smart generation, structure guidance and template groups | [Generation and template library](generation-and-template-library.md) |
+| Switch quest books, unlock Guide Notes or edit motion | [NeoForge update guide](current-neoforge.md) |
 | Configure video or additional audio | [Optional media](media.md) |
 
 ## For Players
@@ -64,10 +65,10 @@ locale, scene, dimensions, timestamp and SHA256; see the [screenshot index](../i
 
 | Location | Purpose |
 | --- | --- |
-| `config/xero_quest/groups/` | Task, group and chapter definitions |
+| `config/xero_quest/_quests/default/quest_groups/` | Quest, group and chapter definitions in the new NeoForge default book. Earlier versions use `groups/` |
 | `config/xero_quest/scripts/` | Relative `.js` files for conditions and rewards |
 | `config/xero_quest/structures/` | Imported NBT scenes and settings |
-| `config/xero_quest/anecdotes/` | Independent anecdote entries |
+| `config/xero_quest/_quests/default/anecdotes/` | Default-book anecdotes on the new NeoForge release. Earlier versions use `anecdotes/` |
 | `config/xero_quest/task_types/` | Authored category definitions |
 | `config/xero_quest/history/` | Disk history/backups for supported author operations |
 | World save | Player progress, reward receipts and related runtime state |

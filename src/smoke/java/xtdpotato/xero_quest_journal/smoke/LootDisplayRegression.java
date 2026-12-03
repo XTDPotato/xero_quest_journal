@@ -35,6 +35,8 @@ final class LootDisplayRegression {
     private static CompletableFuture<?> work, language;
     private static QuestLootScreen editor;
     private static int stage, wait;
+    private static final String QUANTITIES = "loot_quantity_regression";
+    private static Screen quantityOwner;
 
     static boolean tick(Minecraft game) throws Exception {
         if (--wait > 0) return false;
@@ -154,7 +156,79 @@ final class LootDisplayRegression {
             case 9 -> {
                 if (!work.isDone()) return false;
                 work.join();
-                return true;
+                ClientPreferences.get().reducedMotion = true;
+                game.setScreen(new LootProbe(new Reward("loot", QUANTITIES, 1)));
+                moveMouse(game, 60, 60);
+            }
+            case 10 -> {
+                Object tooltip = ancestorField(game.screen, "lootRewardTooltip");
+                require(number(tooltip, "maximum") > 0 && ((List<?>) field(tooltip, "rows")).size() >= 30,
+                        "Long loot tooltip did not expose all icon/probability rows");
+                capture(game, "loot-scrollable-tooltip-top");
+                require(game.screen.mouseScrolled(60, 60, 0, -4), "Tooltip did not consume wheel");
+                require(number(tooltip, "offset") > 0, "Tooltip wheel did not change content offset");
+            }
+            case 11 -> {
+                capture(game, "loot-scrollable-tooltip-scrolled");
+                game.setScreen(new LootProbe(new Reward("loot", "choice:" + QUANTITIES, 1)));
+                moveMouse(game, 60, 60);
+            }
+            case 12 -> {
+                Object tooltip = ancestorField(game.screen, "lootRewardTooltip");
+                require(field(tooltip, "title").equals(net.minecraft.network.chat.Component.translatable(
+                                "screen.xero_quest_journal.reward_type.loot_choice").getString()),
+                        "Choice tooltip is not labeled as selectable rewards");
+                capture(game, "loot-choice-tooltip");
+                game.setScreen(new QuestGenerationRewardTiersScreen(null,
+                        QuestGenerationRewardTiersScreen.defaults(), ignored -> {}));
+            }
+            case 13 -> {
+                capture(game, "loot-reusable-difficulty-tables");
+                quantityOwner = new QuestLootScreen(null, QUANTITIES, null);
+                game.setScreen(quantityOwner);
+                button(quantityOwner, "loot-quantity-0").onPress();
+            }
+            case 14 -> {
+                require(game.screen.getClass().getSimpleName().equals("LootQuantityScreen"),
+                        "Quantity probability editor did not open");
+                capture(game, "loot-quantity-probability-editor");
+                var boxes = game.screen.children().stream().filter(EditBox.class::isInstance).map(EditBox.class::cast).toList();
+                require(boxes.size() == 4, "Custom quantity weights are missing");
+                boxes.get(1).setValue("0");
+                boxes.get(3).setValue("100");
+                button(game.screen, "loot-quantity-apply").onPress();
+            }
+            case 15 -> {
+                require(game.screen == quantityOwner, "Quantity editor did not return to loot table");
+                button(quantityOwner, "loot-save").onPress();
+                var entry = QuestLootStore.find(QUANTITIES).entries().getFirst();
+                require(entry.minCount() == 1 && entry.maxCount() == 10
+                                && entry.countWeights().get(0).weight() == 0
+                                && entry.countWeights().get(1).weight() == 100,
+                        "Quantity weights were not saved through the visual editor");
+                game.options.guiScale().set(3); game.resizeDisplay();
+                button(quantityOwner, "loot-quantity-0").onPress();
+            }
+            case 16 -> {
+                require(game.screen.width == 640 && game.screen.height == 360, "Compact quantity viewport missing");
+                capture(game, "loot-quantity-editor-compact");
+                checkGeometry((QuestLootScreen) quantityOwner);
+                game.setScreen(new LootProbe(new Reward("loot", QUANTITIES, 1)));
+                moveMouse(game, 60, 60);
+            }
+            case 17 -> {
+                require(number(ancestorField(game.screen, "lootRewardTooltip"), "maximum") > 0,
+                        "Compact tooltip has no scrollable content");
+                capture(game, "loot-tooltip-compact");
+                game.options.guiScale().set(2); game.resizeDisplay();
+                work = CompletableFuture.runAsync(() -> {
+                    var author = player(game);
+                    QuestLootStore.delete(author, QUANTITIES);
+                }, game.getSingleplayerServer());
+            }
+            case 18 -> {
+                if (!work.isDone()) return false;
+                work.join(); return true;
             }
             default -> throw new AssertionError("Unknown loot display stage");
         }
@@ -164,6 +238,7 @@ final class LootDisplayRegression {
 
     private static void setup(ServerPlayer player) {
         Gson gson = new Gson();
+        verifyQuantities(player);
         var entries = IntStream.range(0, 8).mapToObj(i -> new LootDefinition.Entry("entry-" + i,
                 "item", i % 2 == 0 ? "minecraft:diamond" : "minecraft:emerald", i + 1, 10,
                 "always", true, "rare", "")).toList();
@@ -219,6 +294,127 @@ final class LootDisplayRegression {
             require(QuestNetwork.MailboxSnapshotPayload.STREAM_CODEC.decode(buffer).equals(snapshot),
                     "Mailbox network codec lost frozen icon");
         } finally { buffer.release(); }
+    }
+
+    private static void verifyQuantities(ServerPlayer player) {
+        Gson gson = new Gson();
+        var legacy = gson.fromJson("{\"id\":\"legacy\",\"type\":\"item\",\"item\":\"minecraft:stone\","
+                + "\"count\":7,\"weight\":1,\"enabled\":true}", LootDefinition.Entry.class);
+        require(legacy.minCount() == 7 && legacy.maxCount() == 7 && legacy.countWeights().isEmpty(),
+                "Legacy fixed quantity changed");
+        var weighted = new LootDefinition.Entry("quantity", "item", "minecraft:diamond", 1, 1,
+                "always", true, "rare", "", "", 1, 10,
+                List.of(new LootDefinition.CountWeight(5, 80), new LootDefinition.CountWeight(10, 20)));
+        var rng = net.minecraft.util.RandomSource.create(78361L);
+        int five = 0;
+        for (int i = 0; i < 10000; i++) {
+            int value = weighted.reward(rng).count();
+            require(value == 5 || value == 10, "Quantity sampler returned an unconfigured quantity");
+            if (value == 5) five++;
+        }
+        require(five > 7700 && five < 8300, "Quantity weights did not follow the configured 80/20 distribution");
+        var uniform = new LootDefinition.Entry("uniform", "item", "minecraft:stone", 1, 1,
+                "always", true, "", "", "", 1, 10, List.of());
+        Set<Integer> amounts = new java.util.HashSet<>();
+        for (int i = 0; i < 1000; i++) amounts.add(uniform.reward(rng).count());
+        require(amounts.size() == 10 && amounts.contains(1) && amounts.contains(10), "Quantity range endpoints missing");
+        try {
+            new LootDefinition.Entry("invalid", "item", "minecraft:stone", 1, 1, "always", true,
+                    "", "", "", 1, 10, List.of(new LootDefinition.CountWeight(11, 1)));
+            throw new AssertionError("Out-of-range quantity was accepted");
+        } catch (IllegalArgumentException expected) {}
+        var entries = IntStream.range(0, 32).mapToObj(i -> new LootDefinition.Entry("entry-" + i,
+                "item", i % 2 == 0 ? "minecraft:diamond" : "minecraft:emerald", 1, i + 1,
+                "always", true, "rare", "", "", 1, 10, weighted.countWeights())).toList();
+        var table = new LootDefinition(QUANTITIES, "数量与概率测试", LootDefinition.Mode.RANDOM_WITH_REPLACEMENT,
+                1, "", entries);
+        QuestLootStore.save(player, table); QuestLootStore.reload();
+        require(QuestLootStore.find(QUANTITIES).equals(table), "Quantity metadata did not survive JSON/disk reload");
+        require(QuestCatalog.decode(QuestCatalog.serverJson()).lootTables().get(QUANTITIES).equals(table.display()),
+                "Quantity metadata did not survive sanitized catalog transport");
+        var frozen = QuestRewards.freeze(player, List.of(new Reward("loot", QUANTITIES, 64)));
+        require(frozen.size() == 64 && frozen.stream().allMatch(value -> value.type().equals("item")
+                        && (value.count() == 5 || value.count() == 10) && value.quality().equals("rare")),
+                "Server freeze lost random quantities or quality");
+        var receiptReward = frozen.getFirst();
+        var quest = new xtdpotato.xero_quest_journal.core.model.QuestDefinition(
+                "quantity_claim_fixture", "Quantity claim", "", "world", "", false, false, 0, null,
+                "", "", "", "quantity_claim_fixture", List.of(), List.of(), List.of(receiptReward), "manual");
+        var progress = xtdpotato.xero_quest_journal.core.runtime.QuestProgressData.get(player.server);
+        progress.complete(player.getUUID(), quest, List.of(receiptReward));
+        var item = net.minecraft.core.registries.BuiltInRegistries.ITEM.get(
+                net.minecraft.resources.ResourceLocation.parse(receiptReward.item()));
+        int before = player.getInventory().countItem(item);
+        require(QuestRewards.claim(player, quest, false).equals("claimed")
+                        && player.getInventory().countItem(item) == before + receiptReward.count(),
+                "Claim did not deliver the frozen random quantity");
+        require(QuestRewards.claim(player, quest, false).equals("already_claimed")
+                        && player.getInventory().countItem(item) == before + receiptReward.count(),
+                "Claim rerolled or delivered the random quantity twice");
+        for (int tier = 1; tier <= 6; tier++) {
+            var preset = QuestLootStore.find("generated_tier_" + tier);
+            String quality = xtdpotato.xero_quest_journal.core.model.QuestRewardQuality.forTier(tier);
+            require(preset != null && preset.entries().stream().allMatch(entry -> entry.quality().equals(quality)),
+                    "Reusable difficulty table missing its quality tier " + tier);
+        }
+        try {
+            var generator = xtdpotato.xero_quest_journal.core.io.QuestGenerator.class;
+            var settingsType = Class.forName(generator.getName() + "$Settings");
+            var constructor = settingsType.getDeclaredConstructor(Set.class,
+                    xtdpotato.xero_quest_journal.core.io.QuestGenerator.RewardMode.class, int.class,
+                    xtdpotato.xero_quest_journal.core.io.QuestGenerator.GenerationMode.class, boolean.class,
+                    xtdpotato.xero_quest_journal.core.io.QuestGenerator.GenerationOptions.class);
+            constructor.setAccessible(true);
+            var options = new xtdpotato.xero_quest_journal.core.io.QuestGenerator.GenerationOptions(
+                    1, 1, 1, "auto", false, true, true, true, true, true,
+                    List.of(new xtdpotato.xero_quest_journal.core.io.QuestGenerator.TierItemReward(
+                            3, "loot:" + QUANTITIES, 1, 1)));
+            var settings = constructor.newInstance(Set.of("minecraft"),
+                    xtdpotato.xero_quest_journal.core.io.QuestGenerator.RewardMode.TIER, 1,
+                    xtdpotato.xero_quest_journal.core.io.QuestGenerator.GenerationMode.CATALOG, true, options);
+            var apply = generator.getDeclaredMethod("applyGeneratedRewardOptions",
+                    com.google.gson.JsonArray.class, settingsType, int.class);
+            apply.setAccessible(true);
+            var values = new com.google.gson.JsonArray();
+            apply.invoke(null, values, settings, 3); apply.invoke(null, values, settings, 3);
+            require(values.size() == 1 && values.get(0).getAsJsonObject().get("item").getAsString().equals(QUANTITIES)
+                            && values.get(0).getAsJsonObject().get("quality").getAsString().equals("rare"),
+                    "Custom reusable difficulty loot reference was duplicated or lost its tier quality");
+        } catch (ReflectiveOperationException failure) {
+            throw new AssertionError("Could not verify generator loot references", failure);
+        }
+    }
+
+    private static final class LootProbe extends AnimatedQuestScreen {
+        private final Reward reward;
+        LootProbe(Reward reward) { super(net.minecraft.network.chat.Component.literal("Loot tooltip regression")); this.reward = reward; }
+        @Override protected void renderContents(net.minecraft.client.gui.GuiGraphics g, int mx, int my, float delta) {
+            g.fill(0, 0, width, height, 0xFF303B44);
+            try {
+                var renderer = Class.forName("xtdpotato.xero_quest_journal.client.RewardCardRenderer");
+                var method = renderer.getDeclaredMethod("render", net.minecraft.client.gui.GuiGraphics.class,
+                        net.minecraft.client.gui.Font.class, Reward.class, int.class, int.class, float.class,
+                        float.class, boolean.class, boolean.class);
+                method.setAccessible(true);
+                method.invoke(null, g, font, reward, 48, 48, 1.5F, 1F, false,
+                        mx >= 48 && mx < 99 && my >= 48 && my < 105);
+            } catch (ReflectiveOperationException failure) { throw new IllegalStateException(failure); }
+        }
+    }
+    private static Object ancestorField(Object target, String name) throws Exception {
+        for (Class<?> type = target.getClass(); type != null; type = type.getSuperclass()) {
+            try { var field = type.getDeclaredField(name); field.setAccessible(true); return field.get(target); }
+            catch (NoSuchFieldException ignored) {}
+        }
+        throw new NoSuchFieldException(name);
+    }
+    private static void moveMouse(Minecraft game, int x, int y) throws Exception {
+        for (String name : List.of("xpos", "ypos")) {
+            var field = game.mouseHandler.getClass().getDeclaredField(name); field.setAccessible(true);
+            field.setDouble(game.mouseHandler, name.equals("xpos")
+                    ? x * game.getWindow().getScreenWidth() / (double) game.screen.width
+                    : y * game.getWindow().getScreenHeight() / (double) game.screen.height);
+        }
     }
 
     private static void checkGeometry(QuestLootScreen screen) throws Exception {

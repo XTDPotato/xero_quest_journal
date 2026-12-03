@@ -2,7 +2,7 @@
 
 [简体中文](../generation-and-template-library.md) | **English** · [Documentation](README.md)
 
-These features belong to the local development build. Existing GitHub release assets do not update automatically.
+This page covers Minecraft 1.21.1 NeoForge `0.2.8-neoforge.1`. See the corresponding release notes for other versions.
 
 ## First Entry And Commands
 
@@ -26,19 +26,18 @@ The second command retries location guidance for an available, trackable structu
 | Journey: both | Connect a mod's exploration entry to a progression milestone |
 | Classic: all content | Existing advancement, obtainable-item and combat generator |
 
-Choose all content or one namespace. The recipe checkbox controls additional recipe/material branches.
+The default combines advancement chains and exploration, enables recipe branches, and preselects all available mods and task types. You can limit generation by namespace or task type and toggle recipe branches.
 Planning and saving run in the background, with chat progress. Reruns retain existing files, IDs, edits and progress.
 Cross-namespace dependencies are staged together before publishing. Validation rejects cycles and rolls back
 the operation's writes on failure.
 
-![Generation chooser in a normal-terrain world, Chinese 1920×1080](../images/generation-chooser-zh-1920.png)
+![Generation chooser, Chinese 1920×1080](../images/neoforge-0.2.8/generation-chooser-zh-1920.png)
 
 ## Relevant Rewards And Coverage
 
-Progression rewards supply small quantities of up to four materials from a following criterion's actual recipe,
-avoiding the next finished target item. Recipe branches also support subsequent operations.
-When no relevant reward can be established, the task retains an empty reward list for author editing.
-Exploration supplies food and torches for the next expedition.
+In the generator's Tier Rewards screen, assign a loot table to each difficulty tier. Generated item rewards use the table's entries, weights and quantities. Experience rewards have separate settings. Review the generated tasks and adjust their rewards as needed.
+
+![Difficulty-tier loot tables, Chinese 1920×1080](../images/neoforge-0.2.8/generation-tier-rewards-zh-1920.png)
 
 The first implementation reads displayed advancements and their parent links, recognizes explicit item IDs in
 `minecraft:inventory_changed` conditions, and follows ordinary recipes and survival-reachable materials.

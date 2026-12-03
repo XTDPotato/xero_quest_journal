@@ -13,6 +13,7 @@ import java.util.Deque;
 
 /** Global top-center messages sent by /xero_toast. */
 public final class XeroToast {
+    private static final long LIFETIME = 5_000_000_000L;
     private static final Deque<Component> queue = new ArrayDeque<>();
     private static Component current;
     private static long started;
@@ -27,7 +28,7 @@ public final class XeroToast {
             if (queue.size() >= 16) queue.removeFirst();
             queue.addLast(parse(payload.content()));
         }
-        if (current != null && now - started >= 5_000_000_000L) current = null;
+        if (current != null && now - started >= LIFETIME) current = null;
         if (current == null && !queue.isEmpty()) {
             current = queue.removeFirst();
             started = now;
@@ -47,9 +48,10 @@ public final class XeroToast {
         int screenHeight = game.getWindow().getGuiScaledHeight();
         var layout = StatusToastRenderer.layout(game.font, current, Math.min(720, screenWidth - 32),
                 Math.max(22, screenHeight - 100));
-        double elapsed = (System.nanoTime() - started) / 1_000_000_000.0;
-        float enter = (float) Math.clamp(elapsed / .22, 0, 1);
-        float exit = (float) Math.clamp((5 - elapsed) / .28, 0, 1);
+        long elapsed = System.nanoTime() - started;
+        long motion = AnimatedQuestScreen.popupAnimationMillis() * 1_000_000L;
+        float enter = StatusToastRenderer.phase(elapsed, motion);
+        float exit = StatusToastRenderer.phase(LIFETIME - elapsed, motion);
         float alpha = Math.min(enter, exit);
         int top = 42 - Math.round((1 - enter) * 12);
         if (alpha > .05F) StatusToastRenderer.draw(graphics, game.font, layout, screenWidth / 2, top, alpha);

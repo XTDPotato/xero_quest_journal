@@ -25,7 +25,17 @@ public final class MailboxAnimationStore {
             "close_hover", "close_click", "edit_hover", "edit_click",
             "compose_hover", "compose_click",
             "cancel_hover", "cancel_click", "confirm_hover", "confirm_click", "notice", "new_badge");
-    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
+    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping()
+            .registerTypeAdapter(AnimationTimelineScreen.Clip.class,
+                    (com.google.gson.JsonDeserializer<AnimationTimelineScreen.Clip>) (json, type, context) -> {
+                        try {
+                            var clip = json.getAsJsonObject();
+                            return new AnimationTimelineScreen.Clip(clip.get("millis").getAsInt(),
+                                    context.deserialize(clip.get("profile"), PopupAnimationProfile.class));
+                        } catch (RuntimeException invalid) {
+                            return null;
+                        }
+                    }).create();
     private static final Pattern PROPERTY = Pattern.compile("--([a-zA-Z0-9_-]+)\\s*:\\s*([^;}]*)");
     private static final Pattern STAR_SCALE = Pattern.compile("star\\.scale\\s*\\(\\s*([0-9.]+)");
     private static final Pattern RIPPLE_SCALE = Pattern.compile("ripple\\s*\\(\\s*([0-9.]+)");
@@ -76,6 +86,7 @@ public final class MailboxAnimationStore {
     private static Config preview;
     private static final Map<String, Style> styleCache = new HashMap<>();
     private static final Map<String, Boolean> partCache = new HashMap<>();
+    private static final Map<String, AnimationTimelineScreen.Clip> timelineCache = new HashMap<>();
 
     private MailboxAnimationStore() {}
 
@@ -102,11 +113,13 @@ public final class MailboxAnimationStore {
         preview = draft;
         styleCache.clear();
         partCache.clear();
+        timelineCache.clear();
     }
     public static void clearPreview() {
         preview = null;
         styleCache.clear();
         partCache.clear();
+        timelineCache.clear();
     }
 
     public static boolean hasPart(String event, String part) {
@@ -131,6 +144,47 @@ public final class MailboxAnimationStore {
 
     public static String rowCss() {
         return animation("row_hover").css + "\n" + animation("row_selected").css;
+    }
+
+    static AnimationTimelineScreen.Clip timeline(String event) {
+        return timelineCache.computeIfAbsent(event, key -> timeline(preview == null ? get() : preview, key));
+    }
+
+    static AnimationTimelineScreen.Clip timeline(Config config, String event) {
+        var clip = config.timelines.get(event);
+        if (clip != null) return clip;
+        var source = config.events.get(event);
+        var defaults = defaultTimeline(event);
+        if (source == null) return defaults;
+        if (event.endsWith("_click") || event.equals("favorite") || event.equals("unfavorite")) {
+            var legacy = defaultAnimation(event);
+            int oldDefault = number(legacy.js, DURATION, 200);
+            int authored = number(source.js, DURATION, oldDefault);
+            if (authored != oldDefault) return new AnimationTimelineScreen.Clip(Math.max(100, authored), defaults.profile());
+        }
+        if (event.equals("row_hover")) {
+            double scale = number(source.js, ROW_SCALE, 1.05F);
+            return clip(200, 1, Math.clamp(scale, 1, 1.2), 0, 1, false);
+        }
+        return defaults;
+    }
+
+    static AnimationTimelineScreen.Clip defaultTimeline(String event) {
+        if (event.equals("notice")) return clip(200, 1, 1, -42, 0, false);
+        if (event.equals("new_badge")) return clip(200, .85, 1, 0, 0, false);
+        if (event.equals("press")) return clip(200, 1, .92, 0, 1, false);
+        if (event.equals("hover") || event.endsWith("_hover")) return clip(200, 1, 1.05, 0, 1, false);
+        if (event.equals("row_selected") || event.endsWith("_click")) return clip(200, 1, 1, 0, 1, true);
+        return clip(200, 1, 1, 0, 1, false);
+    }
+
+    private static AnimationTimelineScreen.Clip clip(int millis, double from, double to, int y, double alpha,
+                                                     boolean pulse) {
+        var start = new PopupAnimationProfile.Keyframe(0, from, 0, y, 0, alpha, "smooth");
+        var end = new PopupAnimationProfile.Keyframe(1, to, 0, 0, 0, 1, "smooth");
+        var frames = pulse ? List.of(start, new PopupAnimationProfile.Keyframe(.35, .95, 0, 0, 0, 1, "ease_out"), end)
+                : List.of(start, end);
+        return new AnimationTimelineScreen.Clip(millis, new PopupAnimationProfile(frames));
     }
 
     public static String property(String event, String key, String fallback) {
@@ -205,6 +259,7 @@ public final class MailboxAnimationStore {
             preview = null;
             styleCache.clear();
             partCache.clear();
+            timelineCache.clear();
             return true;
         } catch (Exception exception) {
             XeroQuestJournal.LOGGER.warn("Unable to save mailbox animation config", exception);
@@ -220,6 +275,7 @@ public final class MailboxAnimationStore {
         result.favoriteAnimationVersion = source.favoriteAnimationVersion;
         result.rowAnimationVersion = source.rowAnimationVersion;
         source.events.forEach((key, value) -> result.events.put(key, new Animation(value.html, value.css, value.js)));
+        result.timelines.putAll(source.timelines);
         return result;
     }
 
@@ -239,10 +295,10 @@ public final class MailboxAnimationStore {
         } catch (NumberFormatException ignored) { return fallback; }
     }
 
-    private static Config defaults() {
+    static Config defaults() {
         Config result = new Config();
         result.paletteVersion = 1;
-        result.noticeVersion = 4;
+        result.noticeVersion = 5;
         result.favoriteAnimationVersion = 1;
         result.rowAnimationVersion = 1;
         for (String event : EVENTS) result.events.put(event, defaultAnimation(event));
@@ -252,8 +308,7 @@ public final class MailboxAnimationStore {
     private static Animation defaultAnimation(String event) {
         if (event.equals("notice")) return new Animation(
                 "<div class=\"mail-notice\" data-icon=\"mail_envelope\" data-text=\"\" data-background=\"\" data-close=\"false\"></div>",
-                ".mail-notice { --background:#1d202680; --border:#0a0c1080; --inner-border:#80858d80; --text:#f4f5f7;"
-                        + " --icon:#c8c8c880; --width:250; --height:30; --text-scale:1.6; --duration:6000; }", "");
+                ".mail-notice { --width:250; --height:30; --text-scale:1.6; --duration:6000; }", "");
         if (event.equals("new_badge")) return new Animation(
                 "<span class=\"mail-new\" data-text=\"\" data-frame=\"mail_new_frame\" data-background=\"mail_new_bg\"></span>",
                 ".mail-new { --background:#c88008; --border:#f0c038; --text:#f8f070; }", "");
@@ -334,9 +389,12 @@ public final class MailboxAnimationStore {
         public int favoriteAnimationVersion;
         public int rowAnimationVersion;
         public Map<String, Animation> events = new LinkedHashMap<>();
+        Map<String, AnimationTimelineScreen.Clip> timelines = new LinkedHashMap<>();
 
         private void normalize() {
             if (events == null) events = new LinkedHashMap<>();
+            if (timelines == null) timelines = new LinkedHashMap<>();
+            timelines.entrySet().removeIf(entry -> !EVENTS.contains(entry.getKey()) || entry.getValue() == null);
             Config fallback = defaults();
             for (String event : EVENTS) {
                 Animation value = events.get(event);
@@ -397,6 +455,14 @@ public final class MailboxAnimationStore {
                             : match.group().substring(0, match.start(2) - match.start()) + replacement);
                 });
                 noticeVersion = 4;
+            }
+            if (noticeVersion < 5) {
+                Animation notice = events.get("notice");
+                String shippedCss = ".mail-notice { --background:#333e37e4; --border:#0a0c1080;"
+                        + " --inner-border:#b39a72; --text:#f4f5f7; --icon:#c8c8c880;"
+                        + " --width:250; --height:30; --text-scale:1.6; --duration:6000; }";
+                if (notice.css.equals(shippedCss)) notice.css = fallback.events.get("notice").css;
+                noticeVersion = 5;
             }
             if (favoriteAnimationVersion < 1) {
                 migrateFavoriteDefault("favorite", LEGACY_FAVORITE_JS);

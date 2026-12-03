@@ -7,7 +7,8 @@ $documents = @("README.md", "docs/guide.md", "docs/commands.md", "docs/javascrip
     "docs/background-and-journey-editor.md", "docs/release-verification-2026-10-16.md",
     "docs/task-edit-undo.md", "docs/candidate-selectors-and-jigsaw.md",
     "docs/release-verification-2026-10-18.md", "README.en.md", "docs/README.md", "docs/anecdotes.md",
-    "docs/release-verification-0.2.1.md", "docs/task-search-and-unlock-graph.md", "docs/generation-and-template-library.md")
+    "docs/release-verification-0.2.1.md", "docs/task-search-and-unlock-graph.md", "docs/generation-and-template-library.md",
+    "docs/current-neoforge.md", "docs/current-gallery.md", "docs/releases/0.2.8-neoforge.1.md")
 $documents += @(Get-ChildItem -LiteralPath (Join-Path $repoRoot "docs/en") -Filter "*.md" |
     ForEach-Object { "docs/en/" + $_.Name })
 foreach ($relative in $documents) {
@@ -63,6 +64,7 @@ foreach ($locale in @("zh_cn", "en_us")) {
 Add-Type -AssemblyName System.Drawing
 $photos = @(Get-ChildItem -LiteralPath (Join-Path $repoRoot "docs/images") -File |
     Where-Object Name -match '-(zh|en)-1920\.png$')
+$photos += @(Get-ChildItem -LiteralPath (Join-Path $repoRoot "docs/images/neoforge-0.2.8") -File -Filter "*.png")
 foreach ($photo in $photos) {
     $image = [Drawing.Image]::FromFile($photo.FullName)
     try {

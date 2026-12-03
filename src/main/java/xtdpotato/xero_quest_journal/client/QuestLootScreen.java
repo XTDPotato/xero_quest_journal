@@ -168,7 +168,7 @@ public final class QuestLootScreen extends AnimatedQuestScreen {
     private int entryContentTop() { return 248 + metadataTopOffset(); }
     private int rowsViewportBottom() { return Math.max(rowsViewportTop() + 20, height - 62); }
     private boolean stackedEntries() { return editorWidth() < 560; }
-    private int entryHeight() { return stackedEntries() ? 204 : 166; }
+    private int entryHeight() { return stackedEntries() ? 236 : 198; }
     private int tableMaxScroll() {
         return Math.max(0, tables.size() * TABLE_ROW_HEIGHT - (tableViewportBottom() - tableViewportTop()));
     }
@@ -228,7 +228,7 @@ public final class QuestLootScreen extends AnimatedQuestScreen {
             LootDefinition table = tables.get(index);
             TableButton button = new TableButton(10,
                     tableViewportTop() + index * TABLE_ROW_HEIGHT - tableMotion.pixels(),
-                    Math.max(80, listWidth - 8), 26, Component.literal(table.name()),
+                    Math.max(80, listWidth - 8), 26, LootDefinition.title(table.id(), table.name()),
                     ignored -> selectTable(row, false), styles, "loot-table-" + index);
             button.setSelectionColor(selectionColor(table.id()));
             button.leadingIcon(table.displayIcon());
@@ -482,6 +482,15 @@ public final class QuestLootScreen extends AnimatedQuestScreen {
         detail.setHint(text("loot.detail_text_hint"));
         detail.setResponder(value -> { if (!draft.detailText.equals(value)) pushUndo(); draft.detailText = value; });
         addRenderableWidget(detail);
+        addRenderableWidget(new StyledButton(x + 20, detailY + 26, Math.min(220, rowWidth - 28), 20,
+                text("loot.quantity.title"), ignored -> {
+            try {
+                int[] range = draft.range();
+                minecraft.setScreen(new LootQuantityScreen(this, range[0], range[1], draft.countWeights, values -> {
+                    pushUndo(); draft.countWeights = List.copyOf(values);
+                }));
+            } catch (RuntimeException invalid) { error = "loot.quantity.invalid"; }
+        }, styles, "loot-quantity-" + index));
         children().subList(firstWidget, children().size()).stream()
                 .filter(AbstractWidget.class::isInstance).map(AbstractWidget.class::cast).forEach(entryWidgets::add);
     }
@@ -491,7 +500,8 @@ public final class QuestLootScreen extends AnimatedQuestScreen {
         SuggestedEditBox box = new SuggestedEditBox(this, font, x, y, width, 20,
                 text("loot." + kind), "loot." + kind + "." + index);
         box.withoutMenu();
-        box.setMaxLength(9);
+        box.setMaxLength(kind.equals("count") ? 15 : 9);
+        if (kind.equals("count")) box.setTooltip(Tooltip.create(text("loot.quantity.range_hint")));
         box.setValue(value);
         box.setResponder(next -> { if (!value.equals(next)) pushUndo(); changed.accept(next); });
         addRenderableWidget(box);
@@ -1045,12 +1055,15 @@ public final class QuestLootScreen extends AnimatedQuestScreen {
         String quality;
         String background;
         String detailText;
+        List<LootDefinition.CountWeight> countWeights;
 
         Draft(LootDefinition.Entry entry) {
             id = entry.id();
             type = entry.type();
             item = entry.item();
-            count = Integer.toString(entry.count());
+            count = entry.minCount() == entry.maxCount() ? Integer.toString(entry.minCount())
+                    : entry.minCount() + "-" + entry.maxCount();
+            countWeights = entry.countWeights();
             weight = Integer.toString(entry.weight());
             condition = entry.condition();
             enabled = entry.enabled();
@@ -1070,11 +1083,23 @@ public final class QuestLootScreen extends AnimatedQuestScreen {
             quality = other.quality;
             background = other.background;
             detailText = other.detailText;
+            countWeights = other.countWeights;
+        }
+
+        int[] range() {
+            String[] parts = count.strip().split("-", -1);
+            if (parts.length > 2) throw new IllegalArgumentException("Invalid quantity range");
+            int min = Integer.parseInt(parts[0].strip());
+            int max = parts.length == 1 ? min : Integer.parseInt(parts[1].strip());
+            if (min < 1 || max < min || max > 1_000_000) throw new IllegalArgumentException("Invalid quantity range");
+            return new int[]{min, max};
         }
 
         LootDefinition.Entry value() {
-            return new LootDefinition.Entry(id, type, item, Integer.parseInt(count.strip()),
-                    Integer.parseInt(weight.strip()), condition, enabled, quality, background, detailText);
+            int[] range = range();
+            return new LootDefinition.Entry(id, type, item, range[0],
+                    Integer.parseInt(weight.strip()), condition, enabled, quality, background, detailText,
+                    range[0], range[1], countWeights);
         }
     }
 

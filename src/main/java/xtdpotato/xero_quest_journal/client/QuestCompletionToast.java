@@ -5,7 +5,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import xtdpotato.xero_quest_journal.core.model.QuestDefinition;
 
-/** Transparent upper-left completion banner shown only while the HUD is active. */
+/** Completion banner shown in the tracked task position while the HUD is active. */
 public final class QuestCompletionToast {
     private static final long DURATION_NANOS = 4_200_000_000L;
 
@@ -57,9 +57,7 @@ public final class QuestCompletionToast {
         float enter = Math.clamp((float) elapsed / animationNanos, 0, 1);
         float exit = reduced ? 0 : Math.clamp((float) (elapsed - fadeStart) / animationNanos, 0, 1);
         int screenWidth = game.getWindow().getGuiScaledWidth();
-        int screenHeight = game.getWindow().getGuiScaledHeight();
-        int x = 26 - Math.round(exit * exit * 16)
-                - (reduced ? 0 : Math.round((1 - smooth(enter)) * 12));
+        int x = 26;
         int y = 16;
         int iconSize = 42;
         var geometry = NoticeGeometry.task(screenWidth, preferences.taskToastScalePercent,
@@ -75,17 +73,13 @@ public final class QuestCompletionToast {
         int maxTextWidth = Math.max(1, Math.min(320,
                 (panelWidth - titleX - 24) * 100 / internalTextScale));
         int panelHeight = Math.round(geometry.height() * toastScale);
-        int desiredLeft = Math.round(8 + Math.max(0, screenWidth - panelWidth * toastScale - 16)
-                * preferences.taskToastXPercent / 100F);
-        int desiredTop = Math.round(8 + Math.max(0, screenHeight - panelHeight - 16)
-                * preferences.taskToastYPercent / 100F);
+        var slot = QuestHudRenderer.completionRect();
+        if (slot == null) return;
+        var panel = new HudOverlayLayout.Rect(slot.x(), slot.y(),
+                Math.round(panelWidth * toastScale), panelHeight);
         int initialLeft = Math.round(x * (1 - toastScale));
         int initialTop = Math.round(y - 10 * toastScale);
         var animation = QuestUnlockToast.taskToastTransform(enter, exit, reduced);
-        var panel = HudOverlayLayout.place(screenWidth, screenHeight,
-                new HudOverlayLayout.Rect(desiredLeft, desiredTop,
-                        Math.round(panelWidth * toastScale), panelHeight),
-                HudOverlayLayout.cornerFromPercent(preferences.taskToastXPercent, preferences.taskToastYPercent), 8);
         int shiftX = panel.x() - initialLeft;
         int shiftY = panel.y() - initialTop;
 

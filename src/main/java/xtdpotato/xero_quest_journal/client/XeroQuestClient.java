@@ -32,6 +32,7 @@ public final class XeroQuestClient {
         QuestHudToastQueue.setHudActive(minecraft.player != null && minecraft.screen == null);
         if (minecraft.screen instanceof AnimatedQuestScreen animated) animated.advanceTransition();
         ClientQuestProgress.tick();
+        NotificationSounds.tick();
         CoordinateGuidance.tick(minecraft);
         ItemPickupToast.tick();
         xtdpotato.xero_quest_journal.core.network.QuestNetwork.ItemPickupNoticePayload pickupNotice;
@@ -50,6 +51,7 @@ public final class XeroQuestClient {
         ClientMailbox.tick();
         AnecdoteClientState.tick();
         MailArrivalToast.tick();
+        GuideNoteToast.tick();
         XeroToast.tick();
         AnecdoteToast.tick();
         var generationOffer = xtdpotato.xero_quest_journal.core.network.QuestClientInbox.generationOffer();
@@ -138,6 +140,7 @@ public final class XeroQuestClient {
     @SubscribeEvent
     public static void renderHud(RenderGuiEvent.Post event) {
         Minecraft game = Minecraft.getInstance();
+        QuestHudToastQueue.setHudActive(game.screen == null);
         if (game.screen == null) {
             HudOverlayLayout.beginFrame(game.getWindow().getGuiScaledWidth(),
                     game.getWindow().getGuiScaledHeight());
@@ -166,6 +169,11 @@ public final class XeroQuestClient {
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
         try {
+            if (minecraft.screen instanceof QuestFocusScreen) {
+                GuideNoteToast.render(graphics);
+                graphics.flush();
+                return;
+            }
             MailArrivalToast.render(graphics);
             XeroToast.render(graphics);
             if (hud) {
@@ -175,6 +183,7 @@ public final class XeroQuestClient {
             }
             AnecdoteToast.render(graphics);
             XeroTips.render(graphics);
+            GuideNoteToast.render(graphics);
             graphics.flush();
         } finally {
             graphics.pose().popPose();
@@ -184,12 +193,22 @@ public final class XeroQuestClient {
 
     @SubscribeEvent
     public static void clickMailOnScreen(ScreenEvent.MouseButtonPressed.Pre event) {
+        if (event.getButton() == 0 && GuideNoteToast.press(event.getMouseX(), event.getMouseY())) {
+            event.setCanceled(true);
+            return;
+        }
+        if (event.getScreen() instanceof QuestFocusScreen) return;
         if (event.getButton() == 0 && MailArrivalToast.click(event.getMouseX(), event.getMouseY()))
             event.setCanceled(true);
     }
 
     @SubscribeEvent
     public static void releaseMailOnScreen(ScreenEvent.MouseButtonReleased.Pre event) {
+        if (event.getButton() == 0 && GuideNoteToast.release(event.getMouseX(), event.getMouseY())) {
+            event.setCanceled(true);
+            return;
+        }
+        if (event.getScreen() instanceof QuestFocusScreen) return;
         if (event.getButton() == 0 && MailArrivalToast.release(event.getMouseX(), event.getMouseY()))
             event.setCanceled(true);
     }

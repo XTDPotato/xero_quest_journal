@@ -30,6 +30,8 @@ final class MailboxReceiptRegression {
             case 0 -> {
                 reducedMotion = ClientPreferences.get().reducedMotion;
                 ClientPreferences.get().reducedMotion = true;
+                game.options.guiScale().set(2);
+                game.resizeDisplay();
                 parent = new MailboxScreen();
                 game.setScreen(QuestRewardsScreen.mail(parent, List.of(
                         new MailboxRuntime.Attachment("item", "minecraft:diamond", 1, false,
@@ -38,6 +40,7 @@ final class MailboxReceiptRegression {
                         values -> edited = values));
             }
             case 1 -> {
+                button(game, "rewards-expand-all");
                 var boxes = game.screen.children().stream().filter(Checkbox.class::isInstance)
                         .map(Checkbox.class::cast).toList();
                 require(boxes.size() == 4 && boxes.get(0).selected() && boxes.get(1).selected()

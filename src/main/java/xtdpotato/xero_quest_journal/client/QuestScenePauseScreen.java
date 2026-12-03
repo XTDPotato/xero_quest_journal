@@ -48,8 +48,8 @@ public final class QuestScenePauseScreen extends AnimatedQuestScreen {
         }
     }
     @Override protected void renderContents(GuiGraphics g, int x, int y, float delta) {
-        g.fill(left(), top(), left() + panelWidth(), top() + 134, 0xFF282C34);
-        g.renderOutline(left(), top(), panelWidth(), 134, 0xFF6F7783);
+        JournalOverlayArt.panel(g, left(), top(), panelWidth(), 134);
+        JournalOverlayArt.rail(g, left() + 16, top() + 42, left() + panelWidth() - 16);
         g.drawString(font, title, left() + 16, top() + 21, 0xFFF3F4F6, false);
         if (!error.isEmpty()) g.drawWordWrap(font, text(error), left() + 16, top() + 98,
                 panelWidth() - 32, 0xFFFFACAC);

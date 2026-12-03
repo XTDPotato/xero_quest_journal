@@ -49,6 +49,34 @@ public final class QuestProgressData extends SavedData {
     private final Map<UUID, Set<String>> discoveredAnecdotes = new HashMap<>();
     private final Map<UUID, Set<String>> newAnecdotes = new HashMap<>();
     private final Map<UUID, Set<String>> knownAnecdotes = new HashMap<>();
+    private final Map<UUID, Set<String>> unlockedGuideNotes = new HashMap<>();
+    private final Map<String, String> notificationSounds = new HashMap<>();
+
+    public boolean guideNoteUnlocked(UUID player, String id) {
+        return unlockedGuideNotes.getOrDefault(player, Set.of()).contains(id);
+    }
+
+    public boolean unlockGuideNote(UUID player, String id) {
+        boolean added = unlockedGuideNotes.computeIfAbsent(player, ignored -> new HashSet<>()).add(id);
+        if (added) setDirty();
+        return added;
+    }
+
+    public void forgetGuideNote(String id) {
+        boolean changed = false;
+        for (var notes : unlockedGuideNotes.values()) changed |= notes.remove(id);
+        unlockedGuideNotes.values().removeIf(Set::isEmpty);
+        if (changed) setDirty();
+    }
+
+    public String notificationSound(String kind) {
+        return notificationSounds.getOrDefault(kind, "local");
+    }
+
+    public void notificationSound(String kind, String sound) {
+        String old = sound.equals("local") ? notificationSounds.remove(kind) : notificationSounds.put(kind, sound);
+        if (!Objects.equals(old, notificationSounds.get(kind))) setDirty();
+    }
     private final Map<UUID, Map<String, Long>> completedAnecdotes = new HashMap<>();
     private final Map<UUID, Set<String>> newAnecdoteCompletions = new HashMap<>();
     private final Map<UUID, Long> observedCatalogRevisions = new HashMap<>();
@@ -291,11 +319,19 @@ public final class QuestProgressData extends SavedData {
     }
 
     public static QuestProgressData get(MinecraftServer server) {
+        return get(server, xtdpotato.xero_quest_journal.core.io.QuestBooks.progressFile(FILE));
+    }
+
+    public static QuestProgressData global(MinecraftServer server) {
+        return get(server, FILE);
+    }
+
+    private static QuestProgressData get(MinecraftServer server, String file) {
         if (!server.isSameThread()) {
             throw new IllegalStateException("Progress must be accessed on the server thread");
         }
         return server.overworld().getDataStorage().computeIfAbsent(
-                new Factory<>(QuestProgressData::new, QuestProgressData::load), FILE);
+                new Factory<>(QuestProgressData::new, QuestProgressData::load), file);
     }
 
     public Entry entry(UUID player, QuestDefinition quest) {
@@ -430,7 +466,7 @@ public final class QuestProgressData extends SavedData {
     }
 
     public boolean removeTracked(UUID player, String questId) {
-        boolean wasFocused = focused(player).equals(questId);
+        boolean wasFocused = focusGroup(player).isEmpty() && focused(player).equals(questId);
         if (wasFocused) focused(player, "");
         List<String> quests = tracked.get(player);
         if (quests == null || !quests.remove(questId)) {
@@ -445,10 +481,18 @@ public final class QuestProgressData extends SavedData {
 
     public static QuestProgressData load(CompoundTag root, HolderLookup.Provider registries) {
         var result = new QuestProgressData();
+        CompoundTag sounds = root.getCompound("notificationSounds");
+        sounds.getAllKeys().forEach(key -> result.notificationSounds.put(key, sounds.getString(key)));
         ListTag people = root.getList("players", Tag.TAG_COMPOUND);
         for (int i = 0; i < people.size(); i++) {
             CompoundTag person = people.getCompound(i);
             UUID player = person.getUUID("id");
+            ListTag guideNotes = person.getList("unlockedGuideNotes", Tag.TAG_STRING);
+            if (!guideNotes.isEmpty()) {
+                var ids = new HashSet<String>();
+                for (int j = 0; j < guideNotes.size(); j++) ids.add(guideNotes.getString(j));
+                result.unlockedGuideNotes.put(player, ids);
+            }
             if (person.getBoolean("generationOffered")) result.generationOffered.add(player);
             if (!person.getString("focused").isBlank())
                 result.focused.put(player, person.getString("focused"));
@@ -553,6 +597,9 @@ public final class QuestProgressData extends SavedData {
 
     @Override
     public CompoundTag save(CompoundTag root, HolderLookup.Provider registries) {
+        CompoundTag sounds = new CompoundTag();
+        notificationSounds.forEach(sounds::putString);
+        root.put("notificationSounds", sounds);
         ListTag people = new ListTag();
         Set<UUID> allPlayers = new HashSet<>(players.keySet());
         allPlayers.addAll(generationOffered);
@@ -570,6 +617,7 @@ public final class QuestProgressData extends SavedData {
         allPlayers.addAll(discoveredAnecdotes.keySet());
         allPlayers.addAll(newAnecdotes.keySet());
         allPlayers.addAll(knownAnecdotes.keySet());
+        allPlayers.addAll(unlockedGuideNotes.keySet());
         allPlayers.addAll(completedAnecdotes.keySet());
         allPlayers.addAll(newAnecdoteCompletions.keySet());
         allPlayers.forEach(id -> {
@@ -613,6 +661,10 @@ public final class QuestProgressData extends SavedData {
             receipts.getOrDefault(id, Map.of()).forEach(issued::putString);
             person.put("receipts", issued);
             ListTag unlocks = new ListTag();
+            ListTag guideNotes = new ListTag();
+            unlockedGuideNotes.getOrDefault(id, Set.of()).forEach(key ->
+                    guideNotes.add(net.minecraft.nbt.StringTag.valueOf(key)));
+            if (!guideNotes.isEmpty()) person.put("unlockedGuideNotes", guideNotes);
             unlocked.getOrDefault(id, Set.of()).forEach(key -> unlocks.add(net.minecraft.nbt.StringTag.valueOf(key)));
             person.put("unlocked", unlocks);
             ListTag locks = new ListTag();

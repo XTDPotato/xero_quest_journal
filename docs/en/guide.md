@@ -2,8 +2,8 @@
 
 [简体中文](../guide.md) | **English** · [Documentation](README.md) · [Screenshots](interface-gallery.md)
 
-This guide covers 0.2.1 on Forge/Fabric 1.20.1 and NeoForge/Fabric 1.21.1.
-Complete 26.x migration is still in development.
+For current Minecraft 1.21.1 NeoForge workflows, see the [current guide](current-neoforge.md).
+This page also includes general task fields and examples. Consult the matching release notes for older versions or other loaders.
 
 ## Install And Set Language
 
@@ -93,8 +93,7 @@ The `/xero_anecdote` notification banner is separate from opening the book.
 | Tasks | Server pagination, reward sources and context-menu position |
 | Tools | Key bindings, configuration folder and group expansion reset |
 
-Personal preferences save locally. Server-controlled options still require author permission.
-Settings tab transitions use 100 ms where motion is enabled.
+Click Save to apply the draft. Cancel asks before discarding pending changes. Reset the current tab in its footer or reset all settings in the lower-right corner. Server-controlled options require author permission.
 
 ![Appearance settings](../images/settings-appearance-en-1920.png)
 
@@ -118,7 +117,7 @@ then selecting that candidate writes the original field.
 
 ## File-Based Tasks
 
-Definitions live in `config/xero_quest/groups/` and support JSON plus the project's HTML/XML format.
+The default quest book stores task definitions in `config/xero_quest/_quests/default/quest_groups/`. Other quest books use their own folder under `_quests/`. Definitions support JSON and the project's HTML/XML format.
 Do not duplicate the same ID in multiple files.
 Use `/xero_quest reload` after external changes and review definition errors.
 
@@ -139,7 +138,7 @@ Use `/xero_quest reload` after external changes and review definition errors.
 An example group directory:
 
 ```text
-config/xero_quest/groups/expedition/
+config/xero_quest/_quests/default/quest_groups/expedition/
   group_manifest.json
   first_logs.json
   chapter_one.chapter.json

@@ -1,5 +1,7 @@
 package xtdpotato.xero_quest_journal.client;
 
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
@@ -10,6 +12,13 @@ import xtdpotato.xero_quest_journal.core.network.QuestNetwork;
 /** One complete, non-interactive banner per command, including repeated identical commands. */
 public final class AnecdoteToast {
     private static final long DURATION_NANOS = 3_200_000_000L;
+    private static final float STICKER_START = .40F;
+    private static final float STICKER_DURATION = .36F;
+    private static final ResourceLocation EMBLEM = emblemTexture("");
+    private static final ResourceLocation EMBLEM_BASE = emblemTexture("_base");
+    private static final ResourceLocation EMBLEM_BOOK = emblemTexture("_book");
+    private static final ResourceLocation EMBLEM_STAMP = emblemTexture("_stamp");
+    private static final ResourceLocation EMBLEM_STICKER = emblemTexture("_sticker");
     private static QuestNetwork.AnecdotePayload current;
     private static long started;
 
@@ -42,8 +51,10 @@ public final class AnecdoteToast {
                              QuestNetwork.AnecdotePayload payload) {
         if (elapsed < 0 || elapsed >= DURATION_NANOS) return;
         float time = elapsed / 1_000_000_000F;
-        float enter = smooth(time / .3F);
-        float exit = smooth((3.2F - time) / .32F);
+        long motion = reduced ? 0
+                : Math.min(400, AnimatedQuestScreen.popupAnimationMillis()) * 1_000_000L;
+        float enter = smooth(StatusToastRenderer.phase(elapsed, motion));
+        float exit = smooth(StatusToastRenderer.phase(DURATION_NANOS - elapsed, motion));
         float alpha = Math.min(enter, exit);
         if (alpha <= 0) return;
         float requestedScale = (float) payload.scale();
@@ -65,28 +76,8 @@ public final class AnecdoteToast {
                 centerY + payload.offsetY() + (reduced ? 0 : (1 - enter) * 8), 0);
         graphics.pose().scale(fit * scale, fit * scale, 1);
         try {
-            // Feather the orange band at both ends, without darkening the surrounding world.
-            for (int part = 0; part < 80; part++) {
-                int x0 = -half + bandWidth * part / 80;
-                int x1 = -half + bandWidth * (part + 1) / 80;
-                float edge = Math.min(1, Math.min(part + .5F, 79.5F - part) / 14);
-                graphics.fillGradient(x0, -22, x1, 22,
-                        fade(0xBBA4612E, alpha * edge), fade(0xA77D4728, alpha * edge));
-                graphics.fill(x0, -22, x1, -21, fade(0xFFE8B864, alpha * edge * .8F));
-                graphics.fill(x0, 21, x1, 22, fade(0xFFDC9A45, alpha * edge * .7F));
-                graphics.fill(x0, -19, x1, -18, fade(0xFFFFD991, alpha * edge * .16F));
-            }
-            float stamp = reduced ? 1 : smooth(Math.min(1, time / .25F));
-            graphics.pose().pushPose();
-            graphics.pose().translate(0, -67 - (reduced ? 0 : (1 - stamp) * 5), 0);
-            float iconScale = reduced ? 1 : .85F + .15F * stamp;
-            graphics.pose().scale(iconScale, iconScale, 1);
-            ResourceLocation emblem = ResourceLocation.fromNamespaceAndPath(
-                    "xero_quest_journal", "textures/gui/anecdote_emblem.png");
-            graphics.setColor(1, 1, 1, alpha);
-            graphics.blit(emblem, -44, -44, 88, 88, 0, 0, 256, 256, 256, 256);
-            graphics.setColor(1, 1, 1, 1);
-            graphics.pose().popPose();
+            JournalOverlayArt.ribbon(graphics, -half, -22, bandWidth, 44, alpha, true);
+            drawEmblem(graphics, alpha, time, reduced);
             Component title = Component.translatable("screen.xero_quest_journal.anecdote.recorded");
             float textScale = Math.min(2, (bandWidth - 40F)
                     / Math.max(1, Minecraft.getInstance().font.width(title)));
@@ -95,8 +86,8 @@ public final class AnecdoteToast {
                     textScale, fade(0xFFFFFCED, alpha));
             if (!reduced) {
                 sparkle(graphics, -45, -87, 7, alpha * pulse(time, .12F, .65F));
-                sparkle(graphics, 37, -45, 5, alpha * pulse(time, .38F, .7F));
-                sparkle(graphics, -8, -24, 4, alpha * pulse(time, .55F, .6F));
+                sparkle(graphics, 37, -45, 5, alpha * pulse(time, .38F, .55F));
+                sparkle(graphics, -8, -24, 4, alpha * pulse(time, .55F, .4F));
                 float sweep = Math.clamp((time - .2F) / .7F, 0, 1);
                 if (sweep > 0 && sweep < 1) {
                     int x = Math.round(-half + bandWidth * sweep);
@@ -106,6 +97,71 @@ public final class AnecdoteToast {
         } finally {
             graphics.pose().popPose();
         }
+    }
+
+    private static void drawEmblem(GuiGraphics g, float alpha, float time, boolean reduced) {
+        g.pose().pushPose();
+        g.pose().translate(0, -67, 0);
+        try {
+            // Use the composite original at rest and during fade-out, including its antialiased edges.
+            if (reduced || time >= STICKER_START + STICKER_DURATION) {
+                blitEmblem(g, EMBLEM, alpha);
+                return;
+            }
+
+            float base = arrive(time, 0, .20F);
+            drawLayer(g, EMBLEM_BASE, alpha * base, 0, 0,
+                    0, 4 * (1 - base), 0, .86F + .14F * base, .86F + .14F * base);
+            float book = arrive(time, .05F, .28F);
+            drawLayer(g, EMBLEM_BOOK, alpha * book, 0, 0,
+                    0, 3 * (1 - book), 0, .12F + .88F * book, 1);
+            float stamp = arrive(time, .22F, .34F);
+            drawLayer(g, EMBLEM_STAMP, alpha * stamp, -16, 9,
+                    -8 * (1 - stamp), -6 * (1 - stamp), -18 * (1 - stamp),
+                    .55F + .45F * stamp, .55F + .45F * stamp);
+            float sticker = arrive(time, STICKER_START, STICKER_DURATION);
+            drawLayer(g, EMBLEM_STICKER, alpha * sticker, 17, 8,
+                    8 * (1 - sticker), -8 * (1 - sticker), 26 * (1 - sticker),
+                    .65F + .35F * sticker, .65F + .35F * sticker);
+        } finally {
+            g.pose().popPose();
+        }
+    }
+
+    private static void drawLayer(GuiGraphics g, ResourceLocation texture, float alpha, float pivotX, float pivotY,
+                                  float dx, float dy, float angle, float scaleX, float scaleY) {
+        if (alpha <= 0) return;
+        g.pose().pushPose();
+        try {
+            g.pose().translate(pivotX + dx, pivotY + dy, 0);
+            if (angle != 0) g.pose().mulPose(Axis.ZP.rotationDegrees(angle));
+            g.pose().scale(scaleX, scaleY, 1);
+            g.pose().translate(-pivotX, -pivotY, 0);
+            blitEmblem(g, texture, alpha);
+        } finally {
+            g.pose().popPose();
+        }
+    }
+
+    private static void blitEmblem(GuiGraphics g, ResourceLocation texture, float alpha) {
+        g.setColor(1, 1, 1, alpha);
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        try {
+            g.blit(texture, -44, -44, 88, 88, 0, 0, 512, 512, 512, 512);
+        } finally {
+            g.setColor(1, 1, 1, 1);
+        }
+    }
+
+    private static ResourceLocation emblemTexture(String suffix) {
+        return ResourceLocation.fromNamespaceAndPath(
+                "xero_quest_journal", "textures/gui/anecdote_emblem" + suffix + ".png");
+    }
+
+    private static float arrive(float time, float start, float duration) {
+        float progress = Math.clamp((time - start) / duration, 0, 1);
+        return 1 - (1 - progress) * (1 - progress) * (1 - progress);
     }
 
     private static boolean has(QuestNetwork.AnecdotePayload payload, String anchor) {

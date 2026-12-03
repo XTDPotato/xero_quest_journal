@@ -9,14 +9,12 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.core.registries.BuiltInRegistries;
-import xtdpotato.xero_quest_journal.core.runtime.QuestItemStackValue;
 import xtdpotato.xero_quest_journal.core.model.*;
 import org.lwjgl.glfw.GLFW;
 
 /** A four-column stamp book. The right page always shows progress and the milestone reward. */
 public final class AnecdoteRewardsScreen extends AnimatedQuestScreen {
+    private static final int NO_FOCUS = -1, FOCUS_CLAIM = -2, FOCUS_CLOSE = -3, FOCUS_EDIT = -4;
     private static final int WATERMARK_X = 325, WATERMARK_Y = 368;
     private static final int WATERMARK_WIDTH = 170, WATERMARK_HEIGHT = 109;
     private record RewardHit(QuestDefinition.Reward reward, int x, int y, int width, int height) {
@@ -25,15 +23,25 @@ public final class AnecdoteRewardsScreen extends AnimatedQuestScreen {
         }
     }
     private final Screen parent;
-    private final UiMotion bookOpen = new UiMotion(false, System.nanoTime());
     private final AnecdoteRewardAnimation stamps;
+    private final SmoothScroll rewardScroll = new SmoothScroll();
     private List<RewardHit> rewardHits = List.of();
+    private List<QuestDefinition.Reward> stripRewards = List.of();
+    private Viewport rewardStrip = viewport(0, 0, 0, 0);
     private List<AnecdoteSnapshot.Completed> visible = List.of();
     private int acknowledged;
-    private boolean rewardPressed, itemPressed, closePressed, waitingClaim;
+    private boolean rewardPressed, closePressed, outsidePressed, pressedEdit, waitingClaim;
+    private boolean stripPressed, stripDragged;
     private int pressedRewardIndex = -1;
+    private int focusedReward = NO_FOCUS;
+    private double pressX, pressY, pressScroll;
+    private int lastMouseX = Integer.MIN_VALUE, lastMouseY = Integer.MIN_VALUE;
+    private boolean keyboardFocus;
     private boolean layoutEditing, layoutDragging;
     private boolean savingLayout;
+    private long layoutSentAt;
+    private String layoutOwnerId = "";
+    private AnecdoteRewardLayout initialLayout;
     private String layoutError = "";
     private String selectedControl = "ticket";
     private double layoutGrabX, layoutGrabY;
@@ -46,9 +54,16 @@ public final class AnecdoteRewardsScreen extends AnimatedQuestScreen {
     private long claimSentAt;
     private int left, top, widthPage, heightPage;
     private static final int CANVAS_W = 1000, CANVAS_H = 570;
-    private static final int TICKET_SOURCE_WIDTH = 768, TICKET_CROP = 230, TICKET_LEFT_SLICE = 300;
+    private static final int TITLE_TOP = -22;
+    private static final int TICKET_SOURCE_WIDTH = 768, TICKET_CROP = 258, TICKET_LEFT_SLICE = 300;
+    private static final int TICKET_SOURCE_DIVIDER = 580, TICKET_EXTRA_CROP = 28;
     private static final float TICKET_SCALE = 400F / TICKET_SOURCE_WIDTH;
-    private static final int TICKET_WIDTH = Math.round((TICKET_SOURCE_WIDTH - TICKET_CROP) * TICKET_SCALE);
+    private static final AnecdoteRewardLayout.Control DEFAULT_CLAIM = AnecdoteRewardLayout.defaults().claim();
+
+    private record TicketGeometry(int x, int y, int leftWidth, int rightWidth, int divider, int height) {
+        int width() { return leftWidth + rightWidth; }
+        int right() { return x + width(); }
+    }
 
     public AnecdoteRewardsScreen(Screen parent) {
         super(Component.translatable("screen.xero_quest_journal.anecdote.rewards"));
@@ -64,29 +79,53 @@ public final class AnecdoteRewardsScreen extends AnimatedQuestScreen {
     private Component text(String key, Object... args) {
         return Component.translatable("screen.xero_quest_journal.anecdote." + key, args);
     }
-    private double scale() { return Math.max(.05, Math.min(.76,
-            Math.min((width - 36.) / CANVAS_W, (height - 36.) / CANVAS_H))); }
+    @Override protected void init() {
+        if (parent != null && (parent.width != width || parent.height != height))
+            parent.resize(minecraft, width, height);
+        clearWidgets();
+        layoutXInput = layoutYInput = layoutScaleInput = null;
+        commitNumericEdit();
+        if (layoutDragging && dragLayoutBefore != null && !dragLayoutBefore.equals(rewardLayoutDraft)) {
+            layoutUndo.push(dragLayoutBefore);
+            layoutRedo.clear();
+        }
+        layoutDragging = false;
+        dragLayoutBefore = null;
+        clearPointerPress();
+        rewardHits = List.of();
+        layout();
+    }
+    private double scale() {
+        Viewport book = parent instanceof AnecdoteScreen chronicle ? chronicle.bookBounds()
+                : viewport(8, 22, width - 8, height - 8);
+        return Math.max(.01, Math.min((book.right() - book.left()) * .98 / CANVAS_W,
+                (book.bottom() - book.top()) * .98 / CANVAS_H));
+    }
     private void layout() {
         widthPage = (int) Math.round(CANVAS_W * scale()); heightPage = (int) Math.round(CANVAS_H * scale());
-        left = (width - widthPage) / 2; top = (height - heightPage) / 2;
+        left = (width - widthPage) / 2;
+        Viewport book = parent instanceof AnecdoteScreen chronicle ? chronicle.bookBounds()
+                : viewport(0, 0, width, height);
+        int centeredTop = (book.top() + book.bottom() - heightPage) / 2;
+        top = Math.clamp(centeredTop, (int) Math.ceil(-TITLE_TOP * scale()), Math.max(
+                (int) Math.ceil(-TITLE_TOP * scale()), height - heightPage));
     }
     private double localX(double x) { return (x - left) / scale(); }
     private double localY(double y) { return (y - top) / scale(); }
     private boolean closeAt(double x, double y) { return x >= 955 && x < 999 && y >= 20 && y < 64; }
-    private int rewardX() { return 770 - TICKET_WIDTH / 2; }
     private boolean rewardAt(double x, double y) {
-        var control = activeLayout().claim();
-        int size = Math.round(49 * (float) control.scale());
-        return x >= control.x() && x < control.x() + size
-                && y >= control.y() && y < control.y() + size;
+        var layout = activeLayout();
+        return claimBounds(layout, ticketGeometry(layout.ticket())).contains(x, y);
     }
     private int rewardIndexAt(double x, double y) {
+        if (!rewardStrip.contains(x, y)) return -1;
         for (int i = 0; i < rewardHits.size(); i++) if (rewardHits.get(i).contains(x, y)) return i;
         return -1;
     }
-    private void drawEditEntry(GuiGraphics g) {
+    private void drawEditEntry(GuiGraphics g, boolean focused) {
         if (!canEditLayout() || layoutEditing) return;
-        drawEditChip(g, 890, 78, 48, text("edit"), "edit", "");
+        drawEditTool(g, 904, 78, "edit", true);
+        if (focused) g.renderOutline(903, 77, 22, 22, 0xFFE2AE54);
     }
     private String claimable() {
         var claimed = AnecdoteClientState.snapshot().claimedRewards();
@@ -115,16 +154,8 @@ public final class AnecdoteRewardsScreen extends AnimatedQuestScreen {
         return entry == null ? AnecdoteRewardLayout.defaults() : entry.rewardLayout();
     }
     private List<QuestDefinition.Reward> rewards() {
-        int index = Math.min(visible.size() - 1, (visible.size() / 10) * 10 + 9);
-        String batch = claimable();
-        if (!batch.isBlank()) for (int i = 0; i < visible.size() / 10; i++)
-            if (AnecdoteRewardPage.batchId(visible, i).equals(batch)) { index = i * 10 + 9; break; }
-        if (index >= 0) {
-            String entryId = visible.get(index).entryId();
-            var entry = AnecdoteClientState.find(entryId).orElse(null);
-            if (entry != null) return entry.rewards();
-        }
-        return List.of(new QuestDefinition.Reward("item", "minecraft:diamond", 50, "legendary", ""));
+        var entry = rewardEntry();
+        return entry == null ? AnecdoteDefinition.defaultRewards() : entry.rewards();
     }
 
     @Override protected void renderContents(GuiGraphics g, int mx, int my, float delta) {
@@ -143,7 +174,7 @@ public final class AnecdoteRewardsScreen extends AnimatedQuestScreen {
                 XeroTips.show(Component.translatable("screen.xero_quest_journal.action." + AnecdoteClientState.lastResult()));
         }
         if (waitingClaim && now - claimSentAt > 5_000_000_000L) waitingClaim = false;
-        if (savingLayout && !AnecdoteClientState.lastResult().isBlank()) {
+        if (savingLayout && (!AnecdoteClientState.lastResult().isBlank() || now - layoutSentAt > 5_000_000_000L)) {
             String result = AnecdoteClientState.lastResult();
             AnecdoteClientState.clearResult();
             savingLayout = false;
@@ -157,7 +188,7 @@ public final class AnecdoteRewardsScreen extends AnimatedQuestScreen {
                 layoutError = "";
             } else {
                 layoutEditing = true;
-                layoutError = "保存奖励布局失败";
+                layoutError = text("save_error").getString();
             }
         }
         if (!layoutEditing) {
@@ -167,34 +198,29 @@ public final class AnecdoteRewardsScreen extends AnimatedQuestScreen {
         updateLayoutInputs();
         commitNumericEditIfBlurred();
         backdrop(g, 0x00000000);
-        if (!isClosingBook()) bookOpen.target(true, now, popupAnimationMillis());
-        bookOpen.advance(now, popupAnimationMillis());
-        double entrance = .88 + .12 * bookOpen.eased();
-        double drawScale = scale() * entrance;
+        if (mx >= 0 && my >= 0 && (mx != lastMouseX || my != lastMouseY)) {
+            keyboardFocus = false;
+            lastMouseX = mx;
+            lastMouseY = my;
+        }
         g.pose().pushPose();
-        g.pose().translate(width / 2., height / 2., 0);
-        g.pose().scale((float) drawScale, (float) drawScale, 1);
-        g.pose().translate(-CANVAS_W / 2., -CANVAS_H / 2., 0);
+        g.pose().translate(left, top, 0);
+        g.pose().scale((float) scale(), (float) scale(), 1);
         image(g, "reward_book_spread", 12, 16, 966, 536, 1800, 1000);
         image(g, "title_note", 44, -7, 322, 75, 1024, 240);
         centered(g, text("rewards").copy().withStyle(net.minecraft.ChatFormatting.BOLD), 216, 23, 2.1F, 0xFF815A22);
         drawStickers(g, now);
         drawRecordPanel(g, mx, my);
         image(g, "close_tab", 955, 20, 44, 44, 96, 96);
-        if (closeAt(localX(mx), localY(my))) g.renderOutline(958, 24, 36, 36, 0xFFEED7A1);
+        if (hasFocus(FOCUS_CLOSE)) g.renderOutline(958, 24, 36, 36, 0xFFEED7A1);
         g.pose().popPose();
         super.renderContents(g, mx, my, delta);
-        int hoveredReward = rewardIndexAt(localX(mx), localY(my));
-        if (hoveredReward >= 0 && minecraft.player != null) {
-            ItemStack stack = rewardStack(rewardHits.get(hoveredReward).reward());
-            if (!stack.isEmpty()) g.renderTooltip(font, stack, mx, my);
-        }
     }
     private void drawStickers(GuiGraphics g, long now) {
         int pageStart = stamps.page() * 10;
         float clear = stamps.clear(now);
         g.setColor(1, 1, 1, .4F);
-        image(g, "notebook_imprint", WATERMARK_X, WATERMARK_Y,
+        image(g, "exploration_imprint", WATERMARK_X, WATERMARK_Y,
                 WATERMARK_WIDTH, WATERMARK_HEIGHT, 790, 505);
         g.setColor(1, 1, 1, 1);
         for (int i = 0; i < 10; i++) {
@@ -236,71 +262,122 @@ public final class AnecdoteRewardsScreen extends AnimatedQuestScreen {
             centered(g, Component.literal(stamps.countOnPage() + "/10").withStyle(net.minecraft.ChatFormatting.BOLD),
                     770, 160, 2.8F, 0xFF875A17);
             int lineY = 284;
+            int bottom = Math.min(416, (int) Math.floor(activeLayout().ticket().y()) - 10);
+            g.enableScissor(screenX(600), screenY(lineY), screenX(953), screenY(Math.max(lineY, bottom)));
             for (var line : font.split(text("rewards.progress_description", stamps.countOnPage()).copy()
                     .withStyle(net.minecraft.ChatFormatting.BOLD), 217)) {
                 g.pose().pushPose(); g.pose().translate(600, lineY, 0); g.pose().scale(1.5F, 1.5F, 1);
                 g.drawString(font, line, 0, 0, 0xFF646272, false); g.pose().popPose(); lineY += 19;
             }
-            drawEditEntry(g);
+            g.disableScissor();
+            drawEditEntry(g, hasFocus(FOCUS_EDIT));
         }
         var controls = activeLayout();
-        var ticket = controls.ticket();
-        int rewardX = (int) Math.round(ticket.x()), rewardY = (int) Math.round(ticket.y());
-        int ticketW = scaledTicketWidth(ticket.scale()), ticketH = Math.round(72 * (float) ticket.scale());
-        drawRewardTicket(g, rewardX, rewardY, ticket.scale());
-        var itemControl = controls.items();
-        int itemX = (int) Math.round(itemControl.x()), itemY = (int) Math.round(itemControl.y());
-        float itemScale = (float) itemControl.scale();
-        var hits = new java.util.ArrayList<RewardHit>();
-        List<QuestDefinition.Reward> displayedRewards = rewards();
-        for (int i = 0; i < displayedRewards.size(); i++) {
-            var reward = displayedRewards.get(i);
-            int cardWidth = Math.round(RewardCardRenderer.WIDTH * itemScale);
-            int cardHeight = RewardCardRenderer.scaledHeight(itemScale);
-            int iconSize = Math.min(24, cardWidth - 4);
-            int iconY = Math.max(1, (RewardCardRenderer.HEIGHT - iconSize) / 2 - 1);
-            if (itemX + cardWidth > rewardX + Math.round(TICKET_LEFT_SLICE * TICKET_SCALE * ticket.scale()) - 6)
-                break;
-            boolean hovered = mouseX >= itemX && mouseX < itemX + cardWidth
-                    && mouseY >= itemY + iconY && mouseY < itemY + iconY + cardHeight;
-            RewardCardRenderer.render(g, font, QuestRewardsScreen.icon(reward.type(), reward.item()),
-                    reward.count(), reward.quality(), reward.background(), itemX, itemY + iconY,
-                    itemScale, 1, false, hovered);
-            hits.add(new RewardHit(reward, itemX, itemY + iconY, cardWidth, cardHeight));
-            itemX += Math.round(RewardCardRenderer.COLUMN_STEP * itemScale) + 4;
-        }
-        rewardHits = List.copyOf(hits);
+        var ticket = ticketGeometry(controls.ticket());
+        drawRewardTicket(g, ticket);
+        drawRewardStrip(g, mouseX, mouseY, controls.items(), ticket.x(), ticket.y(), ticket.divider(), ticket.height());
         boolean available = !claimable().isBlank() && !waitingClaim;
-        var claim = controls.claim();
-        int claimX = (int) Math.round(claim.x()), claimY = (int) Math.round(claim.y());
-        int claimSize = Math.round(49 * (float) claim.scale());
+        var claim = claimBounds(controls, ticket);
+        int claimX = claim.left(), claimY = claim.top(), claimSize = claim.right() - claimX;
         MailDecor.circle(g, claimX, claimY, claimSize,
                 available ? rewardPressed ? 0xFFEF9E82 : 0xFFBF5448 : 0xFFDDD0AE);
-        JournalNavButton.drawIcon(g, "gift", claimX + Math.round(8 * (float) claim.scale()),
-                claimY + Math.round(8 * (float) claim.scale()),
-                Math.round(33 * (float) claim.scale()), 0xFFFFF9E9);
-        if (layoutEditing) drawLayoutEditor(g, controls, rewardHits, ticketW, ticketH);
+        if (available && hasFocus(FOCUS_CLAIM))
+            g.renderOutline(claimX - 1, claimY - 1, claimSize + 2, claimSize + 2, 0xFFB37833);
+        int iconSize = Math.round(claimSize * (33F / 49F));
+        int iconInset = (claimSize - iconSize) / 2;
+        JournalNavButton.drawIcon(g, "gift", claimX + iconInset, claimY + iconInset, iconSize, 0xFFFFF9E9);
+        if (layoutEditing) drawLayoutEditor(g, ticket, claim);
     }
-    private static int scaledTicketWidth(double scale) {
-        return Math.round((TICKET_SOURCE_WIDTH - TICKET_CROP) * TICKET_SCALE * (float) scale);
+    private int screenX(int x) { return left + (int) Math.round(x * scale()); }
+    private int screenY(int y) { return top + (int) Math.round(y * scale()); }
+
+    private void drawRewardStrip(GuiGraphics g, int mouseX, int mouseY,
+                                 AnecdoteRewardLayout.Control items, int ticketX, int ticketY,
+                                 int divider, int ticketHeight) {
+        var nextRewards = rewards().stream().filter(QuestDefinition.Reward::displayed).toList();
+        if (!stripRewards.equals(nextRewards)) {
+            stripRewards = nextRewards;
+            rewardScroll.jump(0);
+            clearPointerPress();
+            focusedReward = NO_FOCUS;
+        }
+        int end = divider - 6;
+        int maxCardHeight = Math.max(1, ticketHeight - 17);
+        float itemScale = Math.min((float) items.scale(), Math.min(
+                maxCardHeight / (float) RewardCardRenderer.HEIGHT,
+                Math.max(1, end - ticketX - 10) / (float) RewardCardRenderer.WIDTH));
+        int cardWidth = Math.round(RewardCardRenderer.WIDTH * itemScale);
+        int cardHeight = RewardCardRenderer.scaledHeight(itemScale);
+        int step = Math.round(RewardCardRenderer.COLUMN_STEP * itemScale) + 4;
+        int start = Math.clamp((int) Math.round(items.x()), ticketX + 8, end - cardWidth);
+        int y = Math.clamp((int) Math.round(items.y()) + 6, ticketY + 5, ticketY + ticketHeight - cardHeight - 8);
+        rewardStrip = viewport(start - 2, y - 2, end + 2, y + cardHeight + 3);
+        int available = end - start;
+        int content = stripRewards.isEmpty() ? 0 : (stripRewards.size() - 1) * step + cardWidth;
+        rewardScroll.limit(Math.max(0, content - available));
+        if (ClientPreferences.get().reducedMotion) rewardScroll.jump(rewardScroll.target());
+        else rewardScroll.advance();
+        var hits = new java.util.ArrayList<RewardHit>(stripRewards.size());
+        for (int i = 0; i < stripRewards.size(); i++)
+            hits.add(new RewardHit(stripRewards.get(i), start + i * step - rewardScroll.pixels(), y, cardWidth, cardHeight));
+        rewardHits = List.copyOf(hits);
+        int hovered = rewardIndexAt(localX(mouseX), localY(mouseY));
+        if (!keyboardFocus && !stripPressed && mouseX >= 0 && mouseY >= 0) {
+            double x = localX(mouseX), localY = localY(mouseY);
+            focusedReward = hovered >= 0 ? hovered
+                    : closeAt(x, localY) ? FOCUS_CLOSE
+                    : editAt(x, localY) ? FOCUS_EDIT
+                    : rewardAt(x, localY) && !claimable().isBlank() && !waitingClaim ? FOCUS_CLAIM : NO_FOCUS;
+        }
+        g.enableScissor(screenX(rewardStrip.left()), screenY(rewardStrip.top()),
+                screenX(rewardStrip.right()), screenY(rewardStrip.bottom()));
+        for (int i = 0; i < rewardHits.size(); i++) {
+            var hit = rewardHits.get(i);
+            if (hit.x() + cardWidth <= rewardStrip.left() || hit.x() >= rewardStrip.right()) continue;
+            var reward = hit.reward();
+            boolean focus = !layoutEditing && !stripDragged && !inputBlocked()
+                    && (keyboardFocus ? focusedReward == i : hovered == i);
+            RewardCardRenderer.render(g, font, QuestRewardsScreen.icon(reward.type(), reward.item()),
+                    reward.count(), RewardCardRenderer.displayQuality(reward), reward.background(),
+                    hit.x(), hit.y(), itemScale, 1, false, focus);
+        }
+        g.disableScissor();
     }
-    private static void drawRewardTicket(GuiGraphics g, int x, int y, double scale) {
-        g.flush();
-        com.mojang.blaze3d.systems.RenderSystem.enableBlend();
-        com.mojang.blaze3d.systems.RenderSystem.defaultBlendFunc();
-        float textureScale = TICKET_SCALE * (float) scale;
+    private static TicketGeometry ticketGeometry(AnecdoteRewardLayout.Control control) {
+        float textureScale = TICKET_SCALE * (float) control.scale();
+        int x = (int) Math.round(control.x()) + Math.round(TICKET_EXTRA_CROP * textureScale / 2);
+        int y = (int) Math.round(control.y());
         int leftWidth = Math.round(TICKET_LEFT_SLICE * textureScale);
         int rightSource = TICKET_LEFT_SLICE + TICKET_CROP;
         int rightWidth = Math.round((TICKET_SOURCE_WIDTH - rightSource) * textureScale);
-        int height = Math.round(72 * (float) scale);
+        int divider = x + leftWidth + Math.round((TICKET_SOURCE_DIVIDER - rightSource) * textureScale);
+        return new TicketGeometry(x, y, leftWidth, rightWidth, divider, Math.round(72 * (float) control.scale()));
+    }
+    private Viewport claimBounds(AnecdoteRewardLayout layout, TicketGeometry ticket) {
+        var claim = layout.claim();
+        int size = Math.round(49 * (float) claim.scale());
+        int x = (int) Math.round(claim.x()), y = (int) Math.round(claim.y());
+        // The legacy default stores absolute coordinates. Anchor it to the drawn compartment.
+        if (claim.x() == DEFAULT_CLAIM.x() && claim.y() == DEFAULT_CLAIM.y()) {
+            size = Math.min(size, Math.min(ticket.right() - ticket.divider(), ticket.height()) - 4);
+            x = (ticket.divider() + ticket.right() - size) / 2;
+            y = ticket.y() + (ticket.height() - size) / 2;
+        }
+        return viewport(x, y, x + size, y + size);
+    }
+    private static void drawRewardTicket(GuiGraphics g, TicketGeometry ticket) {
+        g.flush();
+        com.mojang.blaze3d.systems.RenderSystem.enableBlend();
+        com.mojang.blaze3d.systems.RenderSystem.defaultBlendFunc();
         ResourceLocation texture = ResourceLocation.fromNamespaceAndPath(
                 "xero_quest_journal", "textures/gui/anecdote/reward_ticket.png");
-        g.blit(texture, x, y, leftWidth, height, 0, 0, TICKET_LEFT_SLICE, 160, TICKET_SOURCE_WIDTH, 160);
-        g.blit(texture, x + leftWidth, y, rightWidth, height, rightSource, 0,
+        int rightSource = TICKET_LEFT_SLICE + TICKET_CROP;
+        g.blit(texture, ticket.x(), ticket.y(), ticket.leftWidth(), ticket.height(),
+                0, 0, TICKET_LEFT_SLICE, 160, TICKET_SOURCE_WIDTH, 160);
+        g.blit(texture, ticket.x() + ticket.leftWidth(), ticket.y(), ticket.rightWidth(), ticket.height(), rightSource, 0,
                 TICKET_SOURCE_WIDTH - rightSource, 160, TICKET_SOURCE_WIDTH, 160);
     }
-    private void drawLayoutEditor(GuiGraphics g, AnecdoteRewardLayout layout,
-                                  List<RewardHit> hits, int ticketWidth, int ticketHeight) {
+    private void drawLayoutEditor(GuiGraphics g, TicketGeometry ticket, Viewport claim) {
         drawEditChip(g, 600, 78, 70, text("reward_layout.ticket"), "ticket", selectedControl);
         drawEditChip(g, 674, 78, 70, text("reward_layout.items"), "items", selectedControl);
         drawEditChip(g, 748, 78, 70, text("reward_layout.claim"), "claim", selectedControl);
@@ -308,19 +385,15 @@ public final class AnecdoteRewardsScreen extends AnimatedQuestScreen {
         drawEditChip(g, 880, 78, 54, text("reward_layout.cancel"), "cancel", "");
         drawEditTool(g, 600, 104, "undo", !layoutUndo.isEmpty());
         drawEditTool(g, 624, 104, "redo", !layoutRedo.isEmpty());
-        var control = layout.control(selectedControl);
+        drawEditTool(g, 648, 104, "refresh", true);
         if (selectedControl.equals("ticket"))
-            g.renderOutline((int) control.x() - 2, (int) control.y() - 2,
-                    ticketWidth + 4, ticketHeight + 4, 0xFF54D8B0);
-        else if (selectedControl.equals("items") && !hits.isEmpty()) {
-            var first = hits.getFirst(); var last = hits.getLast();
-            g.renderOutline(first.x() - 3, first.y() - 3,
-                    last.x() + last.width() - first.x() + 6,
-                    last.y() + last.height() - first.y() + 6, 0xFF54D8B0);
+            g.renderOutline(ticket.x() - 2, ticket.y() - 2, ticket.width() + 4, ticket.height() + 4, 0xFF54D8B0);
+        else if (selectedControl.equals("items")) {
+            g.renderOutline(rewardStrip.left(), rewardStrip.top(), rewardStrip.right() - rewardStrip.left(),
+                    rewardStrip.bottom() - rewardStrip.top(), 0xFF54D8B0);
         } else if (selectedControl.equals("claim")) {
-            int size = Math.round(49 * (float) control.scale());
-            g.renderOutline((int) control.x() - 3, (int) control.y() - 3,
-                    size + 6, size + 6, 0xFF54D8B0);
+            g.renderOutline(claim.left() - 3, claim.top() - 3, claim.right() - claim.left() + 6,
+                    claim.bottom() - claim.top() + 6, 0xFF54D8B0);
         }
         centered(g, text("reward_layout.hint"), 785, 132, .75F, 0xFF378E77);
         if (!layoutError.isBlank()) centered(g, Component.literal(layoutError), 785, 118, .8F, 0xFFB94D4D);
@@ -348,12 +421,13 @@ public final class AnecdoteRewardsScreen extends AnimatedQuestScreen {
     private void saveRewardLayout() {
         if (savingLayout) return;
         commitNumericEdit();
-        var entry = rewardEntry();
+        var entry = AnecdoteClientState.find(layoutOwnerId).orElse(null);
         if (entry == null) { layoutError = text("reward_layout.no_entry").getString(); return; }
         AnecdoteClientState.clearResult();
-        AnecdoteClientState.save(entry.withRewardLayout(rewardLayoutDraft));
+        try { AnecdoteClientState.save(entry.withRewardLayout(rewardLayoutDraft)); }
+        catch (RuntimeException failure) { layoutError = text("save_error").getString(); return; }
         savingLayout = true;
-        layoutEditing = false;
+        layoutSentAt = System.nanoTime();
         removeLayoutInputs();
         layoutDragging = false;
         layoutError = "";
@@ -418,15 +492,15 @@ public final class AnecdoteRewardsScreen extends AnimatedQuestScreen {
         if (!Double.isFinite(value)) return;
         var control = rewardLayoutDraft.control(selectedControl);
         switch (field) {
-            case "reward_layout.x" -> {
+            case "x" -> {
                 if (value < -1000 || value > 2000) return;
                 updateNumericDraft(control.move(value, control.y()));
             }
-            case "reward_layout.y" -> {
+            case "y" -> {
                 if (value < -1000 || value > 2000) return;
                 updateNumericDraft(control.move(control.x(), value));
             }
-            case "reward_layout.size" -> {
+            case "size" -> {
                 if (value < .4 || value > 2.5) return;
                 updateNumericDraft(control.resize(value));
             }
@@ -481,16 +555,10 @@ public final class AnecdoteRewardsScreen extends AnimatedQuestScreen {
     }
     private String controlAt(double x, double y) {
         var layout = activeLayout();
-        var claim = layout.claim();
-        double claimSize = 49 * claim.scale();
-        if (x >= claim.x() && x < claim.x() + claimSize && y >= claim.y() && y < claim.y() + claimSize)
-            return "claim";
-        var items = layout.items();
-        var ticket = layout.ticket();
-        if (x >= items.x() && x < ticket.x() + TICKET_LEFT_SLICE * TICKET_SCALE * ticket.scale()
-                && y >= items.y() && y < items.y() + 58 * items.scale()) return "items";
-        double ticketW = scaledTicketWidth(ticket.scale()), ticketH = 72 * ticket.scale();
-        if (x >= ticket.x() && x < ticket.x() + ticketW && y >= ticket.y() && y < ticket.y() + ticketH)
+        var ticket = ticketGeometry(layout.ticket());
+        if (claimBounds(layout, ticket).contains(x, y)) return "claim";
+        if (rewardStrip.contains(x, y)) return "items";
+        if (x >= ticket.x() && x < ticket.right() && y >= ticket.y() && y < ticket.y() + ticket.height())
             return "ticket";
         return "";
     }
@@ -499,33 +567,36 @@ public final class AnecdoteRewardsScreen extends AnimatedQuestScreen {
         selectLayoutControl(controlId);
         dragLayoutBefore = rewardLayoutDraft;
         var control = rewardLayoutDraft.control(controlId);
-        layoutGrabX = x - control.x();
-        layoutGrabY = y - control.y();
+        if (controlId.equals("claim")) {
+            var bounds = claimBounds(rewardLayoutDraft, ticketGeometry(rewardLayoutDraft.ticket()));
+            layoutGrabX = x - bounds.left();
+            layoutGrabY = y - bounds.top();
+        } else {
+            layoutGrabX = x - control.x();
+            layoutGrabY = y - control.y();
+        }
         layoutDragging = true;
     }
     private void moveLayoutControl(double x, double y) {
         var control = rewardLayoutDraft.control(selectedControl);
-        var ticket = rewardLayoutDraft.ticket();
-        double ticketWidth = scaledTicketWidth(ticket.scale()), ticketHeight = 72 * ticket.scale();
+        var ticket = ticketGeometry(rewardLayoutDraft.ticket());
         double minX = 560, minY = 390, maxX, maxY;
         if (selectedControl.equals("ticket")) {
-            maxX = 970 - ticketWidth;
-            maxY = 530 - ticketHeight;
+            maxX = 970 - ticket.width() - (ticket.x() - control.x());
+            maxY = 530 - ticket.height();
         } else if (selectedControl.equals("claim")) {
             double size = 49 * control.scale();
-            minX = ticket.x() + TICKET_LEFT_SLICE * TICKET_SCALE * ticket.scale();
-            maxX = ticket.x() + ticketWidth - size - 5;
+            minX = ticket.divider();
+            maxX = ticket.right() - size - 5;
             minY = ticket.y() + 2;
-            maxY = ticket.y() + ticketHeight - size - 2;
+            maxY = ticket.y() + ticket.height() - size - 2;
         } else {
-            double leftWidth = TICKET_LEFT_SLICE * TICKET_SCALE * ticket.scale();
-            double groupWidth = rewardHits.isEmpty() ? 34 * control.scale()
-                    : rewardHits.getLast().x() + rewardHits.getLast().width() - rewardHits.getFirst().x();
+            double groupWidth = rewardHits.isEmpty() ? 34 * control.scale() : rewardHits.getFirst().width();
             double groupHeight = rewardHits.stream().mapToInt(hit -> hit.height()).max().orElse(42);
             minX = ticket.x() + 6;
-            maxX = ticket.x() + leftWidth - groupWidth - 6;
+            maxX = ticket.divider() - groupWidth - 6;
             minY = ticket.y() + 2;
-            maxY = ticket.y() + ticketHeight - groupHeight - 2;
+            maxY = ticket.y() + ticket.height() - groupHeight - 2;
         }
         double nextX = x - layoutGrabX, nextY = y - layoutGrabY;
         boolean snap = !shiftDown();
@@ -544,16 +615,6 @@ public final class AnecdoteRewardsScreen extends AnimatedQuestScreen {
     private static double snapCoordinate(double value, boolean snap) {
         return snap ? Math.rint(value / 8.0) * 8.0 : value;
     }
-    private ItemStack rewardStack(QuestDefinition.Reward reward) {
-        if (reward == null || !reward.type().equals("item") || reward.item().isBlank()
-                || minecraft.player == null) return ItemStack.EMPTY;
-        if (QuestItemStackValue.encoded(reward.item()))
-            return QuestItemStackValue.decode(reward.item(), minecraft.player.registryAccess())
-                    .map(stack -> stack.copyWithCount(Math.min(64, reward.count()))).orElse(ItemStack.EMPTY);
-        ResourceLocation id = ResourceLocation.tryParse(reward.item());
-        return id != null && BuiltInRegistries.ITEM.containsKey(id)
-                ? new ItemStack(BuiltInRegistries.ITEM.get(id), Math.min(64, reward.count())) : ItemStack.EMPTY;
-    }
     private static void image(GuiGraphics g, String name, int x, int y, int w, int h, int tw, int th) {
         g.flush();
         com.mojang.blaze3d.systems.RenderSystem.enableBlend();
@@ -565,19 +626,50 @@ public final class AnecdoteRewardsScreen extends AnimatedQuestScreen {
         g.pose().pushPose(); g.pose().translate(center, y, 220); g.pose().scale(scale, scale, 1);
         g.drawString(font, text, -font.width(text) / 2, 0, color, false); g.pose().popPose();
     }
+    private boolean editAt(double x, double y) {
+        return canEditLayout() && x >= 904 && x < 924 && y >= 78 && y < 98;
+    }
+    private void editLayout() {
+        var entry = rewardEntry();
+        if (!canEditLayout() || entry == null || waitingClaim || savingLayout) return;
+        layoutOwnerId = entry.id();
+        initialLayout = rewardLayoutDraft = entry.rewardLayout();
+        layoutUndo.clear();
+        layoutRedo.clear();
+        layoutEditing = true;
+        selectLayoutControl("ticket");
+    }
+    private void cancelLayout() {
+        commitNumericEdit();
+        if (!rewardLayoutDraft.equals(initialLayout))
+            minecraft.setScreen(new QuestConfirmScreen(this, text("discard"), this::discardLayout));
+        else discardLayout();
+    }
+    private void discardLayout() {
+        layoutEditing = false;
+        removeLayoutInputs();
+        layoutDragging = false;
+        rewardLayoutDraft = initialLayout;
+        layoutError = "";
+    }
+    private boolean hasFocus(int focus) {
+        return !layoutEditing && !inputBlocked() && focusedReward == focus;
+    }
     @Override public boolean mouseClicked(double x, double y, int button) {
-        if (inputBlocked() || isClosingBook()) return true;
+        if (inputBlocked() || savingLayout) return true;
+        if (button != 0) return true;
+        clearPointerPress();
+        pressX = x;
+        pressY = y;
+        if (!layoutEditing && !containsBook(x, y)) {
+            outsidePressed = true;
+            return true;
+        }
         if (layoutEditing && button == 0 && isLayoutInput(x, y))
             return super.mouseClicked(x, y, button);
         double lx = localX(x), ly = localY(y);
-        if (button == 0 && !layoutEditing && canEditLayout()
-                && lx >= 890 && lx < 938 && ly >= 78 && ly < 97) {
-            var entry = rewardEntry();
-            if (entry != null) {
-                rewardLayoutDraft = entry.rewardLayout();
-                layoutEditing = true;
-                selectLayoutControl("ticket");
-            }
+        if (!layoutEditing && editAt(lx, ly)) {
+            pressedEdit = true;
             return true;
         }
         if (button == 0 && layoutEditing && !savingLayout) {
@@ -586,19 +678,18 @@ public final class AnecdoteRewardsScreen extends AnimatedQuestScreen {
                 else if (lx >= 674 && lx < 744) selectLayoutControl("items");
                 else if (lx >= 748 && lx < 818) selectLayoutControl("claim");
                 else if (lx >= 822 && lx < 876) saveRewardLayout();
-                else if (lx >= 880 && lx < 934) {
-                    commitNumericEdit();
-                    layoutEditing = false;
-                    removeLayoutInputs();
-                    layoutDragging = false;
-                    var entry = rewardEntry();
-                    rewardLayoutDraft = entry == null ? AnecdoteRewardLayout.defaults() : entry.rewardLayout();
-                }
+                else if (lx >= 880 && lx < 934) cancelLayout();
                 return true;
             }
             if (ly >= 102 && ly < 124) {
                 if (lx >= 600 && lx < 622) restoreLayout(layoutUndo, layoutRedo);
                 else if (lx >= 624 && lx < 646) restoreLayout(layoutRedo, layoutUndo);
+                else if (lx >= 648 && lx < 670) {
+                    rememberLayout();
+                    rewardLayoutDraft = rewardLayoutDraft.withControl(selectedControl,
+                            AnecdoteRewardLayout.defaults().control(selectedControl));
+                    syncLayoutInputValues();
+                }
                 return true;
             }
             String hit = controlAt(lx, ly);
@@ -608,16 +699,23 @@ public final class AnecdoteRewardsScreen extends AnimatedQuestScreen {
             }
             return true;
         }
-        if (button == 0) {
-            closePressed = closeAt(lx, ly);
-            rewardPressed = rewardAt(lx, ly) && !claimable().isBlank() && !waitingClaim;
+        closePressed = closeAt(lx, ly);
+        rewardPressed = rewardAt(lx, ly) && !claimable().isBlank() && !waitingClaim;
+        if (!closePressed && !rewardPressed && rewardStrip.contains(lx, ly)) {
+            stripPressed = true;
             pressedRewardIndex = rewardIndexAt(lx, ly);
-            itemPressed = pressedRewardIndex >= 0;
-            if (closePressed || rewardPressed || itemPressed) return true;
+            pressScroll = rewardScroll.position();
+            rewardScroll.freeze();
+            focusedReward = pressedRewardIndex;
+            keyboardFocus = false;
         }
-        return super.mouseClicked(x, y, button);
+        return true;
     }
     @Override public boolean mouseReleased(double x, double y, int button) {
+        if (inputBlocked()) {
+            clearPointerPress();
+            return true;
+        }
         if (button == 0 && layoutEditing && isLayoutInput(x, y))
             return super.mouseReleased(x, y, button);
         if (button == 0 && layoutEditing && layoutDragging) {
@@ -630,37 +728,61 @@ public final class AnecdoteRewardsScreen extends AnimatedQuestScreen {
             layoutDragging = false;
             return true;
         }
-        if (button == 0 && itemPressed) {
-            int selected = pressedRewardIndex;
-            itemPressed = false;
-            pressedRewardIndex = -1;
-            if (!inputBlocked() && selected >= 0 && selected < rewardHits.size()
-                    && rewardHits.get(selected).contains(localX(x), localY(y)))
-                minecraft.setScreen(new QuestRewardPopupScreen(this, rewardHits.get(selected).reward()));
-            return true;
-        }
         if (button == 0) {
-            if (closePressed) { closePressed = false; if (closeAt(localX(x), localY(y))) onClose(); return true; }
-            if (rewardPressed) {
-                rewardPressed = false;
-                String batch = claimable();
-                if (rewardAt(localX(x), localY(y)) && !batch.isBlank()) {
-                    waitingClaim = true; claimSentAt = System.nanoTime();
-                    AnecdoteClientState.clearResult(); AnecdoteClientState.claimReward(batch);
-                }
-                return true;
-            }
+            double lx = localX(x), ly = localY(y);
+            boolean clicked = !stripDragged && Math.hypot(x - pressX, y - pressY) <= 4;
+            boolean dismiss = clicked && (closePressed && closeAt(lx, ly)
+                    || outsidePressed && !containsBook(x, y));
+            boolean edit = clicked && pressedEdit && editAt(lx, ly);
+            boolean claim = clicked && rewardPressed && rewardAt(lx, ly);
+            int inspect = clicked && stripPressed && pressedRewardIndex == rewardIndexAt(lx, ly)
+                    ? pressedRewardIndex : -1;
+            clearPointerPress();
+            if (dismiss) onClose();
+            else if (edit) editLayout();
+            else if (claim) claimReward();
+            else if (inspect >= 0) inspectReward(inspect);
+            return true;
         }
         return super.mouseReleased(x, y, button);
     }
+    private boolean containsBook(double x, double y) {
+        double lx = localX(x), ly = localY(y);
+        return viewport(12, 16, 978, 552).contains(lx, ly) || closeAt(lx, ly)
+                || viewport(44, TITLE_TOP, 366, 68).contains(lx, ly);
+    }
+    private void clearPointerPress() {
+        rewardPressed = closePressed = outsidePressed = stripPressed = stripDragged = pressedEdit = false;
+        pressedRewardIndex = -1;
+    }
+    private void claimReward() {
+        String batch = claimable();
+        if (batch.isBlank() || waitingClaim) return;
+        waitingClaim = true;
+        claimSentAt = System.nanoTime();
+        AnecdoteClientState.clearResult();
+        AnecdoteClientState.claimReward(batch);
+    }
+    private void inspectReward(int index) {
+        var reward = stripRewards.get(index);
+        minecraft.setScreen(reward.type().equals("loot") || reward.type().equals("loot_choice")
+                ? LootTablePopupScreen.inspect(this, reward) : new QuestRewardPopupScreen(this, reward));
+    }
     @Override public boolean mouseDragged(double x, double y, int button, double dx, double dy) {
+        if (inputBlocked() || savingLayout) return true;
         if (layoutEditing && layoutDragging && button == 0) {
             moveLayoutControl(localX(x), localY(y));
+            return true;
+        }
+        if (button == 0 && (stripPressed || closePressed || rewardPressed || outsidePressed || pressedEdit)) {
+            if (Math.hypot(x - pressX, y - pressY) > 4) stripDragged = true;
+            if (stripPressed && stripDragged) rewardScroll.jump(pressScroll + (pressX - x) / scale());
             return true;
         }
         return super.mouseDragged(x, y, button, dx, dy);
     }
     @Override public boolean mouseScrolled(double x, double y, double horizontal, double vertical) {
+        if (inputBlocked() || savingLayout) return true;
         if (layoutEditing && !savingLayout && vertical != 0) {
             var control = rewardLayoutDraft.control(selectedControl);
             rememberLayout();
@@ -669,24 +791,27 @@ public final class AnecdoteRewardsScreen extends AnimatedQuestScreen {
             rewardLayoutDraft = rewardLayoutDraft.withControl(selectedControl, control.resize(next));
             return true;
         }
-        return super.mouseScrolled(x, y, horizontal, vertical);
+        if (rewardStrip.contains(localX(x), localY(y)) && (vertical != 0 || horizontal != 0)) {
+            if (stripPressed) stripDragged = true;
+            focusedReward = NO_FOCUS;
+            keyboardFocus = false;
+            rewardScroll.wheel((horizontal != 0 ? -horizontal : vertical) * 46);
+        }
+        return true;
     }
     @Override public boolean keyPressed(int key, int scanCode, int modifiers) {
-        if (layoutEditing && key == org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE) {
-            if (savingLayout) return true;
+        if (isClosing() || savingLayout) return true;
+        if (layoutEditing && key == GLFW.GLFW_KEY_ESCAPE) {
             if (layoutInputFocused()) {
                 setFocused(null);
                 commitNumericEdit();
                 return true;
             }
-            layoutEditing = false;
-            removeLayoutInputs();
-            var entry = rewardEntry();
-            rewardLayoutDraft = entry == null ? AnecdoteRewardLayout.defaults() : entry.rewardLayout();
-            layoutError = "";
+            cancelLayout();
             return true;
         }
         if (layoutEditing && (modifiers & org.lwjgl.glfw.GLFW.GLFW_MOD_CONTROL) != 0) {
+            if (key == GLFW.GLFW_KEY_S) { saveRewardLayout(); return true; }
             if (key == org.lwjgl.glfw.GLFW.GLFW_KEY_Z) {
                 if (layoutInputFocused()) { setFocused(null); commitNumericEdit(); }
                 restoreLayout(layoutUndo, layoutRedo); return true;
@@ -696,9 +821,52 @@ public final class AnecdoteRewardsScreen extends AnimatedQuestScreen {
                 restoreLayout(layoutRedo, layoutUndo); return true;
             }
         }
-        if (layoutEditing) return layoutInputFocused() && super.keyPressed(key, scanCode, modifiers);
-        if (key == org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE) { onClose(); return true; }
+        if (layoutEditing) return super.keyPressed(key, scanCode, modifiers);
+        if (key == GLFW.GLFW_KEY_ESCAPE) { onClose(); return true; }
+        if (inputBlocked()) return true;
+        if (key == GLFW.GLFW_KEY_TAB) {
+            var targets = new java.util.ArrayList<Integer>();
+            for (int i = 0; i < stripRewards.size(); i++) targets.add(i);
+            if (!waitingClaim && !claimable().isBlank()) targets.add(FOCUS_CLAIM);
+            if (canEditLayout() && rewardEntry() != null) targets.add(FOCUS_EDIT);
+            targets.add(FOCUS_CLOSE);
+            int step = (modifiers & GLFW.GLFW_MOD_SHIFT) != 0 ? -1 : 1;
+            int index = targets.indexOf(focusedReward);
+            focusReward(targets.get(index < 0 ? step < 0 ? targets.size() - 1 : 0
+                    : Math.floorMod(index + step, targets.size())));
+            return true;
+        }
+        if (!stripRewards.isEmpty() && (key == GLFW.GLFW_KEY_LEFT || key == GLFW.GLFW_KEY_RIGHT)) {
+            int step = key == GLFW.GLFW_KEY_LEFT ? -1 : 1;
+            int next = focusedReward < 0 ? step < 0 ? stripRewards.size() - 1 : 0
+                    : Math.floorMod(focusedReward + step, stripRewards.size());
+            focusReward(next);
+            return true;
+        }
+        if (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER || key == GLFW.GLFW_KEY_SPACE) {
+            if (stripPressed || pressedEdit || rewardPressed || closePressed || outsidePressed) return true;
+            if (focusedReward == FOCUS_CLAIM) claimReward();
+            else if (focusedReward == FOCUS_CLOSE) onClose();
+            else if (focusedReward == FOCUS_EDIT) editLayout();
+            else if (focusedReward >= 0 && focusedReward < rewardHits.size()) {
+                var hit = rewardHits.get(focusedReward);
+                if (keyboardFocus || hit.x() + hit.width() > rewardStrip.left() && hit.x() < rewardStrip.right())
+                    inspectReward(focusedReward);
+            }
+            return true;
+        }
         return super.keyPressed(key, scanCode, modifiers);
+    }
+    private void focusReward(int index) {
+        if (stripPressed || index >= rewardHits.size()) return;
+        focusedReward = index;
+        keyboardFocus = true;
+        if (index < 0) return;
+        var hit = rewardHits.get(index);
+        int start = rewardStrip.left() + 2, end = rewardStrip.right() - 2;
+        if (hit.x() < start) rewardScroll.jump(rewardScroll.position() + hit.x() - start);
+        else if (hit.x() + hit.width() > end)
+            rewardScroll.jump(rewardScroll.position() + hit.x() + hit.width() - end);
     }
     @Override protected boolean isModalScreen() { return true; }
     @Override protected void renderModalBackground(GuiGraphics graphics, float delta) {
@@ -708,13 +876,14 @@ public final class AnecdoteRewardsScreen extends AnimatedQuestScreen {
     }
     @Override protected Viewport popupBounds() {
         layout();
-        return viewport(left, top, left + widthPage, top + heightPage);
+        return viewport(left, screenY(TITLE_TOP), left + widthPage, top + heightPage);
     }
-    @Override protected Viewport modalScrimBounds() { return popupBounds(); }
-    @Override protected int popupScrimColor() { return 0x33808080; }
+    @Override protected int popupScrimColor() { return 0x780D1019; }
     @Override public void onClose() {
-        if (isClosing()) return;
-        closeBookTo(parent);
+        if (isClosing() || savingLayout) return;
+        if (layoutEditing) { cancelLayout(); return; }
+        clearPointerPress();
+        closeTo(parent);
     }
     @Override public boolean isPauseScreen() { return false; }
 }

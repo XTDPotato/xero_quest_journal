@@ -22,25 +22,33 @@ final class QuestConfirmScreen extends AnimatedQuestScreen {
         this.confirm = confirm;
     }
     @Override protected void init() {
-        int w = HalfScreenDialog.width(width), x = (width - w) / 2 + 12;
-        int y = (height + HalfScreenDialog.height(height)) / 2 - 34;
+        int w = dialogWidth(), x = (width - w) / 2 + 12;
+        int y = (height + dialogHeight()) / 2 - 34;
         var styles = ButtonStyleSheet.load();
-        addRenderableWidget(new StyledButton(x, y, (w - 32) / 2, 22,
-                Component.translatable("screen.xero_quest_journal.cancel"), ignored -> onClose(), styles, "overflow-cancel"));
-        addRenderableWidget(new StyledButton(x + (w - 16) / 2, y, (w - 32) / 2, 22,
-                confirmLabel, ignored -> {
-                    if (decided) return;
-                    decided = true;
-                    minecraft.setScreen(parent);
-                    confirm.run();
-                }, styles, "overflow-confirm"));
+        int buttonWidth = (w - 32) / 2;
+        addRenderableWidget(JournalOverlayArt.action(x, y, buttonWidth,
+                Component.translatable("gui.cancel"), this::onClose, styles, "overflow-cancel", false));
+        addRenderableWidget(JournalOverlayArt.action(x + buttonWidth + 8, y, buttonWidth,
+                confirmLabel, this::confirm, styles, "overflow-confirm", true));
     }
+    private void confirm() {
+        if (decided) return;
+        decided = true;
+        minecraft.setScreen(parent);
+        confirm.run();
+    }
+    private boolean settingsDialog() {
+        return parent instanceof QuestConfigScreen || parent instanceof AnimationTimelineScreen;
+    }
+    private int dialogWidth() { return settingsDialog() ? Math.min(340, width - 24) : HalfScreenDialog.width(width); }
+    private int dialogHeight() { return settingsDialog() ? 116 : HalfScreenDialog.height(height); }
     @Override protected void renderContents(GuiGraphics g, int x, int y, float tick) {
-        int w = HalfScreenDialog.width(width), h = HalfScreenDialog.height(height);
+        int w = dialogWidth(), h = dialogHeight();
         int left = (width - w) / 2, top = (height - h) / 2;
-        MailDecor.frame(g, left, top, w, h, true);
+        JournalOverlayArt.panel(g, left, top, w, h);
+        JournalOverlayArt.rail(g, left + 12, top + h - 42, left + w - 12);
         HalfScreenDialog.drawBody(g, font, java.util.List.of(message), width / 2,
-                top + 12, w - 24, h - 58, 0xFF505A70);
+                top + 12, w - 24, h - 58, JournalOverlayArt.TEXT);
         super.renderContents(g, x, y, tick);
     }
     @Override protected boolean isModalScreen() { return true; }
@@ -48,7 +56,7 @@ final class QuestConfirmScreen extends AnimatedQuestScreen {
         if (parent != null) parent.render(g, -10000, -10000, tick);
     }
     @Override protected Viewport popupBounds() {
-        int w = HalfScreenDialog.width(width), h = HalfScreenDialog.height(height);
+        int w = dialogWidth(), h = dialogHeight();
         int left = (width - w) / 2, top = (height - h) / 2;
         return new Viewport(Math.max(0, left - 14), Math.max(0, top - 14),
                 Math.min(width, left + w + 14), Math.min(height, top + h + 14));

@@ -241,8 +241,8 @@
 | `animation_ms` | 0–2000；0 关闭相应全局界面动画 |
 | `task_pagination` | `true` / `false` |
 
-`animation_ms` 与客户端弹出动画时长不是同一个字段。弹出层默认 100ms，个人设置中可调整；
-普通页面切换仍受全局页面时长影响。全局关闭或减弱动态时不强行动画。
+普通页面切换和弹出层动画均默认为 200 ms。`animation_ms` 控制全局页面时长，个人设置可单独调整弹出层时长。
+全局关闭动画或启用减弱动态即可跳过这些过渡。
 
 ```text
 /xero_quest config show
@@ -421,11 +421,15 @@
 | `/xero_anecdote <targets> <x> <y> <scale> <position>` | 2 |
 <!-- COMMAND_ROUTES_END -->
 
+## 解锁向导笔记
+
+权限等级 2 可执行 `/xero_quest guide_note unlock <id> [players]`。省略 `players` 时解锁执行者的笔记，从控制台执行需明确指定玩家。示例 `/xero_quest guide_note unlock village_intro @a` 可为在线玩家解锁 ID 为 `village_intro` 的笔记。任务节点也可调用解锁操作。
+
 ## 逸闻记录弹窗
 
 `/xero_quest open anecdotes` 打开逸闻纪事双页书册。左侧卡片目录和右侧记录均支持
 平滑滚动；左键必须在同一项目内释放才会选中，右键可在作者模式进入条目/记录编辑器。
-条目定义独立存放在服务器 `config/xero_quest/anecdotes/<id>.json`，每条记录可以配置
+条目定义存放在当前任务书，例如 `config/xero_quest/_quests/default/anecdotes/<id>.json`，每条记录可以配置
 完成贴纸图。任务图节点 `discover_anecdote` 可解锁条目，`complete_anecdote` 可登记
 某条记录完成；完成记录不会从逸闻册或其详情列表消失。右上角奖励页按完成时间倒序
 展示贴纸；未读贴纸依次缩小进入，动画播放完毕后才标记已阅。完成状态、时间戳和贴纸

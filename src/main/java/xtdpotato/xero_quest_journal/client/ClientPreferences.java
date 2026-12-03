@@ -2,6 +2,8 @@ package xtdpotato.xero_quest_journal.client;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonNull;
+import com.google.gson.JsonObject;
 import xtdpotato.xero_quest_journal.platform.PlatformServices;
 import xtdpotato.xero_quest_journal.XeroQuestJournal;
 import xtdpotato.xero_quest_journal.core.io.AtomicFiles;
@@ -11,7 +13,7 @@ import java.util.Set;
 import java.util.Map;
 
 public final class ClientPreferences {
-    public static final int DEFAULT_POPUP_ANIMATION_MILLIS = 100;
+    public static final int DEFAULT_POPUP_ANIMATION_MILLIS = 200;
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static ClientPreferences current;
     public boolean inventoryButton = true;
@@ -20,7 +22,10 @@ public final class ClientPreferences {
     public boolean trackingHud = true;
     public int trackingMarkerScalePercent = 50;
     public int journeyTabUnderlineHeight = 3;
+    public String journalPalette = "classic";
     public boolean reducedMotion;
+    public String guideNotificationSound = "advancement";
+    public String mailNotificationSound = "recipe";
     public boolean questRewardSources;
     public int popupAnimationMillis = DEFAULT_POPUP_ANIMATION_MILLIS;
     public int taskToastScalePercent = 33;
@@ -31,6 +36,11 @@ public final class ClientPreferences {
     public boolean taskToastBackgroundEnabled;
     public int taskToastBackgroundOpacityPercent = 45;
     public PopupAnimationProfile taskToastAnimation = PopupAnimationProfile.defaults();
+    public int taskToastAnimationMillis;
+
+    int taskToastAnimationMillis() {
+        return taskToastAnimationMillis == 0 ? popupAnimationMillis : Math.clamp(taskToastAnimationMillis, 100, 2000);
+    }
     public int itemPickupToastXPercent;
     public int itemPickupToastYPercent = 40;
     public int itemPickupToastScalePercent = 100;
@@ -60,6 +70,7 @@ public final class ClientPreferences {
     public Set<String> questSearchScopes = Set.of("title", "description");
     public Map<String, Set<String>> questSearchFilters = Map.of();
     public MailComposeScreen.DraftState mailDraft;
+    JournalPalette palette() { return JournalPalette.byId(journalPalette); }
 
     public static ClientPreferences get() {
         if (current == null) {
@@ -87,7 +98,34 @@ public final class ClientPreferences {
         }
     }
 
+    static JsonObject snapshot(ClientPreferences preferences) {
+        return GSON.toJsonTree(preferences).getAsJsonObject();
+    }
+
+    static ClientPreferences fromSnapshot(JsonObject snapshot) {
+        var result = GSON.fromJson(snapshot, ClientPreferences.class);
+        result.validate();
+        return result;
+    }
+
+    static boolean saveSettings(JsonObject original, JsonObject draft, Iterable<String> settings) {
+        JsonObject merged = snapshot(get());
+        for (String key : settings) {
+            var before = original.get(key);
+            var after = draft.get(key);
+            if (!java.util.Objects.equals(before, after)) merged.add(key, after == null ? JsonNull.INSTANCE : after);
+        }
+        var saved = fromSnapshot(merged);
+        if (!saved.save()) return false;
+        current = saved;
+        return true;
+    }
+
     private void validate() {
+        journalPalette = palette().id();
+        var sounds = xtdpotato.xero_quest_journal.core.network.NotificationSoundNetwork.SOUNDS;
+        if (guideNotificationSound == null || !sounds.contains(guideNotificationSound)) guideNotificationSound = "advancement";
+        if (mailNotificationSound == null || !sounds.contains(mailNotificationSound)) mailNotificationSound = "recipe";
         journeyTabUnderlineHeight = Math.clamp(journeyTabUnderlineHeight, 1, 5);
         if (!"overview".equals(defaultView)) defaultView = "journal";
         if (legendaryBackground == null || legendaryBackground.length() > 4096) legendaryBackground = "";
@@ -125,7 +163,7 @@ public final class ClientPreferences {
         mailInventoryPosition = mailInventoryPosition == null ? new InventoryEntryPosition("top_left", inventoryX + 24, inventoryY)
                 : new InventoryEntryPosition(mailInventoryPosition.anchor(), mailInventoryPosition.x(), mailInventoryPosition.y());
         popupAnimationMillis = Math.clamp(popupAnimationMillis <= 0 ? DEFAULT_POPUP_ANIMATION_MILLIS
-                : popupAnimationMillis, DEFAULT_POPUP_ANIMATION_MILLIS, 2000);
+                : popupAnimationMillis, 100, 2000);
         taskToastScalePercent = Math.clamp(taskToastScalePercent <= 0 ? 33 : taskToastScalePercent, 10, 200);
         taskToastIconScalePercent = Math.clamp(
                 taskToastIconScalePercent <= 0 ? 33 : taskToastIconScalePercent, 10, 200);

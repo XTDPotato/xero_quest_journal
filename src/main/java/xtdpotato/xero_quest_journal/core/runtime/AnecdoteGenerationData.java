@@ -29,7 +29,8 @@ public final class AnecdoteGenerationData extends SavedData {
     public static AnecdoteGenerationData get(MinecraftServer server) {
         if (!server.isSameThread()) throw new IllegalStateException("Anecdote generation state requires server thread");
         return server.overworld().getDataStorage().computeIfAbsent(
-                new Factory<>(AnecdoteGenerationData::new, AnecdoteGenerationData::load), FILE);
+                new Factory<>(AnecdoteGenerationData::new, AnecdoteGenerationData::load),
+                xtdpotato.xero_quest_journal.core.io.QuestBooks.progressFile(FILE));
     }
 
     public boolean enabled() { return enabled; }
@@ -52,6 +53,15 @@ public final class AnecdoteGenerationData extends SavedData {
         this.optionsJson = GSON.toJson(options == null
                 ? QuestGenerator.GenerationOptions.defaults() : options);
         if (lastProcessedDay == Long.MIN_VALUE) lastProcessedDay = currentDay - 1;
+        setDirty();
+    }
+
+    public void disable() {
+        enabled = false;
+        namespaces = Set.of();
+        optionsJson = "";
+        lastProcessedDay = Long.MIN_VALUE;
+        pendingFollowups = List.of();
         setDirty();
     }
 

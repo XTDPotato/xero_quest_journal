@@ -1,10 +1,13 @@
 package xtdpotato.xero_quest_journal.client;
 
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.sounds.SoundEvent;
 import org.lwjgl.glfw.GLFW;
 import xtdpotato.xero_quest_journal.core.model.JourneyBackdrop;
 import xtdpotato.xero_quest_journal.core.model.JourneyAppearance;
@@ -178,7 +181,7 @@ public final class JourneyScreen extends AnimatedQuestScreen {
         if (focusQuest.isBlank()) return;
         var slot = slots.stream().filter(value -> value.quest().id().equals(focusQuest)).findFirst().orElse(null);
         if (slot == null) return;
-        activateChapter(slot.chapter());
+        activateChapter(slot.chapter(), false);
         navigationChapter = slot.chapter();
         timelineX.jump(slotX(slot) + CARD_WIDTH / 2.0 - viewWidth() / 2);
         timelineY.jump(slotY(slot) + slotHeight(slot) / 2.0 - viewHeight() / 2);
@@ -517,6 +520,10 @@ public final class JourneyScreen extends AnimatedQuestScreen {
     }
 
     private void activateChapter(int index) {
+        activateChapter(index, true);
+    }
+
+    private void activateChapter(int index, boolean playSound) {
         if (index == chapterIndex) return;
         if (navigationChapter < 0) sendChapterEvent(index, false);
         long now = System.nanoTime();
@@ -526,8 +533,18 @@ public final class JourneyScreen extends AnimatedQuestScreen {
         activeSection();
         ensureSelectedTab();
         updateBackdrop();
+        if (playSound) playEntrySound(minecraft, chapters.get(index).entrySound());
         initTools();
         if (navigationChapter < 0) sendChapterEvent(index, true);
+    }
+
+    static boolean playEntrySound(Minecraft game, String value) {
+        if (value.isBlank()) return false;
+        var id = ResourceLocation.tryParse(value);
+        var sounds = game.getSoundManager();
+        if (id == null || sounds.getSoundEvent(id) == null) return false;
+        sounds.play(SimpleSoundInstance.forUI(SoundEvent.createVariableRangeEvent(id), 1.0F));
+        return true;
     }
 
     private int motionMillis() { return animationMillis() == 0 ? 0 : 240; }
@@ -717,9 +734,10 @@ public final class JourneyScreen extends AnimatedQuestScreen {
         advanceMotion();
         backdrop(graphics, BACKGROUND);
         drawBackdrop(graphics);
-        graphics.fillGradient(0, 0, width, top() + 18, 0xBF292532, 0x00292532);
-        graphics.fillGradient(0, bottom() - 22, width, height, 0x00202530, 0x88202530);
-        icon(graphics, "header", "guide", 13, 12, 20, 0xFFF1D9A8);
+        int chrome = JournalOverlayArt.headerColor() & 0xFFFFFF;
+        graphics.fillGradient(0, 0, width, top() + 18, 0xBF000000 | chrome, chrome);
+        graphics.fillGradient(0, bottom() - 22, width, height, chrome, 0x88000000 | chrome);
+        icon(graphics, "header", "guide", 13, 12, 20, JournalOverlayArt.accent());
         text(graphics, "header", title.getString(), 38, 18,
                 width < 420 ? Math.max(20, width - (canStyle() ? editing ? 195 : 135 : 115))
                         : tabsLeft() - 62, 0xFFF5E8CF, false);
@@ -787,20 +805,22 @@ public final class JourneyScreen extends AnimatedQuestScreen {
         graphics.enableScissor(left, y, right, y + 34);
         int first = Math.max(0, (int) Math.floor(tabs.position() / w));
         int end = Math.min(chapters.size(), (int) Math.ceil((tabs.position() + right - left) / w) + 1);
+        int accent = JournalOverlayArt.accent();
+        int accentRgb = accent & 0xFFFFFF;
         for (int i = first; i < end; i++) {
             int x = left + i * w - (int) Math.round(tabs.position());
             if (x >= right || x + w <= left) continue;
             float amount = tabMotions.get(chapters.get(i).id()).eased();
             if (amount > 0) graphics.fillGradient(x + 3, y, x + w - 3, y + 27,
-                    0x00FFE6AE, Math.round(65 * amount) << 24 | 0xFFE6AE);
+                    accentRgb, Math.round(65 * amount) << 24 | accentRgb);
             var tabStyle = appearance(i).get("tab");
             int iconSpace = tabStyle.iconVisible() ? 18 : 0;
             JourneyAppearanceRenderer.icon(graphics, tabStyle, chapterIcon(i), x + 5, y + 8, 14, 14, 0xFFF5E8CF, false);
             JourneyAppearanceRenderer.text(graphics, font, tabStyle, chapters.get(i).name(), x + (w + iconSpace) / 2, y + 10,
-                    w - 14 - iconSpace, i == chapterIndex ? 0xFFFFE6AE : 0xFFD5D1DA, true);
+                    w - 14 - iconSpace, i == chapterIndex ? JournalOverlayArt.titleColor() : 0xFFD5D1DA, true);
             graphics.fill(x + 3, y + 30 - (i == chapterIndex
                             ? Math.clamp(ClientPreferences.get().journeyTabUnderlineHeight, 1, 5) : 1), x + w - 3, y + 30,
-                    i == chapterIndex ? 0xFFF2D29A : PROGRESS_ALPHA << 24 | 0x7C8792);
+                    i == chapterIndex ? accent : PROGRESS_ALPHA << 24 | 0x7C8792);
         }
         graphics.disableScissor();
         icon(graphics, "previous", "back", left - 18, y + 10, 10,
@@ -1078,15 +1098,20 @@ public final class JourneyScreen extends AnimatedQuestScreen {
                 direction < 0 ? tabsLeft() - 18 : tabsRight() + 8, tabsTop() + 10, 10);
     }
     private void cancelPointer() {
-        pendingChapterEvent = "";
-        if (navigationChapter >= 0) timelineX.to(timelineX.position());
-        navigationChapter = -1;
+        cancelPointer(false);
+    }
+    private void cancelPointer(boolean keepChapterMotion) {
+        if (!keepChapterMotion) {
+            pendingChapterEvent = "";
+            if (navigationChapter >= 0) timelineX.to(timelineX.position());
+            navigationChapter = -1;
+        }
         dragging = draggingTabs = draggingTimelineProgress = draggingScrollbar = draggingVerticalScrollbar
                 = closeHeld = appearanceHeld = moved = false;
         pressedQuest = "";
         pressedTab = -1;
         pressedArrow = 0;
-        timelineX.release(false);
+        if (!keepChapterMotion || navigationChapter < 0) timelineX.release(false);
         timelineY.release(false);
         tabs.release(false);
     }
@@ -1141,6 +1166,7 @@ public final class JourneyScreen extends AnimatedQuestScreen {
         if (canEditChapter(chapterIndex)) {
             entries.add(Map.entry("edit_chapter_icon", () -> editChapter("icon")));
             entries.add(Map.entry("edit_chapter_name", () -> editChapter("text")));
+            entries.add(Map.entry("entry_sound", () -> editChapter("sound")));
             entries.add(Map.entry("appearance", this::editAppearance));
             entries.add(Map.entry("tasks", this::chooseTasks));
             entries.add(Map.entry("edit_backgrounds", this::editBackgrounds));
@@ -1160,6 +1186,7 @@ public final class JourneyScreen extends AnimatedQuestScreen {
                     String icon = switch (key) {
                         case "edit_chapter_icon", "edit_backgrounds" -> "item";
                         case "edit_chapter_name", "properties", "appearance" -> "edit";
+                        case "entry_sound" -> "minecraft:note_block";
                         case "connect" -> "visual";
                         case "disconnect" -> "unlink";
                         case "remove_task" -> "delete";
@@ -1186,13 +1213,13 @@ public final class JourneyScreen extends AnimatedQuestScreen {
         if (editing && (pending != null || historyPending != null)) return true;
         if (editing && button == 1 && (inContent(x, y) || inTabs(x, y))) {
             int tab = tabAt(x, y);
-            if (tab >= 0 && tab < chapters.size()) activateChapter(tab);
+            if (tab >= 0 && tab < chapters.size()) selectChapter(tab);
             else if (inContent(x, y) && questAt(x, y).isBlank())
                 activateChapter(chapterAt(x / scale() + timelineX.position()));
             openMenu(x, y); return true;
         }
         if (button != 0) return false;
-        cancelPointer();
+        cancelPointer(inTabs(x, y) && !timelineProgressHit(x, y));
         if (atAppearance(x, y)) { appearanceHeld = true; return true; }
         if (atClose(x, y)) { closeHeld = true; return true; }
         dragX = x; dragY = y;

@@ -1,3 +1,5 @@
+param([switch]$Layers)
+
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Drawing
 $output = Join-Path $PSScriptRoot "../src/main/resources/assets/xero_quest_journal/textures/gui/anecdote_emblem.png"
@@ -24,12 +26,21 @@ function Points([single[]]$values) {
     }
     return ,([Drawing.PointF[]]$result)
 }
+function SaveLayer([string]$name) {
+    if (!$Layers) { return }
+    $layerOutput = Join-Path (Split-Path $output) "anecdote_emblem_$name.png"
+    $image.Save($layerOutput, [Drawing.Imaging.ImageFormat]::Png)
+    $graphics.Clear([Drawing.Color]::Transparent)
+    Write-Output "Created anecdote emblem layer: $layerOutput"
+}
 try {
     $graphics.FillEllipse((Brush "#AC7246"), 22, 15, 212, 224)
     $graphics.DrawEllipse((Pen "#DCA362" 3), 28, 21, 200, 212)
     $dashes = Pen "#F1C78C" 2
     $dashes.DashPattern = [single[]]@(1, 3)
     $graphics.DrawEllipse($dashes, 37, 30, 182, 194)
+    SaveLayer "base"
+
     $book = [Drawing.Drawing2D.GraphicsPath]::new()
     $resources.Add($book)
     $book.AddLines((Points @(34, 52, 107, 52, 128, 61, 149, 52, 222, 52, 222, 207, 149, 207, 128, 214, 107, 207, 34, 207)))
@@ -44,6 +55,8 @@ try {
         $graphics.DrawLine((Pen "#E9D2A4" 5), 152, $lineY, 195, $lineY)
     }
     $graphics.DrawLines((Pen "#E9D2A4" 4), (Points @(54, 75, 98, 75, 108, 81)))
+    SaveLayer "book"
+
     # A warm wax seal and a green keepsake card give the book a distinct silhouette.
     $graphics.FillEllipse((Brush "#FFAB57"), 35, 109, 94, 91)
     $graphics.DrawEllipse((Pen "#BB703B" 6), 35, 109, 94, 91)
@@ -53,6 +66,8 @@ try {
     $graphics.DrawArc((Pen "#FFF2D8" 5), 69, 145, 34, 26, 12, 145)
     $graphics.FillEllipse((Brush "#FFF0CA"), 43, 92, 24, 23)
     $graphics.FillEllipse((Brush "#D58D4A"), 48, 97, 14, 13)
+    SaveLayer "stamp"
+
     $card = Points @(151, 111, 233, 137, 218, 192, 139, 168)
     $graphics.FillPolygon((Brush "#A8B173"), $card)
     $graphics.DrawPolygon((Pen "#7B884F" 5), $card)
@@ -65,10 +80,14 @@ try {
     $graphics.FillPath((Brush "#FF9751"), $heart)
     $graphics.DrawPath((Pen "#FFF1D1" 4), $heart)
     $graphics.DrawLine((Pen "#FFD1A0" 2), 180, 161, 181, 180)
-    $image.Save($output, [Drawing.Imaging.ImageFormat]::Png)
+    if ($Layers) {
+        SaveLayer "sticker"
+    } else {
+        $image.Save($output, [Drawing.Imaging.ImageFormat]::Png)
+        Write-Output "Created transparent anecdote book emblem: $output"
+    }
 } finally {
     foreach ($resource in $resources) { $resource.Dispose() }
     $graphics.Dispose()
     $image.Dispose()
 }
-Write-Output "Created transparent anecdote book emblem: $output"

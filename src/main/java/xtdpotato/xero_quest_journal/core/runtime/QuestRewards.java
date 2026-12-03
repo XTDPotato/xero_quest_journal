@@ -105,7 +105,8 @@ public final class QuestRewards {
                 .toList();
         if (eligible.isEmpty()) throw new IllegalArgumentException("Loot table has no eligible entries");
         if (table.mode() == LootDefinition.Mode.CHOICE) {
-            List<QuestDefinition.Reward> choices = eligible.stream().map(LootDefinition.Entry::reward).toList();
+            var random = player == null ? net.minecraft.util.RandomSource.create() : player.getRandom();
+            List<QuestDefinition.Reward> choices = eligible.stream().map(entry -> entry.reward(random)).toList();
             var encoded = new com.google.gson.JsonObject();
             encoded.addProperty("title", table.choiceTitle());
             encoded.addProperty("displayIcon", table.displayIcon());
@@ -129,7 +130,7 @@ public final class QuestRewards {
                 if (pick < entry.weight()) { selected = entry; break; }
                 pick -= entry.weight();
             }
-            result.add(selected.reward());
+            result.add(selected.reward(player == null ? net.minecraft.util.RandomSource.create() : player.getRandom()));
             if (table.mode() != LootDefinition.Mode.RANDOM_WITH_REPLACEMENT) pool.remove(selected);
         }
         return result;

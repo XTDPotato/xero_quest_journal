@@ -30,22 +30,27 @@ public final class QuestConditionEvents {
     public static void pickup(ItemEntityPickupEvent.Post event) {
         if (!(event.getPlayer() instanceof ServerPlayer player)) return;
         int count = event.getOriginalStack().getCount() - event.getCurrentStack().getCount();
-        acquired(player, event.getOriginalStack(), count);
+        acquiredByEvent(player, event.getOriginalStack(), count);
     }
     @SubscribeEvent
     public static void crafted(PlayerEvent.ItemCraftedEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player) acquired(player, event.getCrafting(), event.getCrafting().getCount());
+        if (event.getEntity() instanceof ServerPlayer player) acquiredByEvent(player, event.getCrafting(), event.getCrafting().getCount());
     }
     @SubscribeEvent
     public static void smelted(PlayerEvent.ItemSmeltedEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player) acquired(player, event.getSmelting(), event.getSmelting().getCount());
+        if (event.getEntity() instanceof ServerPlayer player) acquiredByEvent(player, event.getSmelting(), event.getSmelting().getCount());
     }
-    private static void acquired(ServerPlayer player, ItemStack stack, int count) {
-        if (count > 0) {
-            QuestCarriedInventory.invalidate(player);
-            QuestConditions.recordItemAcquired(player, stack, count);
-            notifyPickupObjective(player, stack, count);
-        }
+
+    private static void acquiredByEvent(ServerPlayer player, ItemStack stack, int count) {
+        if (count <= 0 || stack.isEmpty()) return;
+        QuestInventoryAcquisition.reported(player, stack, count);
+        acquired(player, stack, count);
+    }
+
+    static void acquired(ServerPlayer player, ItemStack stack, int count) {
+        QuestCarriedInventory.invalidate(player);
+        QuestConditions.recordItemAcquired(player, stack, count);
+        notifyPickupObjective(player, stack, count);
     }
 
     private static void notifyPickupObjective(ServerPlayer player, ItemStack stack, int count) {

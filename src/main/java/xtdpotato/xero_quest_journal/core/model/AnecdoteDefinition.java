@@ -40,7 +40,7 @@ public record AnecdoteDefinition(String id, String title, String cardText, Strin
         cardLayout = cardLayout == null ? AnecdoteCardLayout.defaults() : cardLayout;
         rewardLayout = rewardLayout == null ? AnecdoteRewardLayout.defaults() : rewardLayout;
         rewards = rewards == null || rewards.isEmpty()
-                ? List.of(new QuestDefinition.Reward("item", "minecraft:diamond", 50, "legendary", ""))
+                ? defaultRewards()
                 : List.copyOf(rewards);
         if (!id.matches("[a-z0-9_.-]{1,64}") || title.isBlank() || cardText.isBlank()
                 || icon.length() > 2048 || heading.length() > 256 || records.size() > MAX_RECORDS
@@ -82,7 +82,11 @@ public record AnecdoteDefinition(String id, String title, String cardText, Strin
                               List<Record> records, boolean defaultDiscovered,
                               boolean hideWhenLocked, int order) {
         this(id, title, cardText, icon, heading, records, defaultDiscovered, hideWhenLocked, order,
-                List.of(new QuestDefinition.Reward("item", "minecraft:diamond", 50, "legendary", "")));
+                defaultRewards());
+    }
+
+    public static List<QuestDefinition.Reward> defaultRewards() {
+        return List.of(new QuestDefinition.Reward("levels", "", 40));
     }
 
     private static String clean(String value, int maximum) {

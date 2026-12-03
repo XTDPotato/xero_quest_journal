@@ -3,10 +3,30 @@ package xtdpotato.xero_quest_journal.core.runtime;
 import net.minecraft.server.level.ServerPlayer;
 import xtdpotato.xero_quest_journal.core.io.QuestRepository;
 import xtdpotato.xero_quest_journal.core.model.QuestDefinition;
+import xtdpotato.xero_quest_journal.core.model.QuestFocusSeries;
 
-/** A player may focus one group; the group's active quest is its current HUD target. */
+/** A player may focus one quest series and follow its available tasks in order. */
 public final class QuestFocus {
+    private static long seriesRevision = Long.MIN_VALUE;
+    private static QuestFocusSeries series;
+
     private QuestFocus() {}
+
+    private static QuestFocusSeries series() {
+        long revision = QuestRepository.revision();
+        if (revision != seriesRevision) {
+            series = new QuestFocusSeries(QuestRepository.all(), QuestRepository::groupOf);
+            seriesRevision = revision;
+        }
+        return series;
+    }
+
+    private static boolean validScope(String scope) {
+        String root = QuestFocusSeries.rootTask(scope);
+        if (!root.isEmpty()) return QuestRepository.find(root) != null
+                && QuestRepository.groupOf(root).isEmpty() && series().hasSuccessors(root);
+        return QuestRepository.groups().stream().anyMatch(group -> group.id().equals(scope) && group.focusAvailable());
+    }
 
     public static String group(ServerPlayer player) {
         var data = QuestProgressData.get(player.server);
@@ -24,10 +44,7 @@ public final class QuestFocus {
                 }
             }
         }
-        String validatedGroupId = groupId;
-        boolean valid = QuestRepository.groups().stream()
-                .anyMatch(value -> value.id().equals(validatedGroupId) && value.focusAvailable());
-        if (!groupId.isBlank() && !valid) {
+        if (!groupId.isBlank() && !validScope(groupId)) {
             data.focusGroup(player.getUUID(), "");
             data.focused(player.getUUID(), "");
             return "";
@@ -40,24 +57,19 @@ public final class QuestFocus {
         String groupId = group(player);
         if (groupId.isBlank()) return "";
         String id = data.focused(player.getUUID());
-        QuestDefinition quest = QuestRepository.find(id);
-        if (!eligible(player, groupId, quest)) {
-            quest = firstEligible(player, groupId);
-            id = quest == null ? "" : quest.id();
-            data.focused(player.getUUID(), id);
-        }
-        return id;
+        if (eligible(player, groupId, QuestRepository.find(id))) return id;
+        return advance(player, groupId, id);
     }
 
     public static boolean allows(ServerPlayer player, QuestDefinition quest) {
         String groupId = group(player);
         if (groupId.isBlank()) return true;
-        return QuestRepository.groupOf(quest.id()).equals(groupId) && current(player).equals(quest.id());
+        return current(player).equals(quest.id());
     }
 
     public static boolean allowsReward(ServerPlayer player, QuestDefinition quest) {
         String groupId = group(player);
-        return groupId.isBlank() || QuestRepository.groupOf(quest.id()).equals(groupId);
+        return groupId.isBlank() || series().tasks(groupId).contains(quest.id());
     }
 
     public static String toggle(ServerPlayer player, String groupId) {
@@ -68,10 +80,8 @@ public final class QuestFocus {
             data.focused(player.getUUID(), "");
             return "focus_off";
         }
-        var definition = QuestRepository.groups().stream()
-                .filter(group -> group.id().equals(groupId)).findFirst().orElse(null);
-        if (definition == null) return "missing";
-        if (!definition.focusAvailable()) return "focus_unavailable";
+        if (!currentGroup.isBlank()) return "focus_active";
+        if (!validScope(groupId)) return "focus_unavailable";
         QuestDefinition first = firstEligible(player, groupId);
         if (first == null) return "locked";
         data.focusGroup(player.getUUID(), groupId);
@@ -81,7 +91,7 @@ public final class QuestFocus {
 
     public static String select(ServerPlayer player, QuestDefinition quest) {
         String groupId = group(player);
-        if (groupId.isBlank() || !QuestRepository.groupOf(quest.id()).equals(groupId)) return "focus_active";
+        if (!series().tasks(groupId).contains(quest.id())) return "focus_active";
         if (!eligible(player, groupId, quest)) return "locked";
         var data = QuestProgressData.get(player.server);
         data.focused(player.getUUID(), quest.id());
@@ -91,24 +101,27 @@ public final class QuestFocus {
     public static void advance(ServerPlayer player, String completedId) {
         String groupId = group(player);
         if (groupId.isBlank()) return;
-        QuestDefinition first = QuestRepository.find(completedId) == null ? null
-                : QuestRepository.all().stream()
-                .filter(quest -> quest.parents().contains(completedId))
+        advance(player, groupId, completedId);
+    }
+
+    private static String advance(ServerPlayer player, String groupId, String previousId) {
+        QuestDefinition first = series().successors(previousId).stream().map(QuestRepository::find)
                 .filter(quest -> eligible(player, groupId, quest)).findFirst().orElse(null);
         if (first == null) first = firstEligible(player, groupId);
-        var data = QuestProgressData.get(player.server);
-        String id = first == null ? "" : first.id();
-        data.focused(player.getUUID(), id);
+        // Retain the cursor while no task is available so a later unlock can resume the chain.
+        if (first == null) return "";
+        QuestProgressData.get(player.server).focused(player.getUUID(), first.id());
+        return first.id();
     }
 
     private static QuestDefinition firstEligible(ServerPlayer player, String groupId) {
-        return QuestRepository.all().stream()
+        return series().tasks(groupId).stream().map(QuestRepository::find)
                 .filter(quest -> eligible(player, groupId, quest))
                 .findFirst().orElse(null);
     }
 
     private static boolean eligible(ServerPlayer player, String groupId, QuestDefinition quest) {
-        if (quest == null || !QuestRepository.groupOf(quest.id()).equals(groupId)) return false;
+        if (quest == null || !series().tasks(groupId).contains(quest.id())) return false;
         var data = QuestProgressData.get(player.server);
         return quest.trackable() && data.entry(player.getUUID(), quest) == null
                 && QuestRuntime.unlocked(data, player, quest)

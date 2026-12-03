@@ -19,9 +19,13 @@ public final class QuestJourneyNetwork {
     private QuestJourneyNetwork() {}
 
     public record Draft(List<String> quests, JourneyTimeline timeline, List<JourneyBackdrop> backgrounds,
-                        String name, String icon, JourneyAppearance appearance) {
+                        String name, String icon, JourneyAppearance appearance, String entrySound) {
         public Draft(List<String> quests, JourneyTimeline timeline, List<JourneyBackdrop> backgrounds) {
             this(quests, timeline, backgrounds, null, null, null);
+        }
+        public Draft(List<String> quests, JourneyTimeline timeline, List<JourneyBackdrop> backgrounds,
+                     String name, String icon, JourneyAppearance appearance) {
+            this(quests, timeline, backgrounds, name, icon, appearance, null);
         }
         public Draft {
             quests = List.copyOf(quests);
@@ -30,7 +34,9 @@ public final class QuestJourneyNetwork {
                     || backgrounds.size() > 128 || timeline == null
                     || name != null && (name.isBlank() || name.length() > 128)
                     || icon != null && (icon.length() > 2048 || !icon.isBlank()
-                    && (ResourceLocation.tryParse(icon) == null || icon.contains(".."))))
+                    && (ResourceLocation.tryParse(icon) == null || icon.contains("..")))
+                    || entrySound != null && !entrySound.isEmpty()
+                    && (entrySound.length() > 256 || ResourceLocation.tryParse(entrySound) == null))
                 throw new IllegalArgumentException("Invalid journey draft");
         }
     }

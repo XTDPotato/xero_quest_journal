@@ -38,13 +38,14 @@ final class MailDecor {
         diamond(g, (x + right) / 2, y, 2, color);
     }
     static void frame(GuiGraphics g, int x, int y, int w, int h, boolean light) {
-        int border = light ? 0xFFFFEAD2 : 0xFF656873;
-        g.fill(x, y, x + w, y + h, light ? 0xFFFFFFFC : 0xFF424A5C);
+        int border = light ? 0xFFFFEAD2 : JournalOverlayArt.edgeColor();
+        g.fill(x, y, x + w, y + h, light ? 0xFFFFFFFC : JournalOverlayArt.panelColor());
         g.renderOutline(x, y, w, h, border);
         g.renderOutline(x + 4, y + 4, w - 8, h - 8, border);
-        JournalNavButton.drawIcon(g, "mail_corner", x - 3, y - 3, 16, 0xFFFFD996);
-        JournalNavButton.drawIcon(g, "mail_corner_tr", x + w - 13, y - 3, 16, 0xFFFFD996);
-        JournalNavButton.drawIcon(g, "mail_corner_bl", x - 3, y + h - 13, 16, 0xFFFFD996);
-        JournalNavButton.drawIcon(g, "mail_corner_br", x + w - 13, y + h - 13, 16, 0xFFFFD996);
+        int accent = JournalOverlayArt.accent();
+        JournalNavButton.drawIcon(g, "mail_corner", x - 3, y - 3, 16, accent);
+        JournalNavButton.drawIcon(g, "mail_corner_tr", x + w - 13, y - 3, 16, accent);
+        JournalNavButton.drawIcon(g, "mail_corner_bl", x - 3, y + h - 13, 16, accent);
+        JournalNavButton.drawIcon(g, "mail_corner_br", x + w - 13, y + h - 13, 16, accent);
     }
 }

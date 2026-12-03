@@ -9,10 +9,12 @@ import net.minecraft.network.chat.Component;
 final class QuestReiShortcutScreen extends AnimatedQuestScreen {
     private final Screen parent;
     private final ButtonStyleSheet styles = ButtonStyleSheet.load();
+    private final java.util.Map<String, Boolean> draft = new java.util.LinkedHashMap<>();
     private String error = "";
     QuestReiShortcutScreen(Screen parent) {
         super(Component.translatable("screen.xero_quest_journal.rei.title"));
         this.parent = parent;
+        if (parent instanceof QuestConfigScreen settings) draft.putAll(settings.draft().rei);
     }
     private static Component text(String key) {
         return Component.translatable("screen.xero_quest_journal.rei." + key);
@@ -23,18 +25,29 @@ final class QuestReiShortcutScreen extends AnimatedQuestScreen {
         int right = Math.min(width - 16, left + 620);
         int row = Math.max(32, height / 4);
         addRenderableWidget(Checkbox.builder(text("task"), font).pos(left, row)
-                .selected(QuestReiShortcuts.contains("task"))
+                .selected(draft.getOrDefault("task", QuestReiShortcuts.contains("task")))
                 .onValueChange((box, enabled) -> change("task", enabled)).build());
         addRenderableWidget(Checkbox.builder(text("mail"), font).pos(left, row + 38)
-                .selected(QuestReiShortcuts.contains("mail"))
+                .selected(draft.getOrDefault("mail", QuestReiShortcuts.contains("mail")))
                 .onValueChange((box, enabled) -> change("mail", enabled)).build());
-        addRenderableWidget(new StyledButton(right - 72, height - 31, 60, 23,
-                Component.translatable("gui.done"), ignored -> onClose(),
-                styles, "rei-shortcuts-done"));
+        addRenderableWidget(QuestSettingsIcons.command(right - 72, height - 31, 72,
+                QuestConfigScreen.text("apply"), this::apply, styles, "rei-shortcuts-apply",
+                QuestSettingsIcons.Glyph.SAVE));
+        addRenderableWidget(QuestSettingsIcons.command(right - 150, height - 31, 72,
+                Component.translatable("gui.cancel"), this::onClose, styles, "rei-shortcuts-cancel",
+                QuestSettingsIcons.Glyph.CANCEL));
     }
     private void change(String kind, boolean enabled) {
-        try { QuestReiShortcuts.set(kind, enabled); error = ""; }
-        catch (RuntimeException failure) { error = text("save_failed").getString(); init(); }
+        draft.put(kind, enabled);
+    }
+    private void apply() {
+        try {
+            if (parent instanceof QuestConfigScreen settings) {
+                settings.draft().rei.putAll(draft);
+                settings.markChanged();
+            } else draft.forEach(QuestReiShortcuts::set);
+            closeTo(parent);
+        } catch (RuntimeException failure) { error = text("save_failed").getString(); }
     }
     @Override protected void renderContents(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
         backdrop(graphics, 0xFF171C22);

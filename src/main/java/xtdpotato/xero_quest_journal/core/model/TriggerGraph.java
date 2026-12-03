@@ -13,7 +13,7 @@ public record TriggerGraph(List<Node> nodes, List<Edge> edges) {
             "chapter_switch_after", "chapter_switch_before");
     public static final List<String> CONTROL_EVENTS = List.of("click", "hover", "press", "release", "hold");
     public static final List<String> ACTIONS = List.of("complete", "advance_step", "activate", "unlock", "lock",
-            "set_task_property", "discover_anecdote", "complete_anecdote", "command",
+            "set_task_property", "discover_anecdote", "complete_anecdote", "unlock_guide_note", "command",
             "set_property", "reset_property",
             "set_theme", "set_overview_background", "set_hot_event_background", "reward", "kubejs_call", "kubejs_script", "set_variable",
             "set_context", "end", "context");
@@ -36,7 +36,7 @@ public record TriggerGraph(List<Node> nodes, List<Edge> edges) {
                     || !List.of("event", "js", "variable", "context", "complete", "advance_step", "activate",
                     "unlock", "lock", "reset_property",
                     "set_theme", "set_overview_background", "set_hot_event_background", "reward", "kubejs_call", "kubejs_script", "set_property",
-                    "set_task_property", "discover_anecdote", "complete_anecdote",
+                    "set_task_property", "discover_anecdote", "complete_anecdote", "unlock_guide_note",
                     "set_variable", "calculate_variable", "command", "end",
                     "set_context", "delay",
                     "mail_send", "mail_check", "mail_delete", "mail_set_property", "mail_lock_task", "mail_unlock_task",
@@ -73,6 +73,8 @@ public record TriggerGraph(List<Node> nodes, List<Edge> edges) {
             if (type.equals("discover_anecdote")
                     && data.getOrDefault("target", "").length() > 64)
                 throw new IllegalArgumentException("Invalid anecdote target");
+            if (type.equals("unlock_guide_note") && !data.getOrDefault("target", "").matches("[a-z0-9_]{0,64}"))
+                throw new IllegalArgumentException("Invalid guide note target");
             if (type.equals("complete_anecdote") && (data.getOrDefault("entry", "").length() > 64
                     || data.getOrDefault("record", "").length() > 64))
                 throw new IllegalArgumentException("Invalid anecdote record target");

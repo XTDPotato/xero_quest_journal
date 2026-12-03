@@ -4,6 +4,8 @@
 
 ## Installable Targets
 
+The `0.2.8-neoforge.1` prerelease ships a Minecraft 1.21.1 NeoForge JAR. See the [prerelease notes](../releases/0.2.8-neoforge.1.md). The table below lists the stable `0.2.7` targets.
+
 | Minecraft | Loader tested in project | Java |
 | --- | --- | --- |
 | 1.20.1 | Forge 47.3.0 | 17 |

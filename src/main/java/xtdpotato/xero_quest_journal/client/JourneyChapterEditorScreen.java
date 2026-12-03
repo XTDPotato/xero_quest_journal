@@ -4,6 +4,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import xtdpotato.xero_quest_journal.core.model.JourneyAppearance;
 import xtdpotato.xero_quest_journal.core.network.QuestCatalog;
 import xtdpotato.xero_quest_journal.core.network.QuestJourneyNetwork;
@@ -18,7 +19,7 @@ final class JourneyChapterEditorScreen extends AnimatedQuestScreen {
     private final List<String> members;
     private final Consumer<QuestJourneyNetwork.Draft> saved;
     private final String initialPart;
-    private String name, icon, error = "";
+    private String name, icon, entrySound, error = "";
     private JourneyAppearance appearance;
 
     JourneyChapterEditorScreen(Screen parent, QuestCatalog.Chapter chapter, List<String> members,
@@ -26,6 +27,7 @@ final class JourneyChapterEditorScreen extends AnimatedQuestScreen {
         super(text("edit_chapter"));
         this.parent = parent; this.chapter = chapter; this.members = members; this.saved = saved;
         initialPart = part; name = chapter.name(); icon = chapter.icon(); appearance = chapter.journeyAppearance();
+        entrySound = chapter.entrySound();
     }
     private static Component text(String key) {
         return Component.translatable("screen.xero_quest_journal.journey." + key);
@@ -44,7 +46,25 @@ final class JourneyChapterEditorScreen extends AnimatedQuestScreen {
         addRenderableWidget(new EditorIconButton(x + w - 24, 114, text("choose_icon"),
                 () -> minecraft.setScreen(QuestScreen.pickResource(this, icon, false, value -> icon = value)),
                 styles, "journey-chapter-icon", "choose"));
-        addRenderableWidget(new StyledButton(x, 155, w, 22, text("appearance"), ignored ->
+        var soundInput = new EditBox(font, x, 156, w, 20, text("entry_sound"));
+        soundInput.setMaxLength(256);
+        soundInput.setHint(text("entry_sound_none"));
+        soundInput.setValue(entrySound);
+        soundInput.setResponder(value -> { entrySound = value; error = ""; });
+        addRenderableWidget(soundInput);
+        int soundButtonWidth = (w - 6) / 2;
+        addRenderableWidget(new StyledButton(x, 181, soundButtonWidth, 22, text("entry_sound_choose"), ignored ->
+                minecraft.setScreen(new QuestValuePickerScreen(this, text("entry_sound").getString(), "journey-entry-sound",
+                        () -> minecraft.getSoundManager().getAvailableSounds().stream().sorted()
+                                .map(ResourceLocation::toString).map(id -> new QuestValuePickerScreen.Option(id, id)).toList(),
+                        entrySound, value -> { entrySound = value; error = ""; })),
+                styles, "journey-chapter-sound-picker"));
+        addRenderableWidget(new StyledButton(x + soundButtonWidth + 6, 181, w - soundButtonWidth - 6, 22,
+                text("entry_sound_preview"), ignored -> {
+                    error = JourneyScreen.playEntrySound(minecraft, entrySound.strip())
+                            ? "" : text("entry_sound_invalid").getString();
+                }, styles, "journey-chapter-sound-preview"));
+        addRenderableWidget(new StyledButton(x, 208, w, 22, text("appearance"), ignored ->
                 minecraft.setScreen(new JourneyAppearanceScreen(this, appearance, value -> appearance = value)
                         .chapterContext(new QuestCatalog.Chapter(chapter.id(), name, chapter.description(), icon,
                                 chapter.groupId(), members, chapter.backgrounds(), appearance),
@@ -55,13 +75,26 @@ final class JourneyChapterEditorScreen extends AnimatedQuestScreen {
                 text("save"), ignored -> save(), styles, "journey-chapter-save"));
         addRenderableWidget(new EditorIconButton(width - 38, 9, Component.translatable("screen.xero_quest_journal.close"),
                 this::onClose, styles, "journey-chapter-close", "close"));
-        setInitialFocus(initialPart.equals("icon") ? iconInput : titleInput);
+        setInitialFocus(switch (initialPart) {
+            case "icon" -> iconInput;
+            case "sound" -> soundInput;
+            default -> titleInput;
+        });
     }
     private void save() {
+        String sound = entrySound.strip();
+        if (!sound.equals(chapter.entrySound()) && !sound.isEmpty()) {
+            var id = ResourceLocation.tryParse(sound);
+            if (id == null || minecraft.getSoundManager().getSoundEvent(id) == null) {
+                error = text("entry_sound_invalid").getString();
+                return;
+            }
+            sound = id.toString();
+        }
         try {
             if (!icon.isBlank() && !QuestIcons.valid(icon)) throw new IllegalArgumentException("Missing icon");
             saved.accept(new QuestJourneyNetwork.Draft(members, chapter.timeline(), chapter.backgrounds(),
-                    name.strip(), icon.strip(), appearance));
+                    name.strip(), icon.strip(), appearance, sound.equals(chapter.entrySound()) ? null : sound));
             closeTo(parent);
         } catch (IllegalArgumentException invalid) { error = text("appearance_invalid").getString(); }
     }
@@ -79,6 +112,7 @@ final class JourneyChapterEditorScreen extends AnimatedQuestScreen {
         g.disableScissor();
         g.drawString(font, text("edit_chapter_name"), px, 53, 0xFFBECCD0, false);
         g.drawString(font, text("edit_chapter_icon"), px, 101, 0xFFBECCD0, false);
+        g.drawString(font, text("entry_sound"), px, 143, 0xFFBECCD0, false);
         if (!error.isBlank()) g.drawString(font, error, 14, height - 42, 0xFFFF9E90, false);
         super.renderContents(g, mx, my, delta);
     }

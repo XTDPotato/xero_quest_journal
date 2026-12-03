@@ -9,6 +9,7 @@ import net.minecraft.world.item.Items;
 import xtdpotato.xero_quest_journal.client.*;
 import xtdpotato.xero_quest_journal.core.io.*;
 import xtdpotato.xero_quest_journal.core.model.QuestDefinition.Reward;
+import xtdpotato.xero_quest_journal.core.model.TriggerGraph;
 import xtdpotato.xero_quest_journal.core.runtime.QuestRuntime;
 
 import java.nio.file.Files;
@@ -29,12 +30,15 @@ final class RewardsRegression {
     private static CompletableFuture<Void> languageReload;
     private static QuestScreen journal;
     private static String control;
+    private static QuestTriggerGraphScreen graph;
+    private static List<Reward> customRewards;
 
     static boolean tick(Minecraft game) throws Exception {
         if (--wait > 0) return false;
         switch (stage) {
             case 0 -> {
                 if (game.screen != null) return false;
+                MailBodyEditorRegression.scale(game, 2);
                 game.getLanguageManager().setSelected("zh_cn");
                 game.options.languageCode = "zh_cn";
                 languageReload = game.reloadResourcePacks();
@@ -94,16 +98,30 @@ final class RewardsRegression {
                 context((int) field(journal, "detailsLeft") + 20, 120, control);
                 click(game, menu().stream().filter(b -> b.styleId().equals("context-rewards.edit")).findFirst().orElseThrow());
                 require(game.screen instanceof QuestRewardsScreen, "Reward editor not opened");
+                require(fields(game).isEmpty(), "Reward rows did not open collapsed");
+                click(game, find(game, "rewards-toggle-0"));
+                require(fields(game).size() == 3, "Opening one reward expanded other rows");
+                click(game, find(game, "rewards-expand-all"));
                 require(fields(game).size() == 6, "Editor did not load both rewards and their background fields");
                 fields(game).get(1).setValue("7");
                 click(game, find(game, "rewards-add"));
+                click(game, find(game, "rewards-collapse-all"));
                 click(game, find(game, "rewards-remove-1"));
                 require(((List<?>) field(game.screen, "rewards")).size() == 2, "Delete left a reward draft behind");
+                require(fields(game).isEmpty(), "Collapse all left editable fields");
+                click(game, find(game, "rewards-expand-all"));
                 fields(game).get(3).setValue("minecraft:gold_ingot");
                 fields(game).get(4).setValue("4");
             }
             case 4 -> {
                 capture(game, "rewards-editor");
+                click(game, find(game, "rewards-collapse-all"));
+                var screen = game.screen;
+                int x = (int) invoke(screen, "left") + 12;
+                int top = (int) field(screen, "ROWS_TOP");
+                require(screen.mouseClicked(x, top + 40, 0), "Reward drag grip not clickable");
+                require(screen.mouseDragged(x, top + 9, 0, 0, -31), "Reward row did not drag");
+                require(screen.mouseReleased(x, top + 9, 0), "Reward reorder did not drop");
                 click(game, find(game, "rewards-save"));
             }
             case 5 -> {
@@ -113,9 +131,10 @@ final class RewardsRegression {
                 }
                 require(game.screen == journal, "Editor did not return to task");
                 require(QuestRepository.find(ID).rewards().equals(List.of(
-                        new Reward("item", "minecraft:diamond", 7),
-                        new Reward("item", "minecraft:gold_ingot", 4))), "GUI rewards not saved");
+                        new Reward("item", "minecraft:gold_ingot", 4),
+                        new Reward("item", "minecraft:diamond", 7))), "GUI reward order or edits not saved");
                 game.setScreen(new QuestRewardsScreen(journal, ID));
+                click(game, find(game, "rewards-toggle-0"));
                 fields(game).getFirst().setValue("bad:item");
                 click(game, find(game, "rewards-save"));
             }
@@ -124,7 +143,7 @@ final class RewardsRegression {
                 if (field(game.screen, "pending") != null) return false;
                 require(field(game.screen, "error") != null, "Invalid item not reported");
                 click(game, find(game, "rewards-cancel"));
-                require(QuestRepository.find(ID).rewards().getFirst().item().equals("minecraft:diamond"),
+                require(QuestRepository.find(ID).rewards().getFirst().item().equals("minecraft:gold_ingot"),
                         "Failed draft changed source");
                 game.setScreen(new QuestRewardsScreen(journal, ID));
                 for (int i = 0; i < 20; i++) click(game, find(game, "rewards-add"));
@@ -135,6 +154,7 @@ final class RewardsRegression {
                 game.screen.mouseDragged(left + w + 4, rowsTop, 0, 0, -100);
                 game.screen.mouseReleased(left + w + 4, rowsTop, 0);
                 require((int) field(game.screen, "scroll") == 0, "Scrollbar did not reach first row");
+                click(game, find(game, "rewards-toggle-0"));
                 fields(game).get(1).setValue("15");
                 game.screen.mouseScrolled(left + 30, rowsTop + 12, 0, -1);
                 game.screen.mouseScrolled(left + 30, rowsTop + 12, 0, 1);
@@ -149,15 +169,13 @@ final class RewardsRegression {
             }
             case 7 -> {
                 capture(game, "rewards-journal");
-                game.options.guiScale().set(1);
-                game.resizeDisplay();
+                MailBodyEditorRegression.scale(game, 1);
                 game.setScreen(new QuestRewardsScreen(journal, ID));
             }
             case 8 -> {
-                capture(game, "rewards-editor-wide");
+                capture(game, "rewards-editor-collapsed-1080");
                 game.screen.onClose();
-                game.options.guiScale().set(2);
-                game.resizeDisplay();
+                MailBodyEditorRegression.scale(game, 2);
                 var layout = (LayoutEditorState) field(journal, "layout");
                 control = "test-rewards-preview";
                 layout.elements().put(control, new LayoutEditorState.Element(control, ID, "quest_rewards", "",
@@ -167,6 +185,77 @@ final class RewardsRegression {
             }
             case 9 -> {
                 capture(game, "rewards-preview");
+                openGraph(game, "unlock");
+            }
+            case 10, 15 -> {
+                require(game.screen == graph, "Expected the task action graph");
+                if (!openTaskPicker(game)) return false;
+                require(game.screen instanceof QuestTaskPickerScreen, "Task action did not open picker");
+                require(!find(game, "task-picker-confirm").active, "Empty target can be confirmed");
+                var search = (EditBox) field(game.screen, "search");
+                search.setValue("no_such_target_for_rewards_test");
+                require(((List<?>) field(game.screen, "rows")).isEmpty(), "Search left unrelated groups visible");
+                search.setValue(ID);
+            }
+            case 11, 16 -> {
+                chooseTaskRow(game, true);
+                require(nodeTarget().isEmpty(), "Picker changed graph before confirmation");
+                capture(game, stage == 11 ? "unlock-task-picker-1080" : "complete-task-picker-1080");
+                click(game, find(game, "task-picker-confirm"));
+            }
+            case 12, 17 -> {
+                if (game.screen != graph) return false;
+                require(nodeTarget().equals(ID), "Graph target was not filled in");
+                if (!openTaskPicker(game)) return false;
+                ((EditBox) field(game.screen, "search")).setValue(GROUP + "_json");
+            }
+            case 13, 18 -> {
+                chooseTaskRow(game, false);
+                click(game, find(game, "task-picker-close"));
+            }
+            case 14 -> {
+                if (game.screen != graph) return false;
+                require(nodeTarget().equals(ID), "Cancel changed unlock node target");
+                MailBodyEditorRegression.scale(game, 4);
+                openGraph(game, "complete");
+            }
+            case 19 -> {
+                if (game.screen != graph) return false;
+                require(nodeTarget().equals(ID), "Cancel changed complete node target");
+                game.setScreen(new QuestRewardsScreen(journal, List.of(), "manual",
+                        (result, mode) -> customRewards = result, true));
+            }
+            case 20 -> {
+                click(game, find(game, "rewards-view-mode"));
+                click(game, find(game, "rewards-add"));
+            }
+            case 21 -> {
+                require(((List<?>) field(game.screen, "rewards")).isEmpty(), "Grid add inserted an unconfirmed reward");
+                capture(game, "add-reward-dialog-1080");
+                click(game, find(game, "rewards-dialog-cancel"));
+            }
+            case 22 -> {
+                require(((List<?>) field(game.screen, "rewards")).isEmpty(), "Cancelled grid add left a reward");
+                click(game, find(game, "rewards-add"));
+            }
+            case 23 -> {
+                selectType(game, "complete");
+                click(game, find(game, "rewards-dialog-task-pick"));
+                require(game.screen instanceof QuestTaskPickerScreen, "Reward task picker did not open");
+                ((EditBox) field(game.screen, "search")).setValue(ID);
+            }
+            case 24 -> {
+                chooseTaskRow(game, true);
+                click(game, find(game, "task-picker-confirm"));
+            }
+            case 25 -> {
+                if (!(game.screen instanceof QuestRewardsScreen)) return false;
+                click(game, find(game, "rewards-dialog-apply"));
+            }
+            case 26 -> {
+                click(game, find(game, "rewards-save"));
+                require(customRewards != null && customRewards.equals(List.of(new Reward("complete", ID, 1))),
+                        "Grid reward did not save its selected task");
                 return true;
             }
             default -> throw new AssertionError("Unknown rewards stage");
@@ -174,6 +263,40 @@ final class RewardsRegression {
         stage++;
         wait = 15;
         return false;
+    }
+
+    private static void openGraph(Minecraft game, String type) throws Exception {
+        var node = new TriggerGraph.Node("target_action", type, 80, 80, Map.of());
+        graph = new QuestTriggerGraphScreen(journal, new TriggerGraph(List.of(node), List.of()), value -> {});
+        set(graph, "selected", node.id());
+        game.setScreen(graph);
+    }
+
+    private static String nodeTarget() throws Exception {
+        return ((TriggerGraph.Node) ((List<?>) field(graph, "nodes")).getFirst()).get("target", "");
+    }
+
+    private static boolean openTaskPicker(Minecraft game) {
+        var choose = find(game, "graph-choose");
+        if (choose.getY() + 10 >= graph.height - 42) {
+            graph.mouseScrolled(choose.getX() + 12, graph.height - 70, 0, -5);
+            return false;
+        }
+        click(game, choose);
+        return true;
+    }
+
+    private static void chooseTaskRow(Minecraft game, boolean grouped) throws Exception {
+        var picker = game.screen;
+        int x = (int) invoke(picker, "left") + 64;
+        int y = (int) invoke(picker, "listTop") + (grouped ? 30 : 0) + 10;
+        require(picker.mouseClicked(x, y, 0) && picker.mouseReleased(x, y, 0), "Task row did not accept click");
+        require(game.screen == picker && find(game, "task-picker-confirm").active, "Task row did not select");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void selectType(Minecraft game, String type) {
+        ((StyledChoiceButton<String>) find(game, "rewards-dialog-type")).select(type);
     }
 
     private static void serverChecks(ServerPlayer author) throws Exception {
@@ -284,7 +407,9 @@ final class RewardsRegression {
     private static void click(Minecraft game, StyledButton button) {
         require(button.active, "Button disabled: " + button.styleId());
         var screen = game.screen;
-        require(screen.mouseClicked(button.getX() + button.getWidth() / 2., button.getY() + 10, 0), "Click failed");
+        require(screen.mouseClicked(button.getX() + button.getWidth() / 2., button.getY() + 10, 0),
+                "Click failed: " + button.styleId() + " at " + button.getX() + "," + button.getY()
+                        + " in " + screen.width + "x" + screen.height);
         screen.mouseReleased(button.getX() + button.getWidth() / 2., button.getY() + 10, 0);
     }
     private static Object field(Object target, String name) throws Exception {
@@ -306,6 +431,7 @@ final class RewardsRegression {
         Path output = Path.of("..", "build", "verification");
         Files.createDirectories(output);
         try (var image = Screenshot.takeScreenshot(game.getMainRenderTarget())) {
+            require(image.getWidth() == 1920 && image.getHeight() == 1080, "Unexpected framebuffer size");
             image.writeToFile(output.resolve(name + ".png"));
         }
     }

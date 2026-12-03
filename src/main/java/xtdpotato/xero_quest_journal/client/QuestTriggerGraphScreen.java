@@ -1072,12 +1072,12 @@ public final class QuestTriggerGraphScreen extends AnimatedQuestScreen {
             field("quest", "target", node.get("target", ""), y);
             button(x, y + 38, w, null, "choose", () -> minecraft.setScreen(new QuestTaskPickerScreen(this,
                     node.get("target", ""), "", true,
-                    ids -> { if (!ids.isEmpty()) update("target", ids.getFirst()); })));
+                    ids -> { if (!ids.isEmpty()) update("target", ids.getFirst()); }).singleSelectionOnly()));
         } else if (node.type().equals("set_task_property")) {
             field("quest", "target", node.get("target", ""), y);
             button(x, y + 38, w, null, "choose", () -> minecraft.setScreen(new QuestTaskPickerScreen(this,
                     node.get("target", ""), "", true,
-                    ids -> { if (!ids.isEmpty()) { update("target", ids.getFirst()); init(); } })));
+                    ids -> { if (!ids.isEmpty()) { update("target", ids.getFirst()); init(); } }).singleSelectionOnly()));
             String property = node.get("property", "hidden");
             addRenderableWidget(new StyledChoiceButton<>(x, y + 66, w, 20, text("property"),
                     List.of("unlocked", "hideWhenLocked", "hidden", "triggersEnabled"), property,
@@ -1099,6 +1099,8 @@ public final class QuestTriggerGraphScreen extends AnimatedQuestScreen {
                 labels.add(new Label(text("default").copy().append(": ")
                         .append(text("task_property.value." + defaultValue)), x, y + 120));
             }
+        } else if (node.type().equals("unlock_guide_note")) {
+            field("field.guide_note_id", "target", node.get("target", ""), y, 64);
         } else if (node.type().equals("discover_anecdote")) {
             var anecdotes = xtdpotato.xero_quest_journal.client.AnecdoteClientState.snapshot().entries();
             if (!anecdotes.isEmpty()) {
@@ -1302,7 +1304,7 @@ public final class QuestTriggerGraphScreen extends AnimatedQuestScreen {
                 field("quest", "target", node.get("target", ""), y);
                 button(x, y + 38, w, null, "choose", () -> minecraft.setScreen(new QuestTaskPickerScreen(this,
                         node.get("target", ""), "", true,
-                        ids -> { if (!ids.isEmpty()) { update("target", ids.getFirst()); init(); } })));
+                        ids -> { if (!ids.isEmpty()) { update("target", ids.getFirst()); init(); } }).singleSelectionOnly()));
                 y += 28;
             } else {
                 field("mail.id", "mailId", node.get("mailId", ""), y);

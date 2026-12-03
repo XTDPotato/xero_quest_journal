@@ -32,8 +32,8 @@ public final class AnecdoteRuntime {
             java.util.List<AnecdoteSnapshot.Completed> ordered, int page) {
         String id = xtdpotato.xero_quest_journal.core.model.AnecdoteRewardPage.batchId(ordered, page);
         var source = AnecdoteStore.find(ordered.get(page * 10 + 9).entryId());
-        var rewards = source == null ? java.util.List.of(new xtdpotato.xero_quest_journal.core.model.QuestDefinition.Reward(
-                "item", "minecraft:diamond", 50)) : source.rewards();
+        var rewards = source == null
+                ? xtdpotato.xero_quest_journal.core.model.AnecdoteDefinition.defaultRewards() : source.rewards();
         return new xtdpotato.xero_quest_journal.core.model.QuestDefinition(id, "Anecdote reward", "", "world", "",
                 false, false, 0, null, "", "", "", id, java.util.List.of(), java.util.List.of(), rewards, "manual");
     }

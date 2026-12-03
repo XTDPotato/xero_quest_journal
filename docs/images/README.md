@@ -1,6 +1,12 @@
 # 项目截图索引
 
-[中文图鉴](../interface-gallery.md) | [English gallery](../en/interface-gallery.md) · [双语文档中心](../README.md)
+[新版 NeoForge 1080p 图鉴](../current-gallery.md) · [双语文档中心](../README.md)
+
+## 0.2.8-neoforge.1
+
+新版图鉴覆盖玩家界面、六页设置、动画时间轴、邮箱和作者工具。原图均由 Minecraft 1.21.1 NeoForge 客户端以 1920×1080 拍摄，保存在 `neoforge-0.2.8/`。
+
+[中文界面参考](../interface-gallery.md) · [English interface reference](../en/interface-gallery.md)
 
 ## 0.2.1 双语截图
 

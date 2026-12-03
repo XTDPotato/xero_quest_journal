@@ -337,10 +337,8 @@ final class MailBannerTrackingRegression {
             double sx = image.getWidth() / (double) width, sy = image.getHeight() / (double) height;
             int interior = image.getPixelRGBA((int) ((width / 2 + .5) * sx), (int) ((y + 3.5) * sy)) & 0xFFFFFF;
             int corner = image.getPixelRGBA((int) ((x + .5) * sx), (int) ((y + .5) * sy)) & 0xFFFFFF;
-            require((interior & 255) >= 254 && (interior >>> 8 & 255) >= 254
-                            && (interior >>> 16 & 255) >= 254
-                            && ((corner & 255) < 254 || (corner >>> 8 & 255) < 254 || (corner >>> 16 & 255) < 254),
-                    "Status toast is not an opaque white capsule: interior=" + Integer.toHexString(interior)
+            require(interior == 0x363E34 && corner != interior && corner != 0x788071,
+                    "Status toast lost its dark surface or stepped corner: interior=" + Integer.toHexString(interior)
                             + ", corner=" + Integer.toHexString(corner));
         }
     }

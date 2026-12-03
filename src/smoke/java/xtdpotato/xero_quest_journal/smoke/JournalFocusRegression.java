@@ -31,6 +31,8 @@ final class JournalFocusRegression {
     private static int stage, wait;
     private static CompletableFuture<Void> work;
     private static boolean motion;
+    private static boolean capturedStartMotion;
+    private static Screen journal;
 
     static boolean tick(Minecraft game) throws Exception {
         if (--wait > 0) return false;
@@ -58,11 +60,12 @@ final class JournalFocusRegression {
             }
             case 2 -> {
                 if (ClientQuestDefinitions.find(A) == null || !ClientQuestProgress.focusedId().equals(A)) return false;
-                if (!ActiveListRegression.tick(game)) return false;
+                if (!ActiveListRegression.tick(game, true)) return false;
                 open(game, A);
             }
             case 3 -> {
                 require(find(game, "focus").active, "Focus switch disabled");
+                checkFooter(game);
                 require(row(game, A).accent().equals("gold"), "Main group accent missing");
                 require(row(game, A).trackingStyle().equals("main"), "Main tracking style missing");
                 require((double) invoke(game.screen, "canvasContentScale") > 1.0,
@@ -70,33 +73,164 @@ final class JournalFocusRegression {
                 checkSpringSettle();
                 checkArrow(game, row(game, A));
                 capture(game, "journal-focus-desktop");
-                find(game, "focus").onPress();
+                journal = game.screen;
+                ClientPreferences.get().reducedMotion = false;
+                click(game, find(game, "focus"));
             }
             case 4 -> {
-                if (!ClientQuestProgress.focusedId().isEmpty()) return false;
-                require(ClientQuestProgress.isTracked(B), "Focus exit did not restore tracking");
-                find(game, "focus").onPress();
+                if (((AnimatedQuestScreen) game.screen).inputBlocked()) return false;
+                require(ClientQuestProgress.focusedId().equals(A), "Opening the exit dialog changed focus");
+                require(((Component) field(game.screen, "subject")).getString().contains("The Journey Begins"),
+                        "Stop dialog lost the focused task name");
+                capture(game, "journal-focus-stop-confirm");
+                click(game, find(game, "focus-cancel"));
+                require(((AnimatedQuestScreen) game.screen).isClosing(), "Stop cancel did not fade out");
             }
             case 5 -> {
-                if (!ClientQuestProgress.focusedId().equals(A)) return false;
-                resize(game, 640, 480);
+                if (game.screen != journal) return false;
+                require(ClientQuestProgress.focusedId().equals(A), "Canceling the stop dialog changed focus");
+                click(game, find(game, "focus"));
             }
             case 6 -> {
-                var focus = find(game, "focus");
-                require(focus.getX() >= 0 && focus.getRight() <= game.screen.width
-                        && focus.getBottom() <= game.screen.height, "Small-window focus outside viewport");
-                capture(game, "journal-focus-small");
-                resize(game, 1920, 1080);
-                open(game, B);
+                if (((AnimatedQuestScreen) game.screen).inputBlocked()) return false;
+                click(game, find(game, "focus-confirm"));
+                wait = -1;
             }
             case 7 -> {
+                if (game.screen != journal || field(journal, "actionPending") != null) return false;
+                require(ClientQuestProgress.focusedId().isEmpty(), "Confirmed exit did not stop focus");
+                require(ClientQuestProgress.isTracked(B), "Focus exit did not restore tracking");
+                require(!find(game, "focus").active, "Stop cooldown was skipped");
+                require(field(journal, "actionMessage").equals("focus_off"), "Missing exit toast");
+                click(game, find(game, "focus"));
+                require(game.screen == journal, "Stop cooldown accepted a click");
+                wait = -1;
+            }
+            case 8 -> {
+                var button = find(game, "focus");
+                if (button.active) return false;
+                if (Math.abs(widgetAlpha(button) - .5F) > .001F) return false;
+                capture(game, "journal-focus-off-cooldown");
+            }
+            case 9 -> {
+                if (!find(game, "focus").active) return false;
+                click(game, find(game, "focus"));
+                require(game.screen != journal && ((AnimatedQuestScreen) game.screen).inputBlocked(),
+                        "Start dialog skipped entry animation");
+                wait = -1;
+            }
+            case 10 -> {
+                var dialogAnimation = (AnimatedQuestScreen) game.screen;
+                if (dialogAnimation.inputBlocked()) {
+                    double progress = dialogAnimation.animationPosition();
+                    if (progress >= .35 && progress <= .8 && !capturedStartMotion) {
+                        var offset = AnimatedQuestScreen.class.getDeclaredMethod("screenEntranceOffset", double.class);
+                        offset.setAccessible(true);
+                        var action = find(game, "focus-confirm");
+                        require((float) offset.invoke(dialogAnimation, ((int) invoke(dialogAnimation, "titleTop")) * 1.0) < 0
+                                        && (float) offset.invoke(dialogAnimation, action.getY() + action.getHeight() / 2.0) > 0,
+                                "Focus intro and actions must approach from opposite directions");
+                        capture(game, "journal-focus-start-motion");
+                        capturedStartMotion = true;
+                    }
+                    return false;
+                }
+                checkWingButtons(game);
+                capture(game, "journal-focus-start-confirm");
+                Screen dialog = game.screen;
+                int seriesY = (int) invoke(dialog, "seriesTop") + (int) invoke(dialog, "seriesHeight") / 2;
+                click(game, dialog.width / 2, seriesY);
+                require(game.screen == dialog && !((AnimatedQuestScreen) dialog).isClosing(),
+                        "Clicking the series name dismissed the dialog");
+                dialog.keyPressed(GLFW.GLFW_KEY_ESCAPE, 0, 0);
+                require(((AnimatedQuestScreen) dialog).isClosing(), "Escape did not start fade out");
+            }
+            case 11 -> {
+                if (game.screen != journal) return false;
+                require(ClientQuestProgress.focusGroupId().isEmpty(), "Canceling the start dialog changed focus");
+                click(game, find(game, "focus"));
+            }
+            case 12 -> {
+                if (((AnimatedQuestScreen) game.screen).inputBlocked()) return false;
+                var cancel = find(game, "focus-cancel");
+                click(game, game.screen.width / 2, cancel.getY() + cancel.getHeight() / 2);
+                require(((AnimatedQuestScreen) game.screen).isClosing(), "Center gap did not act as background");
+            }
+            case 13 -> {
+                if (game.screen != journal) return false;
+                require(ClientQuestProgress.focusGroupId().isEmpty() && field(journal, "selectedId").equals(A),
+                        "Background click reached the task screen");
+                game.options.guiScale().set(4);
+                game.resizeDisplay();
+                click(game, find(game, "focus"));
+            }
+            case 14 -> {
+                if (((AnimatedQuestScreen) game.screen).inputBlocked()) return false;
+                checkWingButtons(game);
+                capture(game, "journal-focus-start-compact");
+                var cancel = find(game, "focus-cancel");
+                click(game, 1, cancel.getY() + cancel.getHeight() / 2);
+                require(((AnimatedQuestScreen) game.screen).isClosing(), "Outer edge did not accept cancel");
+            }
+            case 15 -> {
+                if (game.screen != journal) return false;
+                require(ClientQuestProgress.focusGroupId().isEmpty(), "Not Now changed focus");
+                click(game, find(game, "focus"));
+            }
+            case 16 -> {
+                if (((AnimatedQuestScreen) game.screen).inputBlocked()) return false;
+                var confirm = find(game, "focus-confirm");
+                game.screen.setFocused(confirm);
+                confirm.setFocused(true);
+                game.screen.keyPressed(GLFW.GLFW_KEY_ENTER, 0, 0);
+                require(field(journal, "actionPending") == null, "Enter press confirmed before release");
+                game.screen.keyReleased(GLFW.GLFW_KEY_ENTER, 0, 0);
+                require(field(journal, "actionPending") != null, "Enter release did not dispatch focus");
+                wait = -1;
+            }
+            case 17 -> {
+                if (game.screen == journal) throw new AssertionError("Entry transition not rendered");
+                if (!((UiMotion) field(game.screen, "enteringMotion")).settled()) return false;
+                capture(game, "journal-focus-entering");
+                wait = -1;
+            }
+            case 18 -> {
+                if (game.screen != journal || field(journal, "actionPending") != null) return false;
+                require(ClientQuestProgress.focusedId().equals(A), "Confirmed focus did not track the group");
+                require(!find(game, "focus").active, "Start cooldown was skipped");
+                click(game, find(game, "focus"));
+                require(game.screen == journal, "Start cooldown accepted a click");
+                wait = -1;
+            }
+            case 19 -> {
+                var focus = find(game, "focus");
+                if (focus.active || Math.abs(widgetAlpha(focus) - .5F) > .001F) return false;
+                checkFooter(game);
+                require(focus.getX() >= 0 && focus.getRight() <= game.screen.width
+                        && focus.getBottom() <= game.screen.height, "Compact focus outside viewport");
+                capture(game, "journal-focus-on-cooldown");
+            }
+            case 20 -> {
+                if (!find(game, "focus").active) return false;
+                game.options.guiScale().set(2);
+                game.resizeDisplay();
+                open(game, B);
+            }
+            case 21 -> {
                 require(find(game, "focus").active, "Cannot exit focus while browsing another task");
                 require(!find(game, "track").active, "Other task tracking not disabled");
                 capture(game, "journal-focus-other-task");
-                find(game, "focus").onPress();
+                journal = game.screen;
+                click(game, find(game, "focus"));
             }
-            case 8 -> {
-                if (!ClientQuestProgress.focusedId().isEmpty()) return false;
+            case 22 -> {
+                if (((AnimatedQuestScreen) game.screen).inputBlocked()) return false;
+                click(game, find(game, "focus-confirm"));
+            }
+            case 23 -> {
+                if (game.screen != journal || field(journal, "actionPending") != null) return false;
+                require(ClientQuestProgress.focusedId().isEmpty(), "Second confirmed stop failed");
+                ClientPreferences.get().reducedMotion = true;
                 open(game, B);
                 StyledButton track = find(game, "track");
                 require(track.active, "Tracking action unexpectedly disabled");
@@ -123,21 +257,21 @@ final class JournalFocusRegression {
                 update.setAccessible(true);
                 update.invoke(game.screen);
             }
-            case 9 -> {
+            case 24 -> {
                 capture(game, "journal-tracking-settings");
                 ClientPreferences.get().reducedMotion = false;
                 game.setScreen(new Atlas(0));
             }
-            case 10 -> {
+            case 25 -> {
                 checkAtlas(game);
                 capture(game, "journal-tracking-wave-start");
                 game.setScreen(new Atlas(650_000_000L));
             }
-            case 11 -> {
+            case 26 -> {
                 capture(game, "journal-tracking-two-waves");
                 game.setScreen(new Atlas(1_400_000_000L));
             }
-            case 12 -> {
+            case 27 -> {
                 capture(game, "journal-tracking-wave-fade");
                 ClientPreferences.get().reducedMotion = motion;
                 return true;
@@ -145,8 +279,44 @@ final class JournalFocusRegression {
             default -> throw new AssertionError("Unknown journal stage");
         }
         stage++;
-        wait = 15;
+        wait = wait == -1 ? 1 : 15;
         return false;
+    }
+
+    private static void checkDelayedFocus(ServerPlayer player) {
+        String sibling = "journal_focus_sibling", linked = "journal_focus_cross_group";
+        String followup = "journal_focus_followup";
+        var data = QuestProgressData.get(player.server);
+        var model = new QuestFocusSeries(QuestRepository.all(), QuestRepository::groupOf);
+        require(model.tasks("journal_focus_group").containsAll(List.of(A, sibling, linked))
+                        && !model.tasks("journal_focus_group").contains(B)
+                        && model.tasks(QuestFocusSeries.taskScope(B)).equals(java.util.Set.of(B, followup)),
+                "Focus includes unrelated tasks or misses directed links");
+        require(QuestRuntime.trigger(player, linked, "lock", false).equals("locked"),
+                "Could not delay the linked task");
+        require(QuestFocus.toggle(player, "journal_focus_group").equals("focus_on"), "Could not start group focus");
+        String completeA = QuestRuntime.trigger(player, A, "complete", false);
+        require(completeA.equals("completed") && QuestFocus.current(player).equals(sibling),
+                "Focus did not advance through group members: " + completeA + ", " + QuestFocus.current(player));
+        String completeSibling = QuestRuntime.trigger(player, sibling, "complete", false);
+        require(completeSibling.equals("completed"), "Could not complete the sibling: " + completeSibling);
+        require(QuestFocus.current(player).isEmpty() && QuestFocus.group(player).equals("journal_focus_group")
+                        && QuestRuntime.tracked(player).isEmpty() && !QuestFocus.allows(player, QuestRepository.find(B)),
+                "Waiting for a successor lost focus or tracked an unrelated task");
+        QuestEventGraphs.fire(player, "jump", "focus_probe");
+        require(!player.getTags().contains(B), "Unrelated event ran while focus was waiting");
+        require(data.focused(player.getUUID()).equals(sibling)
+                        && QuestRuntime.trigger(player, linked, "unlock", false).equals("unlocked")
+                        && QuestRuntime.tracked(player).equals(List.of(linked))
+                        && QuestRuntime.snapshot(player).get(linked).focused(),
+                "Delayed successor outside the group was not tracked or synced");
+        require(QuestFocus.toggle(player, "journal_focus_group").equals("focus_off"),
+                "Could not stop the cross-group series");
+        require(QuestFocus.toggle(player, QuestFocusSeries.taskScope(B)).equals("focus_on")
+                        && QuestRuntime.tracked(player).equals(List.of(B))
+                        && QuestRuntime.trigger(player, B, "complete", false).equals("completed")
+                        && QuestRuntime.tracked(player).equals(List.of(followup)),
+                "Standalone linked series did not follow its successor");
     }
 
     private static void serverChecks(ServerPlayer player) throws Exception {
@@ -162,7 +332,8 @@ final class JournalFocusRegression {
         preferences.popupAnimationMillis = 100;
         try {
             require(preferences.popupAnimationMillis == 100
-                            && new ClientPreferences().popupAnimationMillis == 100
+                            && new ClientPreferences().popupAnimationMillis == 200
+                            && new xtdpotato.xero_quest_journal.core.QuestConfig.Defaults().uiAnimationMillis == 200
                             && new ClientPreferences().taskToastScalePercent == 33
                             && new ClientPreferences().taskToastIconScalePercent == 33,
                     "Quest notice default settings changed");
@@ -202,6 +373,11 @@ final class JournalFocusRegression {
         Files.writeString(QuestRepository.root().resolve("journal_focus_followup.json"), """
                 {"id":"journal_focus_followup","title":"Follow the Trail","type":"world","trackable":true,
                  "defaultUnlocked":false,"parents":["journal_focus_world"],
+                 "triggers":[{"type":"confirm","item":"","count":1}]}
+                """);
+        Files.writeString(QuestRepository.root().resolve("journal_focus_cross_group.json"), """
+                {"id":"journal_focus_cross_group","title":"A Linked Quest Outside the Group","type":"world",
+                 "trackable":true,"defaultUnlocked":false,"parents":["journal_focus_sibling"],
                  "triggers":[{"type":"confirm","item":"","count":1}]}
                 """);
         for (String id : List.of(A, B)) {
@@ -247,8 +423,11 @@ final class JournalFocusRegression {
                 "Focus/tracking persistence failed");
         require(restored.focused(UUID.randomUUID()).isEmpty(), "Focus leaked between players");
         var other = new ServerPlayer(player.server, player.server.overworld(),
-                new GameProfile(UUID.randomUUID(), "FocusOther"), ClientInformation.createDefault());
+                new GameProfile(UUID.randomUUID(), "FocusOther"), ClientInformation.createDefault()) {
+            @Override public void sendSystemMessage(Component message) {}
+        };
         require(QuestFocus.current(other).isEmpty() && QuestFocus.allows(other, b), "Player focus isolation failed");
+        checkDelayedFocus(other);
         var snapshot = new QuestNetwork.ProgressSnapshotPayload(0, 1, false, QuestRuntime.snapshot(player),
                 QuestRuntime.tracked(player), QuestFocus.group(player));
         var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), player.registryAccess());
@@ -362,6 +541,43 @@ final class JournalFocusRegression {
         GLFW.glfwSetCursorPos(game.getWindow().getWindow(), width - 20, height - 20);
         game.resizeDisplay();
     }
+    private static void click(Minecraft game, StyledButton button) {
+        click(game, button.getX() + button.getWidth() / 2.0, button.getY() + button.getHeight() / 2.0);
+    }
+    private static void click(Minecraft game, double x, double y) {
+        Screen screen = game.screen;
+        screen.mouseClicked(x, y, 0);
+        screen.mouseReleased(x, y, 0);
+    }
+    private static float widgetAlpha(StyledButton button) throws Exception {
+        var alpha = net.minecraft.client.gui.components.AbstractWidget.class.getDeclaredField("alpha");
+        alpha.setAccessible(true);
+        return alpha.getFloat(button);
+    }
+    private static void checkFooter(Minecraft game) {
+        var focus = find(game, "focus");
+        for (String id : List.of("open-journey", "track")) {
+            var button = find(game, id);
+            require(focus.getRight() <= button.getX() || focus.getX() >= button.getRight()
+                            || focus.getBottom() <= button.getY() || focus.getY() >= button.getBottom(),
+                    "Focus overlaps " + id);
+        }
+    }
+    private static void checkWingButtons(Minecraft game) throws Exception {
+        var left = find(game, "focus-cancel");
+        var right = find(game, "focus-confirm");
+        int width = game.screen.width;
+        require(left.getX() == 0 && left.getRight() == width / 3
+                        && right.getX() == width - width / 3 && right.getRight() == width
+                        && left.getY() == right.getY() && left.getBottom() == right.getBottom(),
+                "Start controls did not meet the edges and leave the middle third empty");
+        double scale = game.getWindow().getGuiScale();
+        require(Math.abs(left.getHeight() * scale - 52) <= 2
+                        && Math.abs(left.getBottom() * scale - 940) <= 2,
+                "Start controls changed physical height or position across GUI scales");
+        require(Math.abs((int) invoke(game.screen, "panelWidth") / (double) width - .70) < .01,
+                "Focus board did not span the intended viewport area");
+    }
     private static StyledButton find(Minecraft game, String id) {
         return game.screen.children().stream().filter(StyledButton.class::isInstance).map(StyledButton.class::cast)
                 .filter(b -> b.styleId().equals(id)).findFirst().orElseThrow(() -> new AssertionError("Missing " + id));
@@ -397,6 +613,7 @@ final class JournalFocusRegression {
     private static void capture(Minecraft game, String name) throws Exception {
         Files.createDirectories(Path.of("..", "build", "verification"));
         try (var image = Screenshot.takeScreenshot(game.getMainRenderTarget())) {
+            require(image.getWidth() == 1920 && image.getHeight() == 1080, "Unexpected framebuffer resolution");
             image.writeToFile(Path.of("..", "build", "verification", name + ".png"));
         }
     }

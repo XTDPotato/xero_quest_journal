@@ -77,10 +77,16 @@ public record QuestCatalog(List<QuestDefinition> quests, List<Group> groups, Lis
     }
     public record Chapter(String id, String name, String description, String icon, String groupId,
                           List<String> quests, List<JourneyBackdrop> backgrounds, JourneyAppearance journeyAppearance,
-                          xtdpotato.xero_quest_journal.core.model.JourneyTimeline timeline, String fingerprint) {
+                          xtdpotato.xero_quest_journal.core.model.JourneyTimeline timeline, String fingerprint,
+                          String entrySound) {
         public Chapter(String id, String name, String description, String icon, String groupId,
                        List<String> quests, List<JourneyBackdrop> backgrounds, JourneyAppearance journeyAppearance) {
             this(id, name, description, icon, groupId, quests, backgrounds, journeyAppearance, null, "");
+        }
+        public Chapter(String id, String name, String description, String icon, String groupId,
+                       List<String> quests, List<JourneyBackdrop> backgrounds, JourneyAppearance journeyAppearance,
+                       xtdpotato.xero_quest_journal.core.model.JourneyTimeline timeline, String fingerprint) {
+            this(id, name, description, icon, groupId, quests, backgrounds, journeyAppearance, timeline, fingerprint, "");
         }
         public Chapter {
             quests = List.copyOf(quests);
@@ -88,6 +94,7 @@ public record QuestCatalog(List<QuestDefinition> quests, List<Group> groups, Lis
             journeyAppearance = journeyAppearance == null ? JourneyAppearance.empty() : journeyAppearance;
             timeline = timeline == null ? xtdpotato.xero_quest_journal.core.model.JourneyTimeline.empty() : timeline;
             fingerprint = fingerprint == null ? "" : fingerprint;
+            entrySound = entrySound == null ? "" : entrySound;
         }
 
         public Chapter(String id, String name, String description, String icon, String groupId,
@@ -196,7 +203,7 @@ public record QuestCatalog(List<QuestDefinition> quests, List<Group> groups, Lis
                                 g.recommended(), g.limitedReward(), g.listAccent(), g.focusAvailable())).toList(),
                         QuestRepository.chapters().stream().map(c -> new Chapter(c.id(), c.name(), c.description(),
                                 c.icon(), c.groupId(), c.quests(), c.backgrounds(), c.journeyAppearance(),
-                                c.timeline(), chapterFingerprint(c.file()))).toList(),
+                                c.timeline(), chapterFingerprint(c.file()), c.entrySound())).toList(),
                         QuestRepository.all().stream().collect(Collectors.toMap(QuestDefinition::id,
                                 q -> QuestRepository.groupOf(q.id()))), QuestTemplateStore.all(), QuestTypeStore.all(),
                         xtdpotato.xero_quest_journal.core.HotEventStore.get(), QuestVariableStore.all(),

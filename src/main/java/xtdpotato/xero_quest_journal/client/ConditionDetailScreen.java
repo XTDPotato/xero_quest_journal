@@ -48,12 +48,11 @@ final class ConditionDetailScreen extends AnimatedQuestScreen {
     }
     @Override protected void renderContents(GuiGraphics g, int mx, int my, float delta) {
         int x = left(), y = top(), w = panelWidth(), h = panelHeight();
-        g.fill(x - 2, y - 2, x + w + 2, y + h + 2, 0xFF9BAFCB);
-        g.fill(x, y, x + w, y + h, 0xFF2B303A);
-        g.fill(x, y, x + w, y + 52, 0xFF39465C);
+        JournalOverlayArt.panel(g, x, y, w, h);
+        JournalOverlayArt.header(g, x, y, w, 52);
         QuestIcons.render(g, icon(), x + 18, y + 13, 26);
         g.drawString(font, Component.translatable("screen.xero_quest_journal.conditions.detail." + title),
-                x + 56, y + 17, 0xFFF5D99A, false);
+                x + 56, y + 17, JournalOverlayArt.titleColor(), false);
         int line = conditionTop();
         if (itemCondition()) {
             ItemStack stack = item();

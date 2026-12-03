@@ -39,10 +39,12 @@ public final class QuestRewardPopupScreen extends AnimatedQuestScreen {
     private int detailWidth = 194;
     private int detailHeight;
     private List<FormattedCharSequence> tooltipLines = List.of();
+    private List<FormattedCharSequence> recipeLines = List.of();
     private List<SourceRow> sourceRows = List.of();
     private record Source(Component label, String questId) {}
     private record SourceRow(List<FormattedCharSequence> lines, int height, String questId) {}
     private boolean detailsLoaded;
+    private boolean anecdoteDetail() { return selectedReward != null && parent instanceof AnecdoteRewardsScreen; }
     private double scroll;
     private double targetScroll;
     private boolean dragging;
@@ -50,6 +52,8 @@ public final class QuestRewardPopupScreen extends AnimatedQuestScreen {
     private int pressedReward = -1;
     private double pressX;
     private double pressScroll;
+    private double dismissX, dismissY;
+    private boolean dismissPressed;
     private long lastRenderNanos;
 
     public QuestRewardPopupScreen(Screen parent, String questTitle, List<QuestDefinition.Reward> rewards) {
@@ -84,6 +88,10 @@ public final class QuestRewardPopupScreen extends AnimatedQuestScreen {
         return detailWidth;
     }
     private int panelHeight() {
+        if (anecdoteDetail()) {
+            int limit = Math.min(height - 24, Math.max(DETAIL_TOP + 32, Math.round(height * .72F)));
+            return Math.min(DETAIL_TOP + detailContentHeight() + 12, limit);
+        }
         return Math.min(selectedReward == null ? 228 : DETAIL_TOP + detailContentHeight() + 12, height - 32);
     }
     private int left() { return (width - panelWidth()) / 2; }
@@ -186,7 +194,11 @@ public final class QuestRewardPopupScreen extends AnimatedQuestScreen {
         int desired = 194;
         for (Component line : tooltip) desired = Math.max(desired, font.width(line) + 28);
         for (Source source : sources) desired = Math.max(desired, font.width(source.label()) + 42);
-        detailWidth = Math.max(64, Math.min(Math.min(250, desired), width - 32));
+        if (anecdoteDetail()) {
+            detailWidth = Math.max(64, Math.min(width - 24, Math.clamp(Math.round(width * .30F), 136, 500)));
+        } else {
+            detailWidth = Math.max(64, Math.min(Math.min(250, desired), width - 32));
+        }
         var lines = new ArrayList<FormattedCharSequence>();
         int first = inspectedStack.isEmpty() || !tooltip.isEmpty()
                 && font.split(tooltip.getFirst(), Math.max(1, detailWidth - 76)).size() > 4 ? 0 : 1;
@@ -197,8 +209,10 @@ public final class QuestRewardPopupScreen extends AnimatedQuestScreen {
             detailHeight = tooltipHeight() + 16;
             return;
         }
+        recipeLines = anecdoteDetail() ? font.split(recipeLabel(),
+                Math.max(1, detailWidth - 32 - (recipeViewer.isEmpty() ? 16 : 26))) : List.of();
         var rows = new ArrayList<SourceRow>();
-        int result = tooltipHeight() + SOURCE_GAP;
+        int result = tooltipHeight() + sourceGap();
         if (recipeOpenFailed) result += font.split(text("source_unavailable"), panelWidth() - 32).size() * 11 + 6;
         for (Source source : sources) {
             var wrapped = font.split(source.label(), detailWidth - (source.questId().isEmpty() ? 44 : 54));
@@ -215,6 +229,18 @@ public final class QuestRewardPopupScreen extends AnimatedQuestScreen {
         return viewport(left() + 10, top() + DETAIL_TOP, left() + panelWidth() - 10, top() + panelHeight() - 10);
     }
 
+    private Component recipeLabel() {
+        return recipeViewer.isEmpty() ? text("source_no_viewer") : text("source_open", recipeViewer);
+    }
+
+    private int recipeButtonHeight() {
+        return Math.max(22, recipeLines.size() * (font.lineHeight + 2) + 6);
+    }
+
+    private int sourceGap() {
+        return SOURCE_GAP + recipeButtonHeight() - 22;
+    }
+
     @Override protected Viewport widgetViewport(AbstractWidget widget) {
         return widget == recipeButton ? detailViewport() : null;
     }
@@ -228,6 +254,8 @@ public final class QuestRewardPopupScreen extends AnimatedQuestScreen {
 
     @Override
     protected void init() {
+        if (anecdoteDetail() && (parent.width != width || parent.height != height))
+            parent.resize(minecraft, width, height);
         clearWidgets();
         recipeButton = null;
         if (selectedReward != null && !detailsLoaded) loadDetails(selectedReward);
@@ -238,27 +266,36 @@ public final class QuestRewardPopupScreen extends AnimatedQuestScreen {
         targetScroll = Math.clamp(targetScroll, 0, maxScroll());
         scroll = Math.clamp(scroll, 0, maxScroll());
         pressedReward = -1;
+        dismissPressed = false;
         dragging = scrollbarDragging = false;
         if (selectedReward != null) {
             addRenderableWidget(new StyledButton(x + w - 22, y + 6, 16, 16, Component.literal("\u00d7"),
                     ignored -> onClose(), styles, "reward-popup-close", "toolbar-button"));
-            if (!inspectedStack.isEmpty()) recipeButton = addRenderableWidget(new StyledButton(x + 16, y, w - 32, 22,
-                    recipeViewer.isEmpty() ? text("source_no_viewer") : text("source_open", recipeViewer),
+            if (!inspectedStack.isEmpty()) recipeButton = addRenderableWidget(new StyledButton(
+                    x + 16, y, w - 32, recipeButtonHeight(), recipeLabel(),
                     ignored -> {
                         recipeOpenFailed = !RecipeViewerBridge.openRecipes(inspectedStack);
                         if (recipeOpenFailed) init();
                     }, styles, "reward-source-recipes", "toolbar-button") {
                 @Override protected void renderContent(GuiGraphics graphics, ButtonStyle style, int color) {
-                    graphics.drawString(font, font.plainSubstrByWidth(getMessage().getString(), getWidth() - 30),
-                            getX() + 8, getY() + (height - font.lineHeight) / 2, color, false);
+                    if (recipeLines.isEmpty()) {
+                        graphics.drawString(font, font.plainSubstrByWidth(getMessage().getString(), getWidth() - 30),
+                                getX() + 8, getY() + (height - font.lineHeight) / 2, color, false);
+                    } else {
+                        int step = font.lineHeight + 2;
+                        int lineY = getY() + (height - recipeLines.size() * step + 2) / 2;
+                        for (var line : recipeLines) {
+                            graphics.drawString(font, line, getX() + 8, lineY, color, false);
+                            lineY += step;
+                        }
+                    }
                     if (active) graphics.drawString(font, "\u203a", getRight() - 13,
                             getY() + (height - font.lineHeight) / 2, color, false);
                 }
             });
             if (recipeButton != null) {
                 recipeButton.active = !recipeViewer.isEmpty();
-                recipeButton.setTooltip(Tooltip.create(recipeViewer.isEmpty()
-                        ? text("source_no_viewer") : text("source_open", recipeViewer)));
+                recipeButton.setTooltip(Tooltip.create(recipeLabel()));
             }
             positionRecipeButton();
         } else if (contentWidth() > viewportWidth()) {
@@ -279,11 +316,24 @@ public final class QuestRewardPopupScreen extends AnimatedQuestScreen {
             return;
         }
         int x = left(), y = top(), w = panelWidth(), h = panelHeight();
-        g.fill(x - 2, y - 2, x + w + 2, y + h + 2, ButtonStyle.FRAME_COLOR);
-        g.fill(x, y, x + w, y + h, 0xFF2A2E38);
-        g.fill(x, y, x + w, y + 28, 0xFF38445A);
+        if (anecdoteDetail()) {
+            renderAnecdoteDetail(g, x, y, w, h, mouseX, mouseY, delta);
+            return;
+        }
+        JournalOverlayArt.panel(g, x, y, w, h);
+        JournalOverlayArt.header(g, x, y, w, 28);
         centered(g, text(inspectedStack.isEmpty() ? "details" : "source"),
-                width / 2, y + 9, 0xFFF5D99A);
+                width / 2, y + 9, JournalOverlayArt.titleColor());
+        renderItemDetails(g, x, y, w, h, mouseX, mouseY);
+        super.renderContents(g, mouseX, mouseY, delta);
+    }
+
+    private void renderAnecdoteDetail(GuiGraphics g, int x, int y, int w, int h,
+                                     int mouseX, int mouseY, float delta) {
+        JournalOverlayArt.panel(g, x, y, w, h, 0xFFF0E5CF);
+        JournalOverlayArt.header(g, x, y, w, 28);
+        g.drawString(font, font.plainSubstrByWidth(rewardName(selectedReward).getString(), w - 43),
+                x + 12, y + 10, 0xFFFFFFFF, false);
         renderItemDetails(g, x, y, w, h, mouseX, mouseY);
         super.renderContents(g, mouseX, mouseY, delta);
     }
@@ -301,22 +351,13 @@ public final class QuestRewardPopupScreen extends AnimatedQuestScreen {
         scroll += (targetScroll - scroll) * (1 - Math.exp(-16 * elapsed));
         if (Math.abs(targetScroll - scroll) < .05) scroll = targetScroll;
         int y = top(), w = panelWidth();
-        // The modal transition already fades the whole window. Keep the receipt surface
-        // transparent so the blurred parent remains visible behind the reward content.
+        int crestWidth = Math.min(w - 20, Math.max(140, (int) (font.width(text("received")) * 1.5F) + 64));
+        JournalOverlayArt.ribbon(g, (width - crestWidth) / 2, y + 5, crestWidth, 29, 1, true);
         g.pose().pushPose();
         g.pose().translate(width / 2f, y + 12, 0);
         g.pose().scale(1.5f, 1.5f, 1);
-        centered(g, text("received"), 0, 0, 0xFFF5D99A);
+        centered(g, text("received"), 0, 0, JournalOverlayArt.titleColor());
         g.pose().popPose();
-        int titleHalf = Math.round(font.width(text("received")) * 1.5F / 2) + 10;
-        int reach = Math.min(90, Math.max(20, w / 2 - titleHalf - 12));
-        for (int side = -1; side <= 1; side += 2) {
-            int inner = width / 2 + side * titleHalf;
-            int outer = width / 2 + side * (titleHalf + reach);
-            g.fill(Math.min(inner, outer), y + 18, Math.max(inner, outer), y + 19, 0x99D9C38E);
-            MailDecor.diamond(g, outer, y + 18, 2, 0xCCD9C38E);
-            MailDecor.diamond(g, inner + side * 4, y + 18, 1, 0xFFF5D99A);
-        }
         g.fill(left() + 12, y + 36, left() + w - 12, y + 37, 0x887E7668);
         g.fill(left() + 12, y + panelHeight() - 30, left() + w - 12, y + panelHeight() - 29, 0x887E7668);
         if (rewards.size() == 1) {
@@ -332,8 +373,7 @@ public final class QuestRewardPopupScreen extends AnimatedQuestScreen {
             int cardY = cardTop();
             if (cardX + CARD_WIDTH <= viewportLeft() || cardX >= viewportRight()) continue;
             var reward = rewards.get(index);
-            RewardCardRenderer.render(g, font, QuestRewardsScreen.icon(reward.type(), reward.item()),
-                    reward.count(), reward.quality(), reward.background(), cardX, cardY, cardScale,
+            RewardCardRenderer.render(g, font, reward, cardX, cardY, cardScale,
                     1, false, rewardAt(mouseX, mouseY) == index);
             var lines = font.split(rewardName(reward), CARD_WIDTH);
             for (int line = 0; line < Math.min(2, lines.size()); line++) {
@@ -374,38 +414,52 @@ public final class QuestRewardPopupScreen extends AnimatedQuestScreen {
 
     private void renderItemDetails(GuiGraphics g, int x, int y, int w, int h, int mouseX, int mouseY) {
         ItemStack stack = inspectedStack;
-        g.fill(x, y + 28, x + w, y + 86, 0xFF343B47);
+        boolean paper = anecdoteDetail();
+        int body = paper ? 0xFF534B48 : 0xFFE5EAF1;
+        if (paper) {
+            String icon = QuestRewardsScreen.icon(selectedReward.type(), selectedReward.item());
+            int[] palette = RewardCardRenderer.palette(icon, selectedReward.quality(), selectedReward.background());
+            g.fillGradient(x, y + 28, x + w, y + 86, palette[0], palette[1]);
+            g.drawString(font, font.plainSubstrByWidth(Component.translatable(
+                            "screen.xero_quest_journal.reward_type." + selectedReward.type()).getString(), w - 80),
+                    x + 13, y + 38, 0xFFFFFFFF, false);
+            int rank = RewardCardRenderer.rarity(icon, selectedReward.quality());
+            for (int i = 0; i < rank; i++)
+                MailDecor.diamond(g, x + 16 + i * 8, y + 73, 3, 0xFFFFDE93);
+        } else g.fill(x, y + 28, x + w, y + 86, 0xFF343B47);
         if (!stack.isEmpty()) {
             g.pose().pushPose();
             g.pose().translate(x + w - 52, y + 36, 0);
             g.pose().scale(2.5F, 2.5F, 1);
             g.renderItem(stack, 0, 0);
             g.pose().popPose();
-            int nameY = y + 38;
-            for (var line : font.split(stack.getHoverName(), w - 76)) {
-                if (nameY > y + 72) break;
-                g.drawString(font, line, x + 13, nameY, 0xFFFFFFFF, false);
-                nameY += font.lineHeight + 2;
+            if (!paper) {
+                int nameY = y + 38;
+                for (var line : font.split(stack.getHoverName(), w - 76)) {
+                    if (nameY > y + 72) break;
+                    g.drawString(font, line, x + 13, nameY, 0xFFFFFFFF, false);
+                    nameY += font.lineHeight + 2;
+                }
             }
         } else {
             QuestIcons.render(g, QuestRewardsScreen.icon(selectedReward.type(), selectedReward.item()),
                     x + w - 52, y + 37, 36);
-            g.drawWordWrap(font, Component.translatable("screen.xero_quest_journal.reward_type."
+            if (!paper) g.drawWordWrap(font, Component.translatable("screen.xero_quest_journal.reward_type."
                     + selectedReward.type()), x + 13, y + 42, w - 76, 0xFFB8C7D9);
         }
         var viewport = detailViewport();
         g.enableScissor(viewport.left(), viewport.top(), viewport.right(), viewport.bottom());
         int lineY = y + DETAIL_TOP - detailScroll;
         for (var wrapped : tooltipLines) {
-            g.drawString(font, wrapped, x + 16, lineY, 0xFFE5EAF1, false);
+            g.drawString(font, wrapped, x + 16, lineY, body, false);
             lineY += font.lineHeight + 2;
         }
         if (inspectedStack.isEmpty()) {
             g.disableScissor();
             return;
         }
-        g.drawString(font, text("source"), x + 16, lineY + 3, 0xFFF5D99A, false);
-        lineY += SOURCE_GAP;
+        g.drawString(font, text("source"), x + 16, lineY + 3, paper ? 0xFF815A22 : 0xFFF5D99A, false);
+        lineY += sourceGap();
         if (recipeOpenFailed) {
             for (var line : font.split(text("source_unavailable"), w - 32)) {
                 g.drawString(font, line, x + 16, lineY, 0xFFFFAA88, false);
@@ -426,13 +480,14 @@ public final class QuestRewardPopupScreen extends AnimatedQuestScreen {
             g.renderOutline(x + 16, lineY, w - 32, rowHeight,
                     hovered ? ButtonStyle.FRAME_COLOR : 0xFF626C7B);
             for (int i = 0; i < lines.size(); i++) {
-                g.drawString(font, lines.get(i), x + 22, lineY + 4 + i * 11, 0xFFD4DAE3, false);
+                g.drawString(font, lines.get(i), x + 22, lineY + 4 + i * 11, paper ? body : 0xFFD4DAE3, false);
             }
             if (!row.questId().isEmpty()) g.drawString(font, "\u203a", x + w - 27,
-                    lineY + (rowHeight - font.lineHeight) / 2, 0xFFE5EAF1, false);
+                    lineY + (rowHeight - font.lineHeight) / 2, body, false);
             lineY += rowHeight + 4;
         }
-        if (sources.isEmpty()) g.drawWordWrap(font, text("no_source"), x + 16, lineY + 5, w - 32, 0xFFABB8C3);
+        if (sources.isEmpty()) g.drawWordWrap(font, text("no_source"), x + 16, lineY + 5,
+                w - 32, paper ? body : 0xFFABB8C3);
         g.disableScissor();
         int viewHeight = viewport.bottom() - viewport.top();
         if (detailContentHeight() > viewHeight) {
@@ -449,13 +504,19 @@ public final class QuestRewardPopupScreen extends AnimatedQuestScreen {
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (inputBlocked()) return true;
         if (!popupBounds().contains(mouseX, mouseY)) {
-            if (button == 0) onClose();
+            if (button == 0) {
+                if (anecdoteDetail()) {
+                    dismissPressed = true;
+                    dismissX = mouseX;
+                    dismissY = mouseY;
+                } else onClose();
+            }
             return true;
         }
         if (super.mouseClicked(mouseX, mouseY, button)) return true;
         if (button == 0 && selectedReward != null && detailViewport().contains(mouseX, mouseY)
                 && mouseX >= left() + 16 && mouseX < left() + panelWidth() - 16) {
-            int rowY = top() + DETAIL_TOP + tooltipHeight() + SOURCE_GAP - detailScroll;
+            int rowY = top() + DETAIL_TOP + tooltipHeight() + sourceGap() - detailScroll;
             if (recipeOpenFailed) rowY += font.split(text("source_unavailable"), panelWidth() - 32).size() * 11 + 6;
             for (SourceRow row : sourceRows) {
                 if (mouseY >= rowY && mouseY < rowY + row.height() && !row.questId().isEmpty()) {
@@ -490,6 +551,7 @@ public final class QuestRewardPopupScreen extends AnimatedQuestScreen {
 
     @Override
     public boolean mouseScrolled(double x, double y, double horizontal, double vertical) {
+        if (scrollLootTooltip(vertical)) return true;
         if (inputBlocked()) return true;
         if (selectedReward != null && popupBounds().contains(x, y)) {
             var viewport = detailViewport();
@@ -511,6 +573,10 @@ public final class QuestRewardPopupScreen extends AnimatedQuestScreen {
     @Override
     public boolean mouseDragged(double x, double y, int button, double dx, double dy) {
         if (inputBlocked()) return true;
+        if (button == 0 && dismissPressed) {
+            if (Math.hypot(x - dismissX, y - dismissY) > 4) dismissPressed = false;
+            return true;
+        }
         if (button == 0 && scrollbarDragging) {
             scrollToTrack(x);
             return true;
@@ -527,6 +593,12 @@ public final class QuestRewardPopupScreen extends AnimatedQuestScreen {
 
     @Override
     public boolean mouseReleased(double x, double y, int button) {
+        if (button == 0 && dismissPressed) {
+            dismissPressed = false;
+            if (!inputBlocked() && Math.hypot(x - dismissX, y - dismissY) <= 4
+                    && !popupBounds().contains(x, y)) onClose();
+            return true;
+        }
         if (button == 0) {
             int selected = pressedReward;
             boolean open = !inputBlocked() && !dragging && !scrollbarDragging

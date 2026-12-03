@@ -9,7 +9,7 @@ final class AnecdoteBookArt {
     static void spread(GuiGraphics g, int left, int top, int width, int height) {
         g.blit(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("xero_quest_journal",
                         "textures/gui/anecdote/book_spread.png"), left - 8, top - 8, width + 16, height + 16,
-                0, 0, 1400, 800, 1400, 800);
+                0, 0, 1800, 1000, 1800, 1000);
     }
 
 

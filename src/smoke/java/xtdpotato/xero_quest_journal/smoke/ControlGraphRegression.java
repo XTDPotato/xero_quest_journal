@@ -132,9 +132,9 @@ final class ControlGraphRegression {
                                     .findFirst().orElseThrow();
                     position.select("fixed");
                     require(settings.children().stream().anyMatch(child -> child instanceof StyledButton styled
-                                    && styled.styleId().equals("quest-context-menu-x-value"))
+                                    && styled.styleId().equals("quest-context-menu-x-more"))
                                     && settings.children().stream().anyMatch(child -> child instanceof StyledButton styled
-                                    && styled.styleId().equals("quest-context-menu-y-value")),
+                                    && styled.styleId().equals("quest-context-menu-y-more")),
                             "Fixed-position settings did not expose both coordinate controls");
                     preferences.fixedQuestContextMenuPosition = fixed;
                     preferences.save();

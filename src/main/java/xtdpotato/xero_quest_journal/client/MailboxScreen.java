@@ -56,8 +56,8 @@ public final class MailboxScreen extends AnimatedQuestScreen {
     private String timedActionMessage;
     private long actionMessageStartedAt;
     void showActionMessage(String result) { actionMessage = result; }
-    private JournalNavButton confirmationCancel;
-    private JournalNavButton confirmationConfirm;
+    private StyledButton confirmationCancel;
+    private StyledButton confirmationConfirm;
     private MailFavoriteButton favoriteButton;
     private String favoriteMailId = "";
     private boolean authoringAllowed;
@@ -323,32 +323,21 @@ public final class MailboxScreen extends AnimatedQuestScreen {
             int dialogX = (width - dialogWidth) / 2;
             int dialogY = (height - confirmationHeight()) / 2;
             int confirmButtonY = dialogY + confirmationHeight() - 34;
-            confirmationCancel = action(dialogX + 12, confirmButtonY,
-                    (dialogWidth - 32) / 2, "cancel", "cancel_choice", () -> {
+            confirmationCancel = addRenderableWidget(JournalOverlayArt.action(dialogX + 12, confirmButtonY,
+                    (dialogWidth - 32) / 2, text("cancel"), () -> {
                         confirmDelete = false;
                         deleteId = "";
                         init();
-                    });
-            confirmationCancel.active = true;
-            confirmationConfirm = action(dialogX + 20 + confirmationCancel.getWidth(), confirmButtonY,
-                    (dialogWidth - 32) / 2, "confirm", "confirm_choice", () -> {
+                    }, styles, "mail-cancel", false));
+            confirmationConfirm = addRenderableWidget(JournalOverlayArt.action(
+                    dialogX + 20 + confirmationCancel.getWidth(), confirmButtonY,
+                    (dialogWidth - 32) / 2, text("confirm"), () -> {
                         confirmDelete = false;
                         String id = deleteId;
                         deleteId = "";
                         runAction(id, id.isEmpty() ? QuestNetwork.MailboxActionPayload.DELETE_READ
                                 : QuestNetwork.MailboxActionPayload.DELETE);
-                    });
-            confirmationConfirm.active = true;
-            confirmationCancel.extraCss("""
-                    .journal-action { background-color:#505a70; border-color:#eee1ce; border-width:1px; color:#ffffff; }
-                    .journal-action:hover { background-color:#646e82; }
-                    """);
-            confirmationConfirm.extraCss("""
-                    .journal-action { background-color:#505a70; border-color:#eee1ce; border-width:1px; color:#ffffff; }
-                    .journal-action:hover { background-color:#646e82; }
-                    """);
-            confirmationCancel.setHeight(24);
-            confirmationConfirm.setHeight(24);
+                    }, styles, "mail-confirm", true));
         }
     }
 
@@ -624,22 +613,23 @@ public final class MailboxScreen extends AnimatedQuestScreen {
     private void renderMailbox(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         if (favoriteOnly) {
             MailDecor.frame(graphics, 8, 8, width - 16, height - 16, false);
-            MailDecor.centered(graphics, font, text("favorite_title").getString(), width / 2, 16, 1.5F, 0xFFF3D38B);
+            MailDecor.centered(graphics, font, text("favorite_title").getString(), width / 2, 16, 1.5F, JournalOverlayArt.titleColor());
             MailDecor.centered(graphics, font, ClientMailbox.messages().stream().filter(MailboxRuntime.View::archived).count()
-                    + "/" + MailboxRuntime.MAX_MESSAGES, width / 2, 32, 1, 0xFFE5CEA0);
+                    + "/" + MailboxRuntime.MAX_MESSAGES, width / 2, 32, 1, JournalOverlayArt.TEXT);
             MailDecor.divider(graphics, 24, width - 24, 44, 0xFF626775);
-            graphics.renderOutline(20, 50, split() - 40, 24, 0xFFA3A6AA);
-            JournalNavButton.drawIcon(graphics, "mail_search", 25, 54, 15, 0xFFB6BAC3);
+            graphics.renderOutline(20, 50, split() - 40, 24,
+                    search != null && search.isFocused() ? JournalOverlayArt.accent() : JournalOverlayArt.edgeColor());
+            JournalNavButton.drawIcon(graphics, "mail_search", 25, 54, 15, JournalOverlayArt.titleColor());
         } else {
-            graphics.fill(0, 0, width, 42, JOURNAL_HEADER);
-            JournalNavButton.drawIcon(graphics, "mail_envelope", 14, 8, 28, 0xFFF3D38B);
-            graphics.drawString(font, text("title"), 50, 17, 0xFFF3D38B, false);
+            graphics.fill(0, 0, width, 42, QuestConfigScreen.themeColor("header", JOURNAL_HEADER));
+            JournalNavButton.drawIcon(graphics, "mail_envelope", 14, 8, 28, JournalOverlayArt.accent());
+            graphics.drawString(font, text("title"), 50, 17, JournalOverlayArt.titleColor(), false);
             int labelRight = treasureIconX() - 8;
             if (labelRight - font.width(text("favorite_title")) > authorToolsLeft() + (authoringAllowed ? 118 : 0))
                 graphics.drawString(font, text("favorite_title"), labelRight - font.width(text("favorite_title")),
-                        17, 0xFFF3D38B, false);
+                        17, JournalOverlayArt.titleColor(), false);
             graphics.drawString(font, text("count", ClientMailbox.messages().size(), MailboxRuntime.MAX_MESSAGES),
-                    countX(), 17, 0xFFF0DCB6, false);
+                    countX(), 17, JournalOverlayArt.TEXT, false);
         }
         renderMailRows(graphics, mouseX, mouseY, partialTick);
         for (AbstractWidget widget : baseWidgets) {
@@ -753,15 +743,15 @@ public final class MailboxScreen extends AnimatedQuestScreen {
     private int composeMenuTop() { return 38; }
     private void renderComposeMenu(GuiGraphics graphics, int mouseX, int mouseY) {
         int left = composeMenuLeft(), top = composeMenuTop(), menuWidth = 176, rowHeight = 24;
-        graphics.fill(left, top, left + menuWidth, top + rowHeight * 2, 0xF01C2430);
-        graphics.renderOutline(left, top, menuWidth, rowHeight * 2, 0xFFB78A4C);
+        graphics.fill(left, top, left + menuWidth, top + rowHeight * 2, JournalOverlayArt.panelColor());
+        graphics.renderOutline(left, top, menuWidth, rowHeight * 2, JournalOverlayArt.edgeColor());
         String[] labels = {"new_mail", "import_command_mail"};
         for (int i = 0; i < labels.length; i++) {
             int y = top + i * rowHeight;
             boolean hovered = mouseX >= left && mouseX < left + menuWidth
                     && mouseY >= y && mouseY < y + rowHeight;
             if (hovered) graphics.fill(left + 1, y + 1, left + menuWidth - 1, y + rowHeight,
-                    0x664CB4D8);
+                    JournalOverlayArt.listSurface(false, true));
             graphics.drawString(font, text(labels[i]), left + 9, y + 8, 0xFFE6E9ED, false);
         }
     }
@@ -829,8 +819,9 @@ public final class MailboxScreen extends AnimatedQuestScreen {
             for (int index = 0; index < attachments.size(); index++) {
                 MailboxRuntime.Attachment attachment = attachments.get(index);
                 RewardCardRenderer.render(graphics, font,
-                        QuestRewardsScreen.icon(attachment.type(), attachment.item()), attachment.count(),
-                        attachment.quality(), attachment.background(),
+                        new xtdpotato.xero_quest_journal.core.model.QuestDefinition.Reward(
+                                attachment.type(), attachment.item(), attachment.count(),
+                                attachment.quality(), attachment.background()),
                         rewards.left() + index * ATTACHMENT_COLUMN_STEP - attachmentMotion.pixels(),
                         attachmentTop(mail), 1, 1, attachment.claimed(), index == hoveredAttachment);
             }
@@ -1118,18 +1109,18 @@ public final class MailboxScreen extends AnimatedQuestScreen {
         int dialogWidth = confirmationWidth();
         int dialogX = (width - dialogWidth) / 2;
         int dialogY = (height - confirmationHeight()) / 2;
-        MailDecor.frame(graphics, dialogX, dialogY, dialogWidth, confirmationHeight(), true);
+        JournalOverlayArt.panel(graphics, dialogX, dialogY, dialogWidth, confirmationHeight());
         String label = text(deleteId.isEmpty() ? "delete_read" : favoriteOnly ? "delete_treasure" : "delete").getString();
         MailDecor.centered(graphics, font, label, width / 2, dialogY + 12,
-                Math.min(1.5F, (dialogWidth - 32F) / Math.max(1, font.width(label))), 0xFF505A70);
-        MailDecor.divider(graphics, dialogX + 12, dialogX + dialogWidth - 12, dialogY + 30, 0xFFE0D6C6);
-        MailDecor.divider(graphics, dialogX + 20, dialogX + dialogWidth - 20,
-                dialogY + confirmationHeight() - 42, 0xFFE0D6C6);
+                Math.min(1.5F, (dialogWidth - 32F) / Math.max(1, font.width(label))), JournalOverlayArt.titleColor());
+        JournalOverlayArt.rail(graphics, dialogX + 12, dialogY + 30, dialogX + dialogWidth - 12);
+        JournalOverlayArt.rail(graphics, dialogX + 20, dialogY + confirmationHeight() - 42,
+                dialogX + dialogWidth - 20);
         List<String> keys = favoriteOnly && !deleteId.isEmpty() ? List.of("delete_treasure_warning", "delete_treasure_question")
                 : List.of(deleteId.isEmpty() ? "delete_question" : "delete_one_question",
                 deleteId.isEmpty() ? "delete_warning" : "delete_one_warning");
         HalfScreenDialog.drawBody(graphics, font, keys.stream().map(key -> text(key)).toList(), width / 2,
-                dialogY + 34, dialogWidth - 32, confirmationHeight() - 78, 0xFF505A70);
+                dialogY + 34, dialogWidth - 32, confirmationHeight() - 78, JournalOverlayArt.TEXT);
     }
 
     private int confirmationHeight() { return HalfScreenDialog.height(height); }
@@ -1154,7 +1145,8 @@ public final class MailboxScreen extends AnimatedQuestScreen {
         List<net.minecraft.util.FormattedCharSequence> result = new java.util.ArrayList<>();
         for (String paragraph : text("help_body").getString().split("\\n", -1)) {
             result.addAll(font.split(Component.literal(paragraph).withStyle(style ->
-                            style.withColor(paragraph.startsWith("【") || paragraph.startsWith("[") ? 0xF3D38B : 0xFFFFFF)),
+                            style.withColor(paragraph.startsWith("【") || paragraph.startsWith("[")
+                                    ? JournalOverlayArt.titleColor() & 0xFFFFFF : 0xFFFFFF)),
                     Math.max(40, (int) ((viewport.right() - viewport.left() - 8) / 1.25F))));
         }
         return result;
@@ -1169,10 +1161,11 @@ public final class MailboxScreen extends AnimatedQuestScreen {
     private void renderHelp(GuiGraphics graphics) {
         Viewport bounds = helpBounds();
         Viewport viewport = helpViewport();
-        MailDecor.frame(graphics, bounds.left(), bounds.top(), bounds.right() - bounds.left(),
-                bounds.bottom() - bounds.top(), false);
-        MailDecor.centered(graphics, font, text("help_title").getString(), width / 2, bounds.top() + 16, 1.7F, 0xFFF3D38B);
-        MailDecor.divider(graphics, bounds.left() + 20, bounds.right() - 20, bounds.top() + 42, 0xFF636978);
+        JournalOverlayArt.panel(graphics, bounds.left(), bounds.top(), bounds.right() - bounds.left(),
+                bounds.bottom() - bounds.top());
+        MailDecor.centered(graphics, font, text("help_title").getString(), width / 2, bounds.top() + 16, 1.7F,
+                JournalOverlayArt.titleColor());
+        JournalOverlayArt.rail(graphics, bounds.left() + 20, bounds.top() + 42, bounds.right() - 20);
         graphics.enableScissor(viewport.left(), viewport.top(), viewport.right(), viewport.bottom());
         int y = viewport.top() - (int) helpMotion.position();
         for (var line : helpLines()) {
@@ -1204,6 +1197,7 @@ public final class MailboxScreen extends AnimatedQuestScreen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontal, double vertical) {
+        if (scrollLootTooltip(vertical)) return true;
         if (confirmDelete) return true;
         if (showHelp) {
             if (helpViewport().contains(mouseX, mouseY)) helpMotion.wheel(vertical * 32);

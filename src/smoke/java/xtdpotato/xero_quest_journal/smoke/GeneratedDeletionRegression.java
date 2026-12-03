@@ -4,7 +4,10 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.minecraft.client.Minecraft;
 import net.minecraft.server.MinecraftServer;
+import xtdpotato.xero_quest_journal.core.io.AnecdoteStore;
 import xtdpotato.xero_quest_journal.core.io.QuestRepository;
+import xtdpotato.xero_quest_journal.core.runtime.AnecdoteGenerationData;
+import xtdpotato.xero_quest_journal.core.runtime.QuestProgressData;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -19,11 +22,16 @@ final class GeneratedDeletionRegression {
     private static final String EXTERNAL_GROUP = "cleanup_external_" + SUFFIX;
     private static final String GENERATED = "auto_item_tacz_cleanup_" + SUFFIX;
     private static final String EXTRA_GENERATED = "auto_item_gun_tacz_cleanup_extra_" + SUFFIX;
+    private static final String GENERATED_ANECDOTE = "auto_anecdote_cleanup_" + SUFFIX;
+    private static final String MANUAL_ANECDOTE = "cleanup_manual_anecdote_" + SUFFIX;
+    private static final String ANECDOTE_RECORD = "cleanup_record_" + SUFFIX;
     private static final String MANUAL = "cleanup_manual_" + SUFFIX;
     private static final String CHILD = "cleanup_child_" + SUFFIX;
+    private static final java.util.UUID PLAYER = java.util.UUID.randomUUID();
     private static CompletableFuture<Void> setup;
     private static CompletableFuture<Integer> dryRun;
     private static CompletableFuture<Integer> deletion;
+    private static CompletableFuture<Boolean> cleanupState;
     private static int stage;
 
     private GeneratedDeletionRegression() {}
@@ -42,21 +50,41 @@ final class GeneratedDeletionRegression {
                 require(dryRun.join() == 0, "Delete command without confirmation was accepted");
                 require(QuestRepository.find(GENERATED) != null && QuestRepository.find(EXTRA_GENERATED) != null,
                         "Unconfirmed command changed generated tasks");
+                require(AnecdoteStore.find(GENERATED_ANECDOTE) != null,
+                        "Unconfirmed command changed the generated anecdote");
                 deletion = command(server, "xero_quest delete_generated all confirm");
             }
             case 3 -> {
                 if (!deletion.isDone()) return false;
-                require(deletion.join() == 2, "Confirmed all command did not remove both generated fixtures");
+                require(deletion.join() == 3, "Confirmed all command did not remove generated tasks and anecdote");
                 QuestRepository.reload();
                 require(QuestRepository.errors().isEmpty(), "Deletion left invalid task references");
                 require(QuestRepository.find(GENERATED) == null, "Generated fixture was not deleted");
                 require(QuestRepository.find(EXTRA_GENERATED) == null, "Second generated group was not deleted");
+                require(AnecdoteStore.find(GENERATED_ANECDOTE) == null,
+                        "Generated anecdote was not deleted");
+                require(AnecdoteStore.find(MANUAL_ANECDOTE) != null,
+                        "Manual anecdote was deleted");
                 require(QuestRepository.groups().stream().noneMatch(group -> group.id().equals(EXTRA_GROUP)),
                         "Empty all-generated group was not removed");
                 require(QuestRepository.find(MANUAL) != null, "Manual task in an auto group was deleted");
                 var child = QuestRepository.find(CHILD);
                 require(child != null && child.parents().isEmpty(),
                         "External prerequisite still points at deleted task");
+                cleanupState = CompletableFuture.supplyAsync(() -> {
+                    var progress = QuestProgressData.get(server);
+                    var generation = AnecdoteGenerationData.get(server);
+                    return !progress.anecdoteDiscovered(PLAYER, GENERATED_ANECDOTE)
+                            && !progress.anecdoteNew(PLAYER, GENERATED_ANECDOTE)
+                            && !progress.anecdoteCompleted(PLAYER, GENERATED_ANECDOTE, ANECDOTE_RECORD)
+                            && !generation.enabled();
+                }, server);
+                stage++;
+                return false;
+            }
+            case 4 -> {
+                if (!cleanupState.isDone()) return false;
+                require(cleanupState.join(), "Anecdote progress or automatic schedule was not cleared");
                 var chapter = QuestRepository.chapters().stream().filter(value -> value.id()
                         .equals(GROUP + "_1_advancements")).findFirst().orElseThrow();
                 require(chapter.quests().equals(List.of(MANUAL)), "Chapter did not retain only its manual task");
@@ -77,11 +105,21 @@ final class GeneratedDeletionRegression {
                                     EXTRA_GROUP + "/group_manifest.json")),
                             "Rollback backup omitted generated task, chapter, or removed group source");
                 }
+                Path anecdoteHistory = AnecdoteStore.root().getParent().resolve("history");
+                try (var backups = Files.list(anecdoteHistory)) {
+                    Path backup = backups.filter(path -> path.getFileName().toString()
+                                    .startsWith("generated-anecdotes-"))
+                            .max(Path::compareTo).orElseThrow();
+                    JsonObject saved = JsonParser.parseString(Files.readString(backup)).getAsJsonObject();
+                    require(saved.has(GENERATED_ANECDOTE + ".json"),
+                            "Anecdote rollback backup omitted the removed generated entry");
+                }
                 Path output = Path.of("..", "build", "verification");
                 Files.createDirectories(output);
                 Files.writeString(output.resolve("generated-delete-result.txt"),
-                        "PASS: confirm gate, delete-all across generated groups, manual task preservation,\n"
-                                + "chapter reference cleanup, external prerequisite cleanup and history backup.\n");
+                        "PASS: confirm gate, delete-all across generated groups and anecdotes, manual task/anecdote preservation,\n"
+                                + "chapter reference cleanup, external prerequisite cleanup, anecdote progress/schedule cleanup,\n"
+                                + "and task/anecdote history backups.\n");
                 Files.writeString(output.resolve("result.txt"),
                         "PASS: automatic task deletion only removed the marked generated fixture and created a backup.\n");
                 return true;
@@ -136,6 +174,19 @@ final class GeneratedDeletionRegression {
                      "triggers":[{"type":"confirm","item":"","count":1}],
                      "generatedBy":"xero_quest_journal","generatedNamespace":"tacz"}
                     """.formatted(EXTRA_GENERATED));
+            Path anecdotes = AnecdoteStore.root();
+            Files.createDirectories(anecdotes);
+            Files.writeString(anecdotes.resolve(GENERATED_ANECDOTE + ".json"), """
+                    {"id":"%s","title":"Generated anecdote fixture","cardText":"Generated","icon":"",
+                     "heading":"Generated","records":[{"id":"%s","title":"Record","body":"Generated body",
+                     "generatedQuestId":"auto_anecdote_%s"}],"defaultDiscovered":false,
+                     "hideWhenLocked":false,"order":0}
+                    """.formatted(GENERATED_ANECDOTE, ANECDOTE_RECORD, SUFFIX));
+            Files.writeString(anecdotes.resolve(MANUAL_ANECDOTE + ".json"), """
+                    {"id":"%s","title":"Manual anecdote fixture","cardText":"Manual","icon":"",
+                     "heading":"Manual","records":[],"defaultDiscovered":false,
+                     "hideWhenLocked":false,"order":0}
+                    """.formatted(MANUAL_ANECDOTE));
             Files.writeString(generatedDirectory.resolve(MANUAL + ".json"), """
                     {"id":"%s","title":"Manual fixture task","type":"world","defaultUnlocked":true,
                      "triggers":[{"type":"confirm","item":"","count":1}]}
@@ -147,6 +198,14 @@ final class GeneratedDeletionRegression {
             QuestRepository.reload();
             if (!QuestRepository.errors().isEmpty())
                 throw new AssertionError("Could not load deletion fixtures: " + QuestRepository.errors());
+            AnecdoteStore.refresh();
+            if (AnecdoteStore.find(GENERATED_ANECDOTE) == null || AnecdoteStore.find(MANUAL_ANECDOTE) == null)
+                throw new AssertionError("Could not load anecdote deletion fixtures");
+            var progress = QuestProgressData.get(server);
+            progress.discoverAnecdote(PLAYER, GENERATED_ANECDOTE);
+            progress.completeAnecdoteRecord(PLAYER, GENERATED_ANECDOTE, ANECDOTE_RECORD);
+            AnecdoteGenerationData.get(server).configure(java.util.Set.of("tacz"),
+                    xtdpotato.xero_quest_journal.core.io.QuestGenerator.GenerationOptions.defaults(), 10);
         } catch (Exception failure) {
             throw new IllegalStateException("Could not create generated-delete fixtures", failure);
         }

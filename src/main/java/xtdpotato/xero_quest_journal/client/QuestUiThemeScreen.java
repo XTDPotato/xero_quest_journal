@@ -26,7 +26,8 @@ public final class QuestUiThemeScreen extends AnimatedQuestScreen {
     public QuestUiThemeScreen(Screen parent) {
         super(Component.translatable("screen.xero_quest_journal.theme.title"));
         this.parent = parent;
-        draft.putAll(ClientQuestProgress.uiTheme().colors());
+        var staged = parent instanceof QuestConfigScreen settings ? settings.draft().themeColors : null;
+        draft.putAll(staged != null ? staged : ClientQuestProgress.uiTheme().colors());
     }
 
     private int perPage() { return Math.max(2, Math.min(9, (height - 118) / 27)); }
@@ -75,6 +76,12 @@ public final class QuestUiThemeScreen extends AnimatedQuestScreen {
                 String value = draft.getOrDefault(key, "").strip();
                 QuestUiTheme.validate(key, value);
                 if (!value.isBlank()) colors.put(key, value);
+            }
+            if (parent instanceof QuestConfigScreen settings) {
+                settings.draft().themeColors = Map.copyOf(colors);
+                settings.markChanged();
+                closeTo(parent);
+                return;
             }
             var current = ClientQuestProgress.uiTheme();
             pending = ClientQuestProgress.setUiTheme(new QuestUiTheme(colors, current.overviewImage(),

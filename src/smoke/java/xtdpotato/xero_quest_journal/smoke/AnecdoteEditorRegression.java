@@ -27,6 +27,7 @@ final class AnecdoteEditorRegression {
     private static AnecdoteRewardsScreen rewards;
     private static double intermediateScroll;
     private static Object stableTooltip;
+    private static boolean compactBookVerified;
 
     static boolean tick(Minecraft game) throws Exception {
         if (--wait > 0 || game.screen instanceof AnimatedQuestScreen a && a.inputBlocked()) return false;
@@ -37,7 +38,18 @@ final class AnecdoteEditorRegression {
                 game.getLanguageManager().setSelected("zh_cn"); game.options.languageCode = "zh_cn";
                 pending = game.reloadResourcePacks();
                 ClientEditMode.set(true); ClientPreferences.get().reducedMotion = true;
-                definition = new AnecdoteDefinition(ID, "实时编辑演示", "山路来信", "minecraft:book", "旅途记录", List.of(), true, false, 0);
+                definition = new AnecdoteDefinition(ID, "实时编辑演示", "山路来信", "minecraft:book",
+                        "旅途记录：在很久以前经过的那条山路上，旅人留下了关于下界探险和回家路线的手记",
+                        List.of(new AnecdoteDefinition.Record("bound", "山路与下界传送门之间发现的探索记录".repeat(3),
+                                        "在雪夜的山路上，遇到了迷路的旅人。".repeat(8)
+                                                + "\nThe trail led to a ruined portal and past the old mine. ".repeat(4),
+                                        "minecraft:emerald", "linked_quest"),
+                                new AnecdoteDefinition.Record("plain", "后记", "又踏上了旅途。")),
+                        true, false, 0);
+                require(definition.rewards().size() == 1
+                                && definition.rewards().getFirst().type().equals("levels")
+                                && definition.rewards().getFirst().count() == 40,
+                        "Default anecdote reward must grant 40 experience levels");
                 for (String asset : List.of("category_journey", "category_legendary", "category_hot_events",
                         "category_anecdotes", "refresh", "fullscreen", "sort_up", "sort_down")) {
                     var resource = game.getResourceManager().getResource(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(
@@ -98,18 +110,76 @@ final class AnecdoteEditorRegression {
                 var close = button(recordsScreen, "anecdote-records-close");
                 require(close.getX() + close.getWidth() <= recordsScreen.width, "Records close offscreen");
                 capture(game, "anecdote-record-list-zh-1920");
-                close.onPress(); require(game.screen == editor, "Close list did not restore draft");
+                recordsScreen.keyPressed(org.lwjgl.glfw.GLFW.GLFW_KEY_DOWN, 0, 0);
+                button(recordsScreen, "anecdote-records-record_edit").onPress();
+                Screen record = game.screen;
+                String editedTitle = "山路、废弃矿井与传送门之间发现的探索记录".repeat(3);
+                ((EditBox) field(record, "title")).setValue(editedTitle);
+                button(record, "anecdote-record-save").onPress();
+                require(game.screen == recordsScreen, "Record save did not return to list");
+                var draftRecords = (List<?>) field(recordsScreen, "records");
+                require(draftRecords.getFirst() instanceof AnecdoteDefinition.Record row
+                                && row.title().equals(editedTitle)
+                                && row.generatedQuestId().equals("linked_quest")
+                                && row.completedIcon().equals("minecraft:emerald"),
+                        "Editing a record dropped its linked quest or completion art");
+                require(((AnecdoteDefinition) call(editor, "draft")).records().equals(saved.records()),
+                        "Record edit bypassed the list draft");
+                button(recordsScreen, "anecdote-records-record_move_down").onPress();
+                require(draftRecords.getFirst().equals(saved.records().get(1)), "Move down failed");
+                close.onPress();
+                require(game.screen.getClass().getSimpleName().equals("QuestConfirmScreen"), "Dirty list did not confirm discard");
+                button(game.screen, "overflow-cancel").onPress();
+                require(game.screen == recordsScreen && draftRecords.getFirst().equals(saved.records().get(1)),
+                        "Canceling discard lost the draft");
+                button(recordsScreen, "anecdote-records-save").onPress();
+                require(game.screen == editor, "Records save did not return to entry editor");
                 require(((AnecdoteDefinition) call(editor, "draft")).cardLayout().equals(saved.cardLayout()), "Child return lost layout");
-                require(AnecdoteClientState.find(ID).orElseThrow().cardLayout().equals(saved.cardLayout()), "Snapshot lost layout");
-                resize(game, 854, 480); wait = 4;
+                require(AnecdoteStore.find(ID).records().equals(saved.records()), "Intermediate save touched server records");
+                saved = (AnecdoteDefinition) call(editor, "draft");
+                button(editor, "anecdote-save").onPress();
+                stage = 30;
+                return false;
+            }
+            case 30 -> {
+                if (game.screen == editor || !AnecdoteClientState.find(ID).orElseThrow().equals(saved)) return false;
+                require(AnecdoteStore.find(ID).equals(saved), "Server acknowledgement did not persist entry draft");
+                editor = entryEditor(null, saved);
+                game.setScreen(editor);
+                game.options.guiScale().set(4);
+                game.resizeDisplay();
+                wait = 4;
+                stage = 4;
+                return false;
             }
             case 4 -> {
                 require((double) field(field(editor, "scroll"), "maximum") > 0, "Compact form cannot scroll");
                 capture(game, "anecdote-entry-layout-compact");
                 resize(game, 1920, 1080);
+                game.options.guiScale().set(4);
+                game.resizeDisplay();
                 game.setScreen(new AnecdoteScreen(null)); wait = 8;
             }
             case 5 -> {
+                if (!compactBookVerified) {
+                    require(game.screen instanceof AnecdoteScreen, "Compact book screen was not initialized");
+                    verifyBookBounds(game.screen);
+                    capture(game, "anecdote-book-high-gui-scale-1080p");
+                    compactBookVerified = true;
+                    game.options.guiScale().set(2);
+                    game.resizeDisplay();
+                    game.setScreen(new AnecdoteScreen(null));
+                    wait = 8;
+                    return false;
+                }
+                var rows = (List<?>) field(game.screen, "recordRows");
+                require(rows.size() == 2, "Long-record fixture did not reopen");
+                Object second = call(rows.get(1), "bounds");
+                Object header = call(rows.get(1), "header");
+                int headerHeight = (int) call(header, "height");
+                int rowHeight = (int) call(second, "height");
+                require(headerHeight > 25 && rowHeight - headerHeight > 5 * game.font.lineHeight,
+                        "Long multilingual records did not wrap with independent title/body height");
                 capture(game, "anecdote-book-toolbar-zh-1920");
                 // Validate content in the empty rewards page without any selected sticker.
                 rewards = new AnecdoteRewardsScreen(game.screen); game.setScreen(rewards); wait = 4;
@@ -142,10 +212,11 @@ final class AnecdoteEditorRegression {
                     var state = AnecdoteRuntime.snapshot(player);
                     var ordered = AnecdoteRewardPage.ordered(state.completed());
                     String batch = AnecdoteRewardPage.batchId(ordered, 0);
-                    int before = player.getInventory().countItem(net.minecraft.world.item.Items.DIAMOND);
+                    int before = player.experienceLevel;
                     require(AnecdoteRuntime.claimReward(player, batch).equals("claimed"), "Milestone claim failed");
-                    require(player.getInventory().countItem(net.minecraft.world.item.Items.DIAMOND) == before + 50, "Reward amount wrong");
+                    require(player.experienceLevel == before + 40, "Milestone did not grant exactly 40 experience levels");
                     require(AnecdoteRuntime.claimReward(player, batch).equals("already_claimed"), "Milestone claimed twice");
+                    require(player.experienceLevel == before + 40, "Duplicate milestone claim granted experience again");
                     var progress = QuestProgressData.get(player.server);
                     var loaded = QuestProgressData.load(progress.save(new net.minecraft.nbt.CompoundTag(), player.registryAccess()), player.registryAccess());
                     require(loaded.completedAnecdotes(player.getUUID()).size() == 12, "Clear deleted completion history");
@@ -237,6 +308,26 @@ final class AnecdoteEditorRegression {
     private static Object field(Object target, String key) throws Exception { return property(target, key).get(target); }
     private static void set(Object target, String key, Object value) throws Exception { property(target, key).set(target, value); }
     private static Object call(Object target, String key) throws Exception { return invoke(target, key, new Class<?>[0]); }
+    private static void verifyBookBounds(Screen screen) throws Exception {
+        int width = screen.width;
+        int height = screen.height;
+        int left = (int) field(screen, "bookLeft");
+        int top = (int) field(screen, "bookTop");
+        int bookWidth = (int) field(screen, "bookWidth");
+        int bookHeight = (int) field(screen, "bookHeight");
+        int recordsTop = (int) field(screen, "recordsTop");
+        int recordsBottom = (int) field(screen, "recordsBottom");
+        Object close = field(screen, "closeBounds");
+        require(width < 1000 && height < 600, "High GUI scale did not produce a compact logical viewport");
+        require(left >= 0 && top >= 0 && left + bookWidth <= width && top + bookHeight <= height,
+                "Book extends beyond the high-scale viewport");
+        require(recordsTop < recordsBottom && recordsBottom <= top + bookHeight - 4,
+                "Record page or bottom controls extend beyond the book");
+        require((int) call(close, "x") >= 0 && (int) call(close, "y") >= 0
+                        && (int) call(close, "x") + (int) call(close, "width") <= width
+                        && (int) call(close, "y") + (int) call(close, "height") <= height,
+                "Chronicle toolbar is clipped at high GUI scale");
+    }
     private static Object invoke(Object target, String key, Class<?>[] types, Object... values) throws Exception {
         var method = target.getClass().getDeclaredMethod(key, types); method.setAccessible(true); return method.invoke(target, values);
     }
@@ -244,6 +335,8 @@ final class AnecdoteEditorRegression {
         game.getWindow().setWindowed(w, h); game.getWindow().setWidth(w); game.getWindow().setHeight(h); game.resizeDisplay();
     }
     private static void capture(Minecraft game, String name) throws Exception {
+        require(game.getMainRenderTarget().width == 1920 && game.getMainRenderTarget().height == 1080,
+                "Expected a 1920 x 1080 framebuffer");
         Files.createDirectories(OUTPUT);
         try (var image = Screenshot.takeScreenshot(game.getMainRenderTarget())) { image.writeToFile(OUTPUT.resolve(name + ".png")); }
     }

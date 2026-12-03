@@ -10,6 +10,10 @@ public final class QuestRewardQuality {
 
     private QuestRewardQuality() {}
 
+    public static String forTier(int tier) {
+        return VALUES.get(Math.clamp(tier, 1, 6));
+    }
+
     public static String normalize(String value) {
         if (value == null || value.isBlank()) return "";
         String normalized = value.strip().toLowerCase(Locale.ROOT);

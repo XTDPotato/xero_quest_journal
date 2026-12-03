@@ -8,6 +8,8 @@ final class ButtonActionAnimation {
     private float liftProgress;
     private long motionTime;
     private long clickStarted;
+    private final MailboxMotion.Phase authoredHover = new MailboxMotion.Phase();
+    private double previewClick = -1;
 
     float hoverProgress() { return hoverProgress; }
     float liftProgress() { return liftProgress; }
@@ -30,7 +32,16 @@ final class ButtonActionAnimation {
         liftProgress = previous.liftProgress;
         motionTime = previous.motionTime;
         clickStarted = previous.clickStarted;
+        authoredHover.copyFrom(previous.authoredHover);
     }
+
+    PopupAnimationProfile.Transform actionTransform(String action, boolean hovered, long now) {
+        var hover = authoredHover.move(action + "_hover", hovered, now);
+        double click = MailboxMotion.progress(action + "_click", clickStarted, now);
+        return click >= 1 ? hover : MailboxMotion.combine(hover, MailboxMotion.sample(action + "_click", click));
+    }
+
+    void previewClick(double fraction) { previewClick = fraction; }
 
     void push(GuiGraphics graphics, int x, int y, int width, int height, float enlargement) {
         graphics.pose().pushPose();
@@ -43,10 +54,11 @@ final class ButtonActionAnimation {
 
     void ripple(GuiGraphics graphics, String action, int x, int y, int width, int height,
                 String shape, int cornerRadius, float opacity) {
-        if (clickStarted == 0 || width <= 0 || height <= 0) return;
+        if ((clickStarted == 0 && previewClick < 0) || width <= 0 || height <= 0) return;
         MailboxAnimationStore.Style style = MailboxAnimationStore.style(action + "_click");
-        float fraction = (System.nanoTime() - clickStarted) / (Math.max(1, style.durationMillis()) * 1_000_000F);
-        if (fraction >= 1 || AnimatedQuestScreen.animationMillis() == 0) {
+        float fraction = (float) (previewClick >= 0 ? previewClick
+                : MailboxMotion.progress(action + "_click", clickStarted, System.nanoTime()));
+        if (fraction >= 1) {
             clickStarted = 0;
             return;
         }

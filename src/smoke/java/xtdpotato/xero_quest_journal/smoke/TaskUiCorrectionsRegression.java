@@ -138,7 +138,8 @@ final class TaskUiCorrectionsRegression {
                 require(row.claimable(), "Pending reward row lacks claim button");
                 require((int) field(row, "claimIconSize") == 16, "Claim button not compact");
                 capture(game, "compact-claim-button-zh-1920");
-                invoke(journal, "runAction", new Class<?>[]{String.class, boolean.class}, ID, true); wait = 6;
+                require(journal.keyPressed(GLFW.GLFW_KEY_F, 0, 0), "F did not handle the active claim shortcut");
+                wait = 6;
             }
             case 10 -> {
                 if (ClientQuestProgress.view(ID) == null || !ClientQuestProgress.view(ID).status().equals("claimed")) return false;
@@ -228,6 +229,18 @@ final class TaskUiCorrectionsRegression {
                         QuestDefinition.Reward.class);
                 require(legacyReward.displayed() && legacyReward.claimMode().equals("default"),
                         "Legacy reward defaults were not preserved");
+                var configuredReward = new QuestDefinition.Reward("experience", "", 5);
+                var rewardPreviewTask = new QuestDefinition(ID + "_reward_preview", "结构探索奖励预览",
+                        "", "world", "minecraft:compass", true, false, 0, null, "", "", "", "",
+                        List.of(), List.of(new QuestDefinition.Trigger("location", "structure|minecraft:overworld|minecraft:mineshaft", 1)),
+                        List.of(configuredReward), "manual");
+                var pendingWithoutRewardSnapshot = new QuestRuntime.View("active", 0, 1, List.of());
+                require(displayedRewards(rewardPreviewTask, pendingWithoutRewardSnapshot)
+                                .equals(List.of(configuredReward)),
+                        "Unlock graph reward preview dropped configured rewards when the incomplete progress snapshot was empty");
+                var completedWithoutRewards = new QuestRuntime.View("complete", 1, 1, List.of());
+                require(displayedRewards(rewardPreviewTask, completedWithoutRewards).isEmpty(),
+                        "Completed reward preview must preserve its frozen empty reward snapshot");
                 var automaticReward = new QuestDefinition.Reward("item", "minecraft:diamond", 1,
                         "", "", true, "automatic");
                 var hiddenManualReward = new QuestDefinition.Reward("item", "minecraft:emerald", 1,
@@ -281,6 +294,12 @@ final class TaskUiCorrectionsRegression {
         throw new NoSuchFieldException(name);
     }
     private static Object field(Object target, String name) throws Exception { return property(target, name).get(target); }
+    private static List<?> displayedRewards(QuestDefinition quest, QuestRuntime.View view) throws Exception {
+        var method = QuestScreen.class.getDeclaredMethod("displayedRewards",
+                QuestDefinition.class, QuestRuntime.View.class, boolean.class);
+        method.setAccessible(true);
+        return (List<?>) method.invoke(null, quest, view, false);
+    }
     private static void set(Object target, String name, Object value) throws Exception { property(target, name).set(target, value); }
     private static String enumValue(Object target, String name) { try { return field(target, name).toString(); } catch (Exception e) { throw new RuntimeException(e); } }
     private static Object call(Object target, String name) throws Exception { return invoke(target, name, new Class<?>[0]); }

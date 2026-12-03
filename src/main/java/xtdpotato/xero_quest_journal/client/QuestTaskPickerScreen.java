@@ -23,16 +23,16 @@ public final class QuestTaskPickerScreen extends AnimatedQuestScreen {
     private final boolean includeGroups;
     private final Consumer<List<String>> selected;
     private final List<QuestDefinition> tasks;
-    private final Set<String> selectedIds = new LinkedHashSet<>();
+    private final LinkedHashSet<String> selectedIds = new LinkedHashSet<>();
     private final ButtonStyleSheet styles = ButtonStyleSheet.load();
     private String query = "";
-    private List<QuestDefinition> filtered = List.of();
     private record Row(QuestDefinition task, QuestCatalog.Group group, int count) {}
     private List<Row> rows = List.of();
     private final Set<String> collapsed = new LinkedHashSet<>();
     private final java.util.Map<String, QuestCatalog.Group> groups = new java.util.LinkedHashMap<>();
     private final java.util.Map<String, String> membership = new java.util.HashMap<>();
     private EditBox search;
+    private StyledButton confirm;
     private int scroll;
     private double smoothScroll, targetScroll, thumbOffset, dragStartY, dragStartScroll;
     private boolean draggingScrollbar, draggingList;
@@ -78,6 +78,11 @@ public final class QuestTaskPickerScreen extends AnimatedQuestScreen {
     public QuestTaskPickerScreen singleSelectionOnly() {
         singleSelectionOnly = true;
         multiSelect = false;
+        if (selectedIds.size() > 1) {
+            String first = selectedIds.getFirst();
+            selectedIds.clear();
+            selectedIds.add(first);
+        }
         return this;
     }
 
@@ -87,8 +92,8 @@ public final class QuestTaskPickerScreen extends AnimatedQuestScreen {
 
     private int panelWidth() { return Math.min(620, width - 24); }
     private int left() { return (width - panelWidth()) / 2; }
-    private int listTop() { return 70; }
-    private int listBottom() { return Math.max(listTop() + ROW_HEIGHT, height - 58); }
+    private int listTop() { return 68; }
+    private int listBottom() { return Math.max(listTop() + ROW_HEIGHT, height - 48); }
     private int visibleRows() { return Math.max(1, (listBottom() - listTop()) / ROW_HEIGHT); }
     private int maxScroll() { return Math.max(0, rows.size() - visibleRows()); }
     private int trackX() { return left() + panelWidth() + 3; }
@@ -102,7 +107,7 @@ public final class QuestTaskPickerScreen extends AnimatedQuestScreen {
     private void filter() {
         String normalized = query.strip().toLowerCase(Locale.ROOT);
         String[] terms = normalized.isEmpty() ? new String[0] : normalized.split("\\s+");
-        filtered = tasks.stream().filter(task -> {
+        var filtered = tasks.stream().filter(task -> {
             if (terms.length == 0) return true;
             var group = groups.get(membership.get(task.id()));
             String index = (QuestIcons.searchIndex(task.id(), QuestText.title(task).getString()) + " "
@@ -116,7 +121,10 @@ public final class QuestTaskPickerScreen extends AnimatedQuestScreen {
             grouped.computeIfAbsent(membership.getOrDefault(task.id(), ""), ignored -> new ArrayList<>()).add(task);
         for (var group : groups.values()) {
             var members = grouped.remove(group.id());
-            if ((members == null || members.isEmpty()) && !includeGroups) continue;
+            if (members == null || members.isEmpty()) {
+                String index = QuestIcons.searchIndex(group.id(), group.name()).toLowerCase(Locale.ROOT);
+                if (!includeGroups || !java.util.Arrays.stream(terms).allMatch(index::contains)) continue;
+            }
             next.add(new Row(null, group, members == null ? 0 : members.size()));
             if (members != null && (!collapsed.contains(group.id()) || !query.isBlank()))
                 members.forEach(task -> next.add(new Row(task, group, 0)));
@@ -131,7 +139,7 @@ public final class QuestTaskPickerScreen extends AnimatedQuestScreen {
     protected void init() {
         clearWidgets();
         int x = left(), w = panelWidth();
-        search = new EditBox(font, x, 38, w, 20, text("task_picker.search"));
+        search = new EditBox(font, x, 39, w, 22, text("task_picker.search"));
         search.setMaxLength(256);
         search.setValue(query);
         search.setHint(text("task_picker.search"));
@@ -142,35 +150,43 @@ public final class QuestTaskPickerScreen extends AnimatedQuestScreen {
             filter();
         });
         addRenderableWidget(search);
-        search.setFocused(true);
-        addRenderableWidget(new EditorIconButton(width - 36, 8,
-                text("task_picker.close"), this::onClose, styles,
-                "task-picker-close", "close"));
+        setInitialFocus(search);
         int buttonY = height - 30;
+        int actionWidth = Math.min(144, (w - 16) / 3);
+        addRenderableWidget(new StyledButton(x + w - 2 * actionWidth - 8, buttonY, actionWidth, 22,
+                text("cancel"), ignored -> onClose(), styles, "task-picker-close")
+                .extraCss(QuestConfigScreen.CONTROL_CSS));
+        confirm = addRenderableWidget(new StyledButton(x + w - actionWidth, buttonY, actionWidth, 22,
+                text("dialog.confirm"), ignored -> finish(), styles, "task-picker-confirm")
+                .extraCss(QuestConfigScreen.CONTROL_CSS));
+        updateConfirm();
         if (multiSelect) {
-            addRenderableWidget(new StyledButton(x, buttonY, (w - 8) / 2, 22,
+            addRenderableWidget(new StyledButton(x, buttonY, Math.min(136, w - 2 * actionWidth - 16), 22,
                     text("task_picker.single_mode"), ignored -> {
                         multiSelect = false;
                         selectedIds.clear();
                         init();
-                    }, ButtonStyleSheet.load(), "task-picker-single", "toolbar-button"));
-            addRenderableWidget(new StyledButton(x + (w + 8) / 2, buttonY, (w - 8) / 2, 22,
-                    Component.translatable("screen.xero_quest_journal.task_picker.confirm",
-                            selectedIds.size()), ignored -> finish(), ButtonStyleSheet.load(),
-                    "task-picker-confirm", "toolbar-button"));
+                    }, styles, "task-picker-single").extraCss(QuestConfigScreen.CONTROL_CSS));
         } else if (!singleSelectionOnly) {
-            addRenderableWidget(new StyledButton(x, buttonY, w, 22, text("task_picker.enable_multiple"),
+            addRenderableWidget(new StyledButton(x, buttonY, Math.min(136, w - 2 * actionWidth - 16), 22,
+                    text("task_picker.enable_multiple"),
                     ignored -> {
                         multiSelect = true;
                         selectedIds.clear();
                         init();
-                    }, ButtonStyleSheet.load(), "task-picker-multiple", "toolbar-button"));
+                    }, styles, "task-picker-multiple").extraCss(QuestConfigScreen.CONTROL_CSS));
         }
     }
 
+    private void updateConfirm() {
+        confirm.active = !selectedIds.isEmpty() || allowEmptySelection;
+        confirm.setMessage(multiSelect ? Component.translatable(
+                "screen.xero_quest_journal.task_picker.confirm", selectedIds.size()) : text("dialog.confirm"));
+    }
+
     private void finish() {
-        List<String> result = new ArrayList<>(selectedIds);
-        if (!result.isEmpty() || allowEmptySelection) selected.accept(List.copyOf(result));
+        if (selectedIds.isEmpty() && !allowEmptySelection) return;
+        selected.accept(List.copyOf(selectedIds));
         closeTo(parent);
     }
 
@@ -187,56 +203,56 @@ public final class QuestTaskPickerScreen extends AnimatedQuestScreen {
         }
         scroll = (int) smoothScroll;
         int offset = (int) Math.round((smoothScroll - scroll) * ROW_HEIGHT);
-        g.drawCenteredString(font, text("task_picker.title"), width / 2, 12, 0xFFFFFFFF);
-        g.fill(x, listTop(), right, listBottom(), 0xCC171B21);
+        int accent = QuestConfigScreen.accent();
+        g.fill(x, 10, x + 2, 24, accent);
+        g.drawString(font, title, x + 10, 13, accent, false);
+        g.fill(x, listTop(), right, listBottom(), QuestConfigScreen.themeColor("panel", 0xFF25232A));
         g.enableScissor(x, listTop(), right, listBottom());
         for (int row = 0; row <= visibleRows() && row + scroll < rows.size(); row++) {
             Row entry = rows.get(row + scroll);
             QuestDefinition task = entry.task();
             int y = listTop() + row * ROW_HEIGHT - offset;
-            boolean hovered = mouseX >= x && mouseX < right && mouseY >= y && mouseY < y + ROW_HEIGHT;
+            boolean hovered = mouseX >= x && mouseX < right && mouseY >= listTop() && mouseY < listBottom()
+                    && mouseY >= y && mouseY < y + ROW_HEIGHT;
             if (task == null) {
+                boolean chosen = selectedIds.contains(entry.group().id());
                 g.fill(x + 1, y, right - 1, y + ROW_HEIGHT - 1,
-                        selectedIds.contains(entry.group().id()) ? 0xFF45556A
-                                : hovered ? 0xFF3C4C49 : 0xFF303E3B);
+                        JournalOverlayArt.listSurface(chosen, hovered));
+                if (chosen) g.fill(x + 1, y + 1, x + 3, y + ROW_HEIGHT - 2, accent);
                 g.pose().pushPose();
                 g.pose().translate(x + 13, y + 14, 0);
                 g.pose().mulPose(com.mojang.math.Axis.ZP.rotationDegrees(
                         collapsed.contains(entry.group().id()) && query.isBlank() ? 180 : -90));
-                JournalNavButton.drawIcon(g, "back", -6, -6, 12, 0xFFE3EAE5);
+                JournalNavButton.drawIcon(g, "back", -6, -6, 12, accent);
                 g.pose().popPose();
                 QuestIcons.render(g, entry.group().icon(), x + 25, y + 6, 18);
                 String count = Integer.toString(entry.count());
                 g.drawString(font, font.plainSubstrByWidth(entry.group().name(),
-                        Math.max(1, panelWidth() - 64 - font.width(count))), x + 50, y + 10, 0xFFE3EAE5, false);
-                g.drawString(font, count, right - font.width(count) - 10, y + 10, 0xFFA9C3B4, false);
+                        Math.max(1, panelWidth() - 64 - font.width(count))), x + 50, y + 10, 0xFFF1EDE5, false);
+                g.drawString(font, count, right - font.width(count) - 10, y + 10, 0xFFBAB8C0, false);
                 continue;
             }
             boolean chosen = selectedIds.contains(task.id());
             g.fill(x + 1, y, right - 1, y + ROW_HEIGHT - 1,
-                    chosen ? 0xFF45556A : hovered ? 0xFF394450 : 0xFF272D35);
-            if (multiSelect) {
-                JournalNavButton.drawIcon(g, chosen ? "choose" : "add", x + 7, y + 7, 16,
-                        chosen ? 0xFFB9E6C8 : 0xFFCBD4DE);
-            }
-            int indent = entry.group() == null ? 0 : 12;
-            QuestIcons.render(g, task.icon(), x + indent + (multiSelect ? 32 : 8), y + 6, 18);
-            int textX = x + indent + (multiSelect ? 56 : 32);
+                    chosen || hovered ? JournalOverlayArt.listSurface(chosen, hovered) : JournalOverlayArt.panelColor());
+            if (chosen) g.fill(x + 1, y + 1, x + 3, y + ROW_HEIGHT - 2, accent);
+            int indent = entry.group() == null ? 9 : 25;
+            QuestIcons.render(g, task.icon(), x + indent, y + 6, 18);
+            int textX = x + indent + 25;
             int available = Math.max(1, right - textX - 8);
             String title = font.plainSubstrByWidth(QuestText.title(task).getString(), available);
-            g.drawString(font, title, textX, y + 3, 0xFFE6E9ED, false);
-            String groupName = entry.group() == null ? text("task_picker.ungrouped").getString() : entry.group().name();
-            String detail = groupName + "  ·  " + QuestText.type(task).getString() + "  ·  " + task.id();
+            g.drawString(font, title, textX, y + 3, chosen ? accent : 0xFFF1EDE5, false);
+            String detail = QuestText.type(task).getString() + "  \u00b7  " + task.id();
             g.drawString(font, font.plainSubstrByWidth(detail, available), textX, y + 16,
-                    0xFFABB8C3, false);
+                    0xFFBAB8C0, false);
         }
         g.disableScissor();
-        if (filtered.isEmpty()) {
-            g.drawCenteredString(font, text("task_picker.empty"), width / 2, listTop() + 12, 0xFFABB8C3);
+        if (rows.isEmpty()) {
+            g.drawCenteredString(font, text("task_picker.empty"), width / 2, listTop() + 14, 0xFFBAB8C0);
         }
         if (rows.size() > visibleRows()) {
-            g.fill(trackX(), listTop(), trackX() + 5, listBottom(), 0xFF303741);
-            g.fill(trackX(), (int) thumbY(), trackX() + 5, (int) thumbY() + thumbHeight(), 0xFF9DB4D2);
+            g.fill(trackX(), listTop(), trackX() + 5, listBottom(), JournalOverlayArt.headerColor());
+            g.fill(trackX(), (int) thumbY(), trackX() + 5, (int) thumbY() + thumbHeight(), accent);
         }
     }
 
@@ -300,29 +316,20 @@ public final class QuestTaskPickerScreen extends AnimatedQuestScreen {
                 int index = (int) Math.floor(smoothScroll + (y - listTop()) / ROW_HEIGHT);
                 if (index >= 0 && index < rows.size()) {
                     var row = rows.get(index);
-                    if (row.task() == null) {
-                        if (includeGroups) {
-                            String id = row.group().id();
-                            if (multiSelect) {
-                                if (!selectedIds.add(id)) selectedIds.remove(id);
-                                init();
-                            } else {
-                                selected.accept(List.of(id));
-                                closeTo(parent);
-                            }
-                            return true;
-                        }
+                    if (row.task() == null && (!includeGroups || x < left() + 24)) {
                         if (!collapsed.add(row.group().id())) collapsed.remove(row.group().id());
                         filter();
                         return true;
                     }
-                    String id = row.task().id();
+                    String id = row.task() == null ? row.group().id() : row.task().id();
                     if (multiSelect) {
                         if (!selectedIds.add(id)) selectedIds.remove(id);
-                        init();
+                        updateConfirm();
                     } else {
-                        selected.accept(List.of(id));
-                        closeTo(parent);
+                        selectedIds.clear();
+                        selectedIds.add(id);
+                        updateConfirm();
+                        if (!singleSelectionOnly) finish();
                     }
                 }
             }
@@ -343,18 +350,29 @@ public final class QuestTaskPickerScreen extends AnimatedQuestScreen {
 
     @Override
     public boolean keyPressed(int key, int scanCode, int modifiers) {
+        if (inputBlocked()) return true;
         if (key == GLFW.GLFW_KEY_ESCAPE) {
             closeTo(parent);
+            return true;
+        }
+        if ((key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER)
+                && getFocused() == search && confirm.active) {
+            finish();
             return true;
         }
         return super.keyPressed(key, scanCode, modifiers);
     }
 
     @Override public void renderBackground(GuiGraphics g, int x, int y, float tick) {
-        backdrop(g, 0xF01C2026);
+        backdrop(g, 0xF0211F25);
+        int band = QuestConfigScreen.themeColor("header", 0xEC2D2A31);
+        g.fill(0, 0, width, 33, band);
+        g.fill(0, 32, width, 33, 0xFF554B53);
+        g.fill(0, height - 39, width, height, band);
+        g.fill(0, height - 39, width, height - 38, 0xFF554B53);
     }
     @Override public void onClose() { closeTo(parent); }
     @Override public boolean isPauseScreen() { return false; }
-    @Override protected int animationHeaderBottom() { return 60; }
-    @Override protected int animationFooterTop() { return height - 48; }
+    @Override protected int animationHeaderBottom() { return 64; }
+    @Override protected int animationFooterTop() { return height - 39; }
 }

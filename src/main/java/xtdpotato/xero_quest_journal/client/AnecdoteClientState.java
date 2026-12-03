@@ -23,7 +23,8 @@ public final class AnecdoteClientState {
             snapshot = AnecdoteSnapshot.empty();
             lastResult = "";
         }
-        if (game.getSingleplayerServer() != null && snapshot.entries().isEmpty()) {
+        if (game.getSingleplayerServer() != null && snapshot.entries().isEmpty()
+                && !xtdpotato.xero_quest_journal.core.io.QuestBooks.enabled()) {
             var definitions = AnecdoteStore.all();
             if (!definitions.isEmpty()) {
                 snapshot = new AnecdoteSnapshot(definitions,
@@ -48,6 +49,12 @@ public final class AnecdoteClientState {
     }
 
     public static AnecdoteSnapshot snapshot() { return snapshot; }
+    static void bookChanged() {
+        snapshot = AnecdoteSnapshot.empty();
+        lastResult = "";
+        if (Minecraft.getInstance().screen instanceof AnecdoteScreen
+                || Minecraft.getInstance().screen instanceof AnecdoteRewardsScreen) request();
+    }
     public static java.util.Optional<AnecdoteDefinition> find(String id) {
         return snapshot.entries().stream().filter(entry -> entry.id().equals(id)).findFirst();
     }

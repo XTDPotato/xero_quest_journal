@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.ToIntFunction;
 
 /** A styled selector that opens a menu instead of cycling values on each click. */
 public final class StyledChoiceButton<T> extends StyledButton {
@@ -37,6 +38,16 @@ public final class StyledChoiceButton<T> extends StyledButton {
     private final java.util.Map<Integer, String> searchIndexes = new java.util.HashMap<>();
     private Set<T> distinctOptions = Set.of();
     private Map<T, String> optionGroups = Map.of();
+    private ToIntFunction<T> swatch;
+
+    StyledChoiceButton<T> swatches(ToIntFunction<T> color) {
+        swatch = color;
+        return this;
+    }
+
+    private void drawSwatch(GuiGraphics graphics, T value, int x, int y) {
+        JournalOverlayArt.slab(graphics, x, y, 14, 14, 3, swatch.applyAsInt(value));
+    }
 
     public StyledChoiceButton<T> distinctOptions(java.util.Collection<T> values) {
         distinctOptions = Set.copyOf(values);
@@ -238,12 +249,14 @@ public final class StyledChoiceButton<T> extends StyledButton {
         var font = Minecraft.getInstance().font;
         int inset = Math.min(Math.max(2, style.padding()), Math.max(0, (getWidth() - 1) / 2));
         int arrowWidth = font.width("\u25be") + 5;
-        int iconWidth = icon == null ? 0 : 19;
+        int iconWidth = icon == null && swatch == null ? 0 : 19;
         int textWidth = Math.max(1, getWidth() - inset * 2 - arrowWidth - iconWidth);
         String value = font.plainSubstrByWidth(getMessage().getString(), textWidth);
         int left = getX() + inset + iconWidth + Math.max(0, (textWidth - font.width(value)) / 2);
         if (icon != null) QuestIcons.render(graphics, icon.apply(values.get(index)),
                 getX() + inset, getY() + (getHeight() - 16) / 2, 16);
+        else if (swatch != null) drawSwatch(graphics, values.get(index), getX() + inset + 1,
+                getY() + (getHeight() - 14) / 2);
         graphics.drawString(font, value, left, getY() + (getHeight() - font.lineHeight) / 2,
                 text, style.textShadow());
         graphics.drawString(font, open ? "\u25b4" : "\u25be", getRight() - inset - arrowWidth + 5,
@@ -272,7 +285,8 @@ public final class StyledChoiceButton<T> extends StyledButton {
         var font = Minecraft.getInstance().font;
         graphics.pose().pushPose();
         graphics.pose().translate(0, 0, 500);
-        graphics.fill(left - 1, top - searchHeight() - 1, left + width + 1, top + rows * rowHeight + 1, 0xFF9DB4D2);
+        graphics.fill(left - 1, top - searchHeight() - 1, left + width + 1, top + rows * rowHeight + 1,
+                JournalOverlayArt.edgeColor());
         if (searchable && search != null) {
             search.setX(left + 3);
             search.setY(top - searchHeight() + 3);
@@ -281,7 +295,7 @@ public final class StyledChoiceButton<T> extends StyledButton {
         }
         graphics.enableScissor(left, top, left + width, top + popupHeight());
         if (options().isEmpty()) {
-            graphics.fill(left, top, left + width, top + popupHeight(), 0xFF202832);
+            graphics.fill(left, top, left + width, top + popupHeight(), JournalOverlayArt.panelColor());
             graphics.drawString(font, Component.translatable("screen.xero_quest_journal.choice.empty"),
                     left + 6, top + 5, 0xFF9CAEBB, false);
         }
@@ -296,6 +310,8 @@ public final class StyledChoiceButton<T> extends StyledButton {
                 style = styles.resolveSelectedFrom(style, "context", Set.of("choice-option"),
                         isHovered, false, false, option == highlighted);
             }
+            style = JournalPalette.current().style(style,
+                    (isHovered ? 1 : 0) | (option == highlighted ? 8 : 0) | (selected ? 16 : 0));
             int y = top + option * rowHeight - (int) Math.round(scroll);
             boolean distinct = distinctOptions.contains(values.get(actual));
             boolean distinctStart = distinct && (option == 0
@@ -308,7 +324,7 @@ public final class StyledChoiceButton<T> extends StyledButton {
                     : style.backgroundColor();
             graphics.fill(left, y, left + width, y + rowHeight, background);
             if (distinctStart) graphics.fill(left, y, left + width, y + 2, 0xFFB9D6F2);
-            int border = selected ? 0xFFF3D48B : distinct ? 0xFF8EABC9 : style.borderColor();
+            int border = selected ? JournalOverlayArt.accent() : distinct ? 0xFF8EABC9 : style.borderColor();
             graphics.fill(left, y + rowHeight - 1, left + width, y + rowHeight, border);
             if (group != null) {
                 int groupColor = optionGroupColor(group);
@@ -322,6 +338,7 @@ public final class StyledChoiceButton<T> extends StyledButton {
             String texture = icon == null ? null : icon.apply(values.get(actual));
             if (texture != null && !texture.isBlank())
                 QuestIcons.render(graphics, texture, iconX, y + (rowHeight - 16) / 2, 16);
+            else if (swatch != null) drawSwatch(graphics, values.get(actual), iconX, iconY);
             else drawOptionGlyph(graphics, values.get(actual), iconX, iconY, optionGroupColor(group));
             graphics.drawString(font, value, left + 6 + iconWidth, y + (rowHeight - font.lineHeight) / 2,
                     style.textColor(), style.textShadow());
@@ -332,8 +349,8 @@ public final class StyledChoiceButton<T> extends StyledButton {
             int trackHeight = rows * rowHeight - 4;
             int thumbHeight = thumbHeight();
             int thumbY = (int) thumbY();
-            graphics.fill(left + width - 4, trackTop, left + width - 2, trackTop + trackHeight, 0xFF303741);
-            graphics.fill(left + width - 4, thumbY, left + width - 2, thumbY + thumbHeight, 0xFFF3D48B);
+            graphics.fill(left + width - 4, trackTop, left + width - 2, trackTop + trackHeight, JournalOverlayArt.panelColor());
+            graphics.fill(left + width - 4, thumbY, left + width - 2, thumbY + thumbHeight, JournalOverlayArt.accent());
         }
         graphics.pose().popPose();
     }

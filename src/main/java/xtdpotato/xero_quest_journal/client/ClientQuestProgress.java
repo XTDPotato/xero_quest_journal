@@ -20,6 +20,10 @@ public final class ClientQuestProgress {
     private static Map<String, QuestRuntime.View> views = Map.of();
     private static List<String> tracked = List.of();
     private static String focusGroup = "";
+    private static xtdpotato.xero_quest_journal.core.model.QuestFocusSeries focusSeries;
+    private static List<xtdpotato.xero_quest_journal.core.model.QuestDefinition> focusSeriesSource;
+    private static long focusSeriesRevision;
+    private static long focusChangedAt;
     private static boolean taskPagination;
     private static int tasksPerPage = 50;
     private static boolean receivedSnapshot;
@@ -32,6 +36,8 @@ public final class ClientQuestProgress {
     private static long nextRequestId;
     private static QuestCatalog catalog = QuestCatalog.empty();
     private static long catalogRevision = -1;
+    private static String activeBook = "";
+    private static net.minecraft.client.gui.screens.Screen lastQuestBookScreen;
     private static String syncError;
     private static xtdpotato.xero_quest_journal.core.model.QuestUiTheme uiTheme =
             xtdpotato.xero_quest_journal.core.model.QuestUiTheme.empty();
@@ -129,17 +135,32 @@ public final class ClientQuestProgress {
 
     public static boolean focusCanSelect(String questId) {
         String group = focusGroupId();
-        return group.isBlank() || ClientQuestDefinitions.groupOf(questId).equals(group);
+        return group.isBlank() || focusSeries().tasks(group).contains(questId);
+    }
+
+    static xtdpotato.xero_quest_journal.core.model.QuestFocusSeries focusSeries() {
+        var quests = ClientQuestDefinitions.all();
+        long revision = ClientQuestDefinitions.revision();
+        if (focusSeriesSource != quests || focusSeriesRevision != revision) {
+            focusSeries = new xtdpotato.xero_quest_journal.core.model.QuestFocusSeries(
+                    quests, ClientQuestDefinitions::groupOf);
+            focusSeriesSource = quests;
+            focusSeriesRevision = revision;
+        }
+        return focusSeries;
     }
 
     public static boolean focusAllows(String id) {
-        String focus = focusedId();
-        return focus.isBlank() || focus.equals(id);
+        return focusGroup.isBlank() || focusedId().equals(id);
     }
 
     public static boolean focusRewardAllows(String id) {
-        String group = focusGroupId();
-        return group.isBlank() || ClientQuestDefinitions.groupOf(id).equals(group);
+        return focusCanSelect(id);
+    }
+
+    static void startFocusCooldown() { focusChangedAt = System.nanoTime(); }
+    static long focusCooldownElapsed() {
+        return focusChangedAt == 0 ? Long.MAX_VALUE : System.nanoTime() - focusChangedAt;
     }
 
     public static CompletableFuture<String> toggleFocus(String id) {
@@ -182,6 +203,8 @@ public final class ClientQuestProgress {
             views = Map.of();
             tracked = List.of();
             focusGroup = "";
+            focusChangedAt = 0;
+            focusSeriesSource = null;
             taskPagination = false;
             tasksPerPage = 50;
             receivedSnapshot = false;
@@ -191,6 +214,8 @@ public final class ClientQuestProgress {
             deadlines.clear();
             catalog = QuestCatalog.empty();
             catalogRevision = -1;
+            activeBook = "";
+            lastQuestBookScreen = null;
             uiTheme = xtdpotato.xero_quest_journal.core.model.QuestUiTheme.empty();
             overviewImage = "";
             themeRevision++;
@@ -206,6 +231,35 @@ public final class ClientQuestProgress {
         }
         if (connection == null || game.player == null) {
             return;
+        }
+        var screen = game.screen;
+        if (screen != lastQuestBookScreen) {
+            lastQuestBookScreen = screen;
+            if (screen instanceof QuestScreen || screen instanceof AnecdoteScreen || screen instanceof JourneyScreen
+                    || screen instanceof LegendaryScreen || screen instanceof HotEventsScreen)
+                QuestBookScreen.syncOnOpen(game);
+        }
+        var book = QuestClientInbox.takeActiveBook();
+        if (book != null && !book.id().equals(activeBook)) {
+            if (!activeBook.isEmpty()) {
+                receivedSnapshot = false;
+                views = Map.of();
+                tracked = List.of();
+                focusGroup = "";
+                focusChangedAt = 0;
+                unreadTasks = false;
+                focusSeriesSource = null;
+                completionNotices.clear();
+                stepNotices.clear();
+                QuestCompletionToast.clear();
+                QuestUnlockToast.clear();
+                ItemPickupToast.clear();
+                QuestHudRenderer.clearCoordinateGuidance();
+                AnecdoteClientState.bookChanged();
+                revision++;
+                listRevision++;
+            }
+            activeBook = book.id();
         }
         var themeState = QuestClientInbox.takeUiTheme();
         if (themeState != null) {
@@ -360,10 +414,6 @@ public final class ClientQuestProgress {
     }
 
     public static CompletableFuture<String> setTaskPagination(boolean enabled) {
-        if (Minecraft.getInstance().getSingleplayerServer() != null) {
-            QuestConfig.defaults().taskPagination = enabled;
-            return CompletableFuture.completedFuture(QuestConfig.save() ? "config_saved" : "config_save_failed");
-        }
         if (Minecraft.getInstance().getConnection() == null) {
             return CompletableFuture.completedFuture("remote_unavailable");
         }

@@ -432,8 +432,10 @@ final class JourneyRegression {
                 double structureX = (int) invoke(structureHit, "cardLeft") + 8;
                 double structureY = (int) invoke(structureHit, "top") + 10;
                 require(((AnimatedQuestScreen) popup).mouseClicked(structureX, structureY, 0)
-                                && (int) field(popup, "expandedCondition") == 1,
+                                && game.screen.getClass().getSimpleName().equals("ConditionDetailScreen"),
                         "Clicking a structure condition did not reveal its inspection details");
+                game.screen.onClose();
+                require(game.screen == popup, "Closing condition details did not restore journey details");
                 ((AnimatedQuestScreen) popup).onClose();
                 require(game.screen == journey, "Closing task details did not return to the journey");
                 journey.onClose();

@@ -24,6 +24,107 @@ final class AnimationRegression {
     private static double closingPosition;
     private static int originalPopupDuration;
     private static final String ID = "animation_template_" + System.currentTimeMillis();
+    private static LegendaryScreen legendary;
+    private static UiMotion filterMotion;
+    private static int filterStage, closedLight, openingLight, openLight;
+
+    static boolean legendaryFilterTick(Minecraft game) throws Exception {
+        if (filterStage == 0) {
+            game.options.pauseOnLostFocus = false;
+            game.options.guiScale().set(2);
+            game.getWindow().setWindowed(1920, 1080);
+            game.getWindow().setWidth(1920);
+            game.getWindow().setHeight(1080);
+            game.resizeDisplay();
+            ClientPreferences.get().reducedMotion = false;
+            ClientPreferences.get().popupAnimationMillis = 1000;
+            QuestConfig.defaults().uiAnimationMillis = 220;
+            legendary = new LegendaryScreen(null);
+            game.setScreen(legendary);
+            filterMotion = (UiMotion) field(legendary, "panel");
+            filterStage++;
+            return false;
+        }
+        require(game.screen == legendary, "Filter input reached the underlying gallery");
+        require(game.getMainRenderTarget().width == 1920 && game.getMainRenderTarget().height == 1080,
+                "Legendary filter test requires a 1920 x 1080 framebuffer");
+        int footerY = legendary.height - 18;
+        switch (filterStage) {
+            case 1 -> {
+                if (legendary.inputBlocked()) return false;
+                closedLight = filterButtonLight(game);
+                clickLegendary(50, footerY);
+                require(filterMotion.visible() && filterMotion.position() == 0, "Filter opened without fading");
+            }
+            case 2 -> {
+                if (filterMotion.position() < .35) return false;
+                require(filterMotion.position() < .9, "No visible fade-in frame");
+                openingLight = filterButtonLight(game);
+                capture(game, "legendary-filter-fade-in-1920");
+            }
+            case 3 -> {
+                if (!filterMotion.settled()) return false;
+                openLight = filterButtonLight(game);
+                require(closedLight + 15 < openingLight && openingLight + 15 < openLight,
+                        "Confirm button did not brighten progressively");
+                capture(game, "legendary-filter-open-1920");
+                clickLegendary(30, legendaryStatusY());
+                require(field(legendary, "draftStatus").equals("active") && field(legendary, "status").equals(""),
+                        "Editing the filter prematurely applied it");
+                clickLegendary(legendary.width - 22, 20);
+                require(!filterMotion.visible() && filterMotion.position() == 1 && !legendary.isClosing(),
+                        "Outside click did not begin a filter-only fade-out");
+                clickLegendary(legendary.width - 22, 20);
+                require(!legendary.isClosing(), "Underlying close button accepted input during fade-out");
+            }
+            case 4 -> {
+                if (filterMotion.position() > .65) return false;
+                require(filterMotion.position() > .1, "No visible fade-out frame");
+                int closingLight = filterButtonLight(game);
+                require(closedLight + 15 < closingLight && closingLight + 15 < openLight,
+                        "Confirm button disappeared without fading");
+                capture(game, "legendary-filter-fade-out-1920");
+            }
+            case 5 -> {
+                if (!filterMotion.settled()) return false;
+                require(Math.abs(closedLight - filterButtonLight(game)) <= 4, "Filter remained visible after closing");
+                ClientPreferences.get().reducedMotion = true;
+                clickLegendary(50, footerY);
+                require(filterMotion.position() == 1 && field(legendary, "draftStatus").equals(""),
+                        "Reopening restored an abandoned draft or delayed reduced motion");
+                clickLegendary(30, legendaryStatusY());
+                clickLegendary(125, footerY);
+                require(filterMotion.position() == 0 && field(legendary, "status").equals("active"),
+                        "Confirmation did not apply the selected status");
+                clickLegendary(50, footerY);
+                legendary.keyPressed(org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE, 0, 0);
+                require(filterMotion.position() == 0 && game.screen == legendary,
+                        "Escape closed the gallery instead of the filter");
+                return true;
+            }
+            default -> throw new AssertionError("Unknown legendary filter stage " + filterStage);
+        }
+        filterStage++;
+        return false;
+    }
+
+    private static void clickLegendary(int x, int y) {
+        legendary.mouseClicked(x, y, 0);
+        legendary.mouseReleased(x, y, 0);
+    }
+
+    private static int legendaryStatusY() throws Exception {
+        @SuppressWarnings("unchecked") var options = (Map<String, List<String>>) field(legendary, "options");
+        return 82 + options.values().stream().mapToInt(values -> 30 + (values.size() + 1) / 2 * 29).sum();
+    }
+
+    private static int filterButtonLight(Minecraft game) {
+        try (var image = Screenshot.takeScreenshot(game.getMainRenderTarget())) {
+            int pixel = image.getPixelRGBA(125 * image.getWidth() / legendary.width,
+                    (legendary.height - 18) * image.getHeight() / legendary.height);
+            return ((pixel & 255) + (pixel >>> 8 & 255) + (pixel >>> 16 & 255)) / 3;
+        }
+    }
 
     static boolean tick(Minecraft game) throws Exception {
         if (--wait > 0) return false;
@@ -103,7 +204,7 @@ final class AnimationRegression {
             }
             case 6 -> {
                 capture(game, "animation-settings");
-                game.screen.onClose();
+                find(game, "config-save").onPress();
                 wait = 8;
             }
             case 7 -> {

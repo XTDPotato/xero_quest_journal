@@ -759,12 +759,8 @@ public final class QuestUnlockGraphScreen extends AnimatedQuestScreen {
             propertyPreview.init(minecraft, width, height);
         }
         var view = propertyViewport();
-        boolean footer = propertyPreview.previewControls().stream().noneMatch(control -> control.kind().equals("quest_rewards"))
-                && !task.rewards().isEmpty();
-        var body = footer ? viewport(view.left(), view.top(), view.right(), Math.max(view.top() + 24, view.bottom() - 64)) : view;
-        propertyScroll.limit(propertyPreview.templatePreviewMaxScroll(body)); propertyScroll.advance();
-        propertyPreview.renderTemplatePreview(g, body, propertyScroll.position(), -1000, -1000, "");
-        if (footer) JournalDetailRenderer.renderFooter(g, font, task, task.rewards(), view.left(), body.bottom(), view.right(), -1000, -1000, false, false);
+        propertyScroll.limit(propertyPreview.templatePreviewMaxScroll(view)); propertyScroll.advance();
+        propertyPreview.renderTemplatePreview(g, view, propertyScroll.position(), -1000, -1000, "");
         if (propertyScroll.maximum() > 0) {
             g.fill(x + w - 9, view.top(), x + w - 6, view.bottom(), 0xFF465460);
             int thumb = Math.max(12, (int) ((view.bottom() - view.top()) / (1 + propertyScroll.maximum() / (view.bottom() - view.top()))));

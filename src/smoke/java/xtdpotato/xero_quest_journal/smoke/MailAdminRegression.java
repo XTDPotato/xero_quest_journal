@@ -38,7 +38,7 @@ final class MailAdminRegression {
             case 0 -> {
                 ClientPreferences.get().reducedMotion = true;
                 ClientPreferences.get().mailDraft = null;
-                game.options.guiScale().set(2);
+                MailBodyEditorRegression.scale(game, 2);
                 serverWork = CompletableFuture.runAsync(() -> {
                     var player = player(game);
                     try {

@@ -71,6 +71,7 @@ public final class ClientMailbox {
             pending.clear();
             deadlines.clear();
             MailArrivalToast.clear();
+            GuideNoteToast.clear();
             XeroToast.clear();
             AnecdoteToast.clear();
             pollTicks = 0;

@@ -1,14 +1,15 @@
 package xtdpotato.xero_quest_journal.client;
 
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 import java.util.List;
 
-/** Shared task-style capsule for transient status messages. */
+/** Short status plates and wide announcements share the same animation paths. */
 public final class StatusToastRenderer {
-    public record Layout(int width, int height, List<FormattedCharSequence> lines) {}
+    public record Layout(int width, int height, List<FormattedCharSequence> lines, float scale, boolean wide) {}
     private static final UiCompositor COMPOSITOR = new UiCompositor();
 
     private StatusToastRenderer() {}
@@ -20,7 +21,19 @@ public final class StatusToastRenderer {
         int lineLimit = Math.max(1, (maxHeight - 12) / (font.lineHeight + 2));
         var lines = List.copyOf(all.subList(0, Math.min(lineLimit, all.size())));
         int height = Math.max(22, lines.size() * (font.lineHeight + 2) + 10);
-        return new Layout(width, height, lines);
+        return new Layout(width, height, lines, 1, false);
+    }
+
+    public static Layout bannerLayout(Font font, Component message, int viewportWidth, int viewportHeight) {
+        int width = Math.max(24, (int) (viewportWidth * .54F));
+        float unit = Math.clamp(viewportHeight / 540F, .45F, 1.5F);
+        float scale = 2F * unit;
+        int padding = Math.max(52, Math.round(92 * unit));
+        var lines = font.split(message.copy().withStyle(ChatFormatting.BOLD),
+                Math.max(1, (int) ((width - padding) / scale)));
+        int height = Math.max(Math.round(48 * unit),
+                Math.round(lines.size() * (font.lineHeight + 3) * scale + 18 * unit));
+        return new Layout(width, height, List.copyOf(lines), scale, true);
     }
 
     public static void draw(GuiGraphics graphics, Font font, Layout layout, int centerX, int y) {
@@ -37,16 +50,19 @@ public final class StatusToastRenderer {
 
     private static void drawContents(GuiGraphics graphics, Font font, Layout layout, int centerX, int y, float opacity) {
         int width = layout.width(), height = layout.height(), x = centerX - width / 2;
-        int cap = Math.min(height, width);
-        int alpha = Math.clamp(Math.round(opacity * 255), 0, 255) << 24;
-        MailDecor.circle(graphics, x, y + (height - cap) / 2, cap, alpha | 0xFFFFFE);
-        MailDecor.circle(graphics, x + width - cap, y + (height - cap) / 2, cap, alpha | 0xFFFFFE);
-        graphics.fill(x + cap / 2, y, x + width - cap / 2, y + height, alpha | 0xFFFFFE);
-        int textHeight = layout.lines().size() * (font.lineHeight + 2) - 2;
-        int lineY = y + (height - textHeight) / 2 + 1;
+        if (opacity <= .02F) return;
+        JournalOverlayArt.ribbon(graphics, x, y, width, height, opacity, layout.wide());
+        float scale = layout.scale();
+        float lineHeight = (font.lineHeight + (layout.wide() ? 3 : 2)) * scale;
+        float textHeight = Math.max(0, (layout.lines().size() - 1) * lineHeight + font.lineHeight * scale);
+        float lineY = y + (height - 2 - textHeight) / 2;
         for (var line : layout.lines()) {
-            graphics.drawString(font, line, centerX - font.width(line) / 2, lineY, alpha | 0x50586D, false);
-            lineY += font.lineHeight + 2;
+            graphics.pose().pushPose();
+            graphics.pose().translate(centerX - font.width(line) * scale / 2, lineY, 0);
+            graphics.pose().scale(scale, scale, 1);
+            graphics.drawString(font, line, 0, 0, JournalOverlayArt.faded(JournalOverlayArt.TEXT, opacity), false);
+            graphics.pose().popPose();
+            lineY += lineHeight;
         }
     }
 
@@ -84,5 +100,9 @@ public final class StatusToastRenderer {
         double entering = Math.clamp(elapsed / (double) duration, 0, 1);
         double exiting = Math.clamp((lifetimeMillis - elapsed) / (double) duration, 0, 1);
         return Math.min(entering, exiting);
+    }
+
+    static float phase(long elapsedNanos, long durationNanos) {
+        return durationNanos <= 0 ? 1 : Math.clamp(elapsedNanos / (float) durationNanos, 0, 1);
     }
 }

@@ -2,8 +2,7 @@
 
 [简体中文](../interface-gallery.md) | **English** · [Documentation](README.md) · [Verification](testing-and-compatibility.md)
 
-These are actual **English, native 1920×1080** client screenshots of 0.2.1.
-The paired Chinese gallery uses the same demonstration scenario.
+[Current NeoForge 1080p gallery](../current-gallery.md) shows the redesigned interfaces. Earlier English screenshots on this reference page use the same demonstration scenario as the paired Chinese captures.
 Sample tasks, mail and anecdote records illustrate authoring; they do not promise automatic rewards.
 IDs, code and user-authored resource names can remain untranslated.
 
@@ -291,10 +290,11 @@ Tools provide key-binding/configuration entries and group-layout reset options.
 
 ![Tools settings](../images/settings-tools-en-1920.png)
 
-The animation editor exposes keyframes, timeline and property fields.
-Preview runs once unless repeat is enabled; default motion uses scale/fade.
+The current visual timeline lets you drag keyframes or adjust position in the live preview. You can edit scale, opacity, position and rotation in the property tracks or fields. The default popup duration is 200 ms. Mail events can be edited separately.
 
-![Animation editor](../images/animation-editor-current-en-1920.png)
+![Popup animation timeline](../images/neoforge-0.2.8/popup-animation-editor-redesigned.png)
+
+![Mailbox animation timeline](../images/neoforge-0.2.8/mail-animation-timeline-1080-scale4.png)
 
 ## Inventory Placement
 

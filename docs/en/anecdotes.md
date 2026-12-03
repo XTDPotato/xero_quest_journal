@@ -36,7 +36,7 @@ entry's `rewardLayout`.
 
 ## Independent Files
 
-Save each entry in `config/xero_quest/anecdotes/<id>.json`.
+Save each entry under the active quest book's `anecdotes/` folder. For the default book, use `config/xero_quest/_quests/default/anecdotes/<id>.json`.
 
 | Field | Purpose |
 | --- | --- |

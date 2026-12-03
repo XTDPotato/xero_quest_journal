@@ -45,6 +45,9 @@ public final class QuestNetwork {
         // 13: task-linked acquisition/submission notices; generation and shared template library actions.
         var registrar = event.registrar("13");
         AnecdoteNetwork.register(registrar);
+        GuideNoteNetwork.register(registrar);
+        if (xtdpotato.xero_quest_journal.core.io.QuestBooks.enabled()) QuestBookNetwork.register(registrar);
+        NotificationSoundNetwork.register(registrar);
         QuestControlNetwork.register(registrar);
         QuestUiThemeNetwork.register(registrar);
         QuestDailyNetwork.register(registrar);
@@ -127,9 +130,12 @@ public final class QuestNetwork {
 
     private static void handleProgressRequest(ProgressRequestPayload payload, IPayloadContext context) {
         if (context.player() instanceof ServerPlayer player) {
+            if (!QuestBookNetwork.allowsBackgroundSync(player)) return;
             long now = player.getServer().getTickCount();
             Long previous = lastPoll.put(player.connection, now);
             if (previous != null && now - previous < 5) return;
+            if (previous == null) NotificationSoundNetwork.send(player);
+            QuestBookNetwork.syncActive(player, false, payload.catalogRevision() < 0);
             if (payload.catalogRevision() != QuestRepository.revision()) {
                 try {
                     replyCatalog(context, QuestRepository.revision(), QuestCatalog.serverJson());
@@ -273,10 +279,12 @@ public final class QuestNetwork {
             context.reply(new ActionResultPayload(payload.requestId(), "invalid_config"));
             return;
         }
+        boolean previous = QuestConfig.defaults().taskPagination;
         QuestConfig.defaults().taskPagination = payload.value();
-        String result = QuestConfig.save() ? "config_saved" : "config_save_failed";
-        context.reply(new ActionResultPayload(payload.requestId(), result));
+        boolean saved = QuestConfig.save();
+        if (!saved) QuestConfig.defaults().taskPagination = previous;
         replySnapshot(player, context);
+        context.reply(new ActionResultPayload(payload.requestId(), saved ? "config_saved" : "config_save_failed"));
     }
 
     private static void handleHotEventCanvas(HotEventCanvasPayload payload, IPayloadContext context) {
@@ -302,7 +310,7 @@ public final class QuestNetwork {
 
     private static void replySnapshot(ServerPlayer player, IPayloadContext context) {
         try {
-            sendSnapshotChunks(player, context);
+            sendSnapshotChunks(player, context::reply);
             QuestControlNetwork.send(player);
             QuestControlNetwork.sendVariables(player);
             QuestUiThemeNetwork.send(player);
@@ -435,7 +443,19 @@ public final class QuestNetwork {
         return new MailboxSnapshotPayload(messages);
     }
 
-    private static void sendSnapshotChunks(ServerPlayer player, IPayloadContext context) {
+    static void pushQuestBook(ServerPlayer player) {
+        java.util.function.Consumer<CustomPacketPayload> send =
+                packet -> net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(player, packet);
+        sendCatalog(QuestRepository.revision(), QuestCatalog.serverJson(), send);
+        sendSnapshotChunks(player, send);
+        QuestControlNetwork.send(player);
+        QuestControlNetwork.sendVariables(player);
+        QuestUiThemeNetwork.send(player);
+        QuestDailyNetwork.send(player);
+        xtdpotato.xero_quest_journal.core.runtime.QuestStructureGuidance.sync(player);
+    }
+
+    private static void sendSnapshotChunks(ServerPlayer player, java.util.function.Consumer<CustomPacketPayload> send) {
         Map<String, QuestRuntime.View> views = QuestRuntime.snapshot(player);
         List<Map<String, QuestRuntime.View>> chunks = new ArrayList<>();
         Map<String, QuestRuntime.View> current = new LinkedHashMap<>();
@@ -456,7 +476,7 @@ public final class QuestNetwork {
         }
         List<String> tracked = QuestRuntime.tracked(player);
         for (int index = 0; index < chunks.size(); index++) {
-            context.reply(new ProgressSnapshotPayload(index, chunks.size(), QuestConfig.defaults().taskPagination,
+            send.accept(new ProgressSnapshotPayload(index, chunks.size(), QuestConfig.defaults().taskPagination,
                     chunks.get(index), tracked, QuestFocus.group(player), QuestConfig.defaults().tasksPerPage));
         }
     }
@@ -472,6 +492,10 @@ public final class QuestNetwork {
     }
 
     static void replyCatalog(IPayloadContext context, long revision, String json) {
+        sendCatalog(revision, json, context::reply);
+    }
+
+    private static void sendCatalog(long revision, String json, java.util.function.Consumer<CustomPacketPayload> send) {
         List<String> chunks = new ArrayList<>();
         for (int start = 0; start < json.length();) {
             int end = Math.min(json.length(), start + QuestCatalog.MAX_CHARACTERS);
@@ -484,7 +508,7 @@ public final class QuestNetwork {
             throw new IllegalArgumentException("Catalog too large");
         }
         for (int index = 0; index < chunks.size(); index++) {
-            context.reply(new CatalogPayload(revision, index, chunks.size(), chunks.get(index)));
+            send.accept(new CatalogPayload(revision, index, chunks.size(), chunks.get(index)));
         }
     }
 

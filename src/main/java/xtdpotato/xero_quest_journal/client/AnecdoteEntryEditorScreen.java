@@ -2,6 +2,7 @@ package xtdpotato.xero_quest_journal.client;
 
 import java.util.*;
 import java.util.function.Consumer;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Checkbox;
@@ -20,9 +21,11 @@ final class AnecdoteEntryEditorScreen extends AnimatedQuestScreen {
     private final Screen parent;
     private final boolean creating;
     private final String id;
-    private final int order;
+    private final AnecdoteDefinition original;
+    private final Draft initial;
     private final ButtonStyleSheet styles = ButtonStyleSheet.load();
     private String titleValue, labelValue, iconValue, headingValue;
+    private String orderValue;
     private List<AnecdoteDefinition.Record> records;
     private List<QuestDefinition.Reward> rewards;
     private final AnecdoteRewardLayout rewardLayout;
@@ -36,34 +39,31 @@ final class AnecdoteEntryEditorScreen extends AnimatedQuestScreen {
     private final Deque<Draft> undo = new ArrayDeque<>(), redo = new ArrayDeque<>();
     private Draft dragBefore;
     private double dragX, dragY;
+    private String pendingAction = "";
+    private long requestTime;
+    private Component error = Component.empty();
     private int formLeft, formWidth, previewLeft, previewWidth;
     private record Caption(String key, int x, int y) {}
-    private record Draft(String title, String label, String icon, String heading,
+    private record Draft(String title, String label, String icon, String heading, String order,
                          List<AnecdoteDefinition.Record> records, List<QuestDefinition.Reward> rewards,
                          AnecdoteRewardLayout rewardLayout, boolean discovered,
                          boolean hidden, AnecdoteCardLayout layout) {}
 
-    static String nextRecordId(AnecdoteDefinition entry) { return nextRecordId(entry, entry.records()); }
-    static String nextRecordId(AnecdoteDefinition entry, List<AnecdoteDefinition.Record> records) {
-        for (int index = 1; index <= AnecdoteDefinition.MAX_RECORDS; index++) {
-            String next = entry.id() + "_record_" + index;
-            if (records.stream().noneMatch(record -> record.id().equals(next))) return next;
-        }
-        throw new IllegalStateException("Anecdote record limit reached");
-    }
     AnecdoteEntryEditorScreen(Screen parent, AnecdoteDefinition entry, boolean creating) {
         super(Component.translatable("screen.xero_quest_journal.anecdote." + (creating ? "create_entry" : "edit_entry")));
         this.parent = parent; this.creating = creating;
-        id = entry.id(); order = entry.order(); titleValue = entry.title(); labelValue = entry.cardText();
+        original = entry;
+        id = entry.id(); orderValue = Integer.toString(entry.order()); titleValue = entry.title(); labelValue = entry.cardText();
         iconValue = entry.icon(); headingValue = entry.heading(); records = entry.records(); rewards = entry.rewards();
         defaultDiscovered = entry.defaultDiscovered(); hideWhenLocked = entry.hideWhenLocked();
         layout = entry.cardLayout(); rewardLayout = entry.rewardLayout();
+        initial = snapshot();
     }
     private Component text(String key, Object... args) {
         return Component.translatable("screen.xero_quest_journal.anecdote." + key, args);
     }
     private Draft snapshot() {
-        return new Draft(titleValue, labelValue, iconValue, headingValue, records, rewards, rewardLayout,
+        return new Draft(titleValue, labelValue, iconValue, headingValue, orderValue, records, rewards, rewardLayout,
                 defaultDiscovered, hideWhenLocked, layout);
     }
     private void edit(Runnable action) {
@@ -75,6 +75,7 @@ final class AnecdoteEntryEditorScreen extends AnimatedQuestScreen {
         if (from.isEmpty()) return;
         to.push(snapshot()); Draft value = from.pop();
         titleValue = value.title(); labelValue = value.label(); iconValue = value.icon(); headingValue = value.heading();
+        orderValue = value.order();
         records = value.records(); rewards = value.rewards();
         defaultDiscovered = value.discovered(); hideWhenLocked = value.hidden(); layout = value.layout();
         init();
@@ -83,7 +84,10 @@ final class AnecdoteEntryEditorScreen extends AnimatedQuestScreen {
     private int bodyBottom() { return height - 44; }
 
     @Override protected void init() {
-        if (!ClientEditMode.enabled() || minecraft.player == null || !minecraft.player.hasPermissions(2)) { onClose(); return; }
+        if (!ClientEditMode.enabled() || minecraft.player == null || !minecraft.player.hasPermissions(2)) {
+            minecraft.setScreen(parent);
+            return;
+        }
         clearWidgets(); formPositions.clear(); captions.clear(); numbers.clear();
         previewLeft = 12; previewWidth = Math.max(110, width * 52 / 100 - 24);
         formLeft = previewLeft + previewWidth + 18; formWidth = Math.max(120, width - formLeft - 24);
@@ -106,19 +110,17 @@ final class AnecdoteEntryEditorScreen extends AnimatedQuestScreen {
                     () -> minecraft.setScreen(QuestScreen.pickResource(this, iconValue, false,
                             value -> edit(() -> iconValue = value))), styles, "anecdote-icon-pick", "item")); y += 44;
             input("heading_label", headingValue, 256, y, formWidth, value -> edit(() -> headingValue = value)); y += 48;
+            input("order_label", orderValue, 7, y, formWidth, value -> edit(() -> orderValue = value)); y += 44;
+            form(new StyledButton(formLeft, bodyTop() + y, formWidth, 24, text("records", records.size()),
+                    ignored -> openRecords(false), styles, "anecdote-records")); y += 32;
+            form(new StyledButton(formLeft, bodyTop() + y, formWidth, 24, text("entry_rewards", rewards.size()),
+                    ignored -> minecraft.setScreen(new QuestRewardsScreen(this, rewards, "manual",
+                            (next, mode) -> edit(() -> rewards = List.copyOf(next)), true)),
+                    styles, "anecdote-rewards")); y += 36;
             form(Checkbox.builder(text("default_discovered"), font).pos(formLeft, bodyTop() + y)
                     .selected(defaultDiscovered).onValueChange((box, value) -> edit(() -> defaultDiscovered = value)).build()); y += 30;
             form(Checkbox.builder(text("hide_locked"), font).pos(formLeft, bodyTop() + y)
                     .selected(hideWhenLocked).onValueChange((box, value) -> edit(() -> hideWhenLocked = value)).build()); y += 34;
-            form(new StyledButton(formLeft, bodyTop() + y, formWidth, 24, text("records", records.size()),
-                    ignored -> minecraft.setScreen(new AnecdoteRecordsEditorScreen(this, draft(),
-                            next -> edit(() -> records = List.copyOf(next)))), styles, "anecdote-records")); y += 32;
-            form(new StyledButton(formLeft, bodyTop() + y, formWidth, 24, text("entry_rewards", rewards.size()),
-                    ignored -> minecraft.setScreen(new QuestRewardsScreen(this, rewards, "manual",
-                            (next, mode) -> {
-                                edit(() -> rewards = List.copyOf(next));
-                                init();
-                            }, true)), styles, "anecdote-rewards")); y += 32;
         } else {
             form(new StyledChoiceButton<>(formLeft, bodyTop() + y, formWidth, 24, text("layout.element"),
                     List.of("background", "image", "text"), selected, key -> text("layout." + key),
@@ -143,7 +145,7 @@ final class AnecdoteEntryEditorScreen extends AnimatedQuestScreen {
                         value -> edit(() -> appearance(null, value, null, layout.fontSize()))); y += 44;
             }
             form(new StyledButton(formLeft, bodyTop() + y, formWidth, 24, text("layout.reset"),
-                    ignored -> { edit(() -> layout = layout.withPart(selected, AnecdoteCardLayout.defaults().part(selected))); init(); },
+                    ignored -> { edit(this::resetPart); init(); },
                     styles, "anecdote-layout-reset")); y += 32;
         }
         scroll.limit(y - (bodyBottom() - bodyTop()));
@@ -158,9 +160,27 @@ final class AnecdoteEntryEditorScreen extends AnimatedQuestScreen {
         addRenderableWidget(new StyledButton(width - 80, height - 32, 68, 24, text("cancel"), ignored -> onClose(), styles, "anecdote-cancel"));
         if (!creating) addRenderableWidget(new EditorIconButton(12, height - 32, text("delete"),
                 () -> minecraft.setScreen(new QuestConfirmScreen(this, text("delete_confirm"), () -> {
-                    AnecdoteClientState.delete(id); minecraft.setScreen(parent);
+                    submit("deleted", () -> AnecdoteClientState.delete(id));
                 })), styles, "anecdote-delete", "delete").dark());
         positionForm();
+    }
+    void openRecords(boolean add) {
+        var list = new AnecdoteRecordsEditorScreen(this, original.withRecords(records),
+                next -> edit(() -> records = List.copyOf(next)));
+        if (add) list.createRecord();
+        else Minecraft.getInstance().setScreen(list);
+    }
+    void openRecord(AnecdoteDefinition.Record record) {
+        var list = new AnecdoteRecordsEditorScreen(this, original.withRecords(records),
+                next -> edit(() -> records = List.copyOf(next)));
+        list.openRecord(record, false);
+    }
+    private void resetPart() {
+        var defaults = AnecdoteCardLayout.defaults();
+        layout = layout.withPart(selected, defaults.part(selected));
+        if (selected.equals("background"))
+            appearance(defaults.backgroundImage(), defaults.backgroundColor(), null, layout.fontSize());
+        if (selected.equals("text")) appearance(null, null, defaults.textColor(), defaults.fontSize());
     }
     private void appearance(String image, String background, String color, double size) {
         layout = new AnecdoteCardLayout(layout.background(), layout.image(), layout.text(),
@@ -175,7 +195,10 @@ final class AnecdoteEntryEditorScreen extends AnimatedQuestScreen {
         EditBox field = new EditBox(font, formLeft, bodyTop() + y + 13, w, 22, text(key));
         field.setMaxLength(max); field.setValue(initial); field.setResponder(changed); form(field);
     }
-    private static String numeric(double value) { return String.format(Locale.ROOT, "%.2f", value).replaceAll("\\.?0+$", ""); }
+    private static String numeric(double value) {
+        return java.math.BigDecimal.valueOf(value).setScale(2, java.math.RoundingMode.HALF_UP)
+                .stripTrailingZeros().toPlainString();
+    }
     private void number(String key, double initial, int y, int offset, int w) {
         captions.add(new Caption("layout." + key, formLeft + offset, bodyTop() + y));
         EditBox field = new EditBox(font, formLeft + offset, bodyTop() + y + 13, w, 22, text("layout." + key));
@@ -209,11 +232,37 @@ final class AnecdoteEntryEditorScreen extends AnimatedQuestScreen {
     }
     private AnecdoteDefinition draft() {
         return new AnecdoteDefinition(id, titleValue, labelValue, iconValue, headingValue, records,
-                defaultDiscovered, hideWhenLocked, order, rewards, layout, rewardLayout);
+                defaultDiscovered, hideWhenLocked, Integer.parseInt(orderValue.strip()), rewards, layout, rewardLayout);
     }
     private void save() {
-        try { AnecdoteClientState.clearResult(); AnecdoteClientState.save(draft()); closeTo(parent); }
-        catch (RuntimeException invalid) { XeroTips.show(text("save_error")); }
+        try {
+            AnecdoteDefinition next = draft();
+            submit("saved", () -> AnecdoteClientState.save(next));
+        } catch (RuntimeException invalid) {
+            error = text("entry_invalid");
+        }
+    }
+    private void submit(String expected, Runnable request) {
+        if (!pendingAction.isEmpty()) return;
+        error = Component.empty();
+        AnecdoteClientState.clearResult();
+        try {
+            request.run();
+            pendingAction = expected;
+            requestTime = System.nanoTime();
+        } catch (RuntimeException failure) {
+            error = text("save_error");
+        }
+    }
+    @Override public void tick() {
+        if (pendingAction.isEmpty()) return;
+        String result = AnecdoteClientState.lastResult();
+        if (result.isEmpty() && System.nanoTime() - requestTime < 5_000_000_000L) return;
+        AnecdoteClientState.clearResult();
+        boolean success = pendingAction.equals(result);
+        pendingAction = "";
+        if (success) closeTo(parent);
+        else error = text("save_error");
     }
     private double previewScale() { return Math.max(.1, Math.min((previewWidth - 32) / 100., (height - 118) / 125.)); }
     private double previewX() { return previewLeft + (previewWidth - 100 * previewScale()) / 2; }
@@ -238,6 +287,9 @@ final class AnecdoteEntryEditorScreen extends AnimatedQuestScreen {
         g.enableScissor(formLeft, bodyTop(), width - 24, bodyBottom());
         for (Caption caption : captions) g.drawString(font, text(caption.key()), caption.x(), caption.y() - scroll.pixels(), 0xFFB9CDD2, false);
         g.disableScissor();
+        var status = pendingAction.isEmpty() ? error : text("reward_layout.saving");
+        g.drawString(font, font.plainSubstrByWidth(status.getString(), Math.max(1, width - 204)),
+                45, height - 24, pendingAction.isEmpty() ? 0xFFFFAC98 : 0xFFE6CC8B, false);
         children().stream().filter(StyledButton.class::isInstance).map(StyledButton.class::cast).forEach(button -> {
             if (button.styleId().equals("anecdote-undo")) button.active = !undo.isEmpty();
             if (button.styleId().equals("anecdote-redo")) button.active = !redo.isEmpty();
@@ -248,7 +300,7 @@ final class AnecdoteEntryEditorScreen extends AnimatedQuestScreen {
         return formPositions.containsKey(widget) ? viewport(formLeft, bodyTop(), width - 24, bodyBottom()) : null;
     }
     @Override public boolean mouseClicked(double x, double y, int button) {
-        if (inputBlocked()) return true;
+        if (inputBlocked() || !pendingAction.isEmpty()) return true;
         if (x >= previewLeft && x < previewLeft + previewWidth && y >= 42 && y < height - 44 && button == 0) {
             double px = (x - previewX()) / previewScale(), py = (y - previewY()) / previewScale();
             var selectedBox = AnecdoteCardRenderer.bounds(layout.part(selected));
@@ -300,19 +352,27 @@ final class AnecdoteEntryEditorScreen extends AnimatedQuestScreen {
         return super.mouseReleased(x, y, button);
     }
     @Override public boolean mouseScrolled(double x, double y, double h, double v) {
-        if (inputBlocked()) return true;
+        if (inputBlocked() || !pendingAction.isEmpty()) return true;
         if (scrollChoicePopup(x, y, h, v)) return true;
         if (x >= formLeft && y >= bodyTop() && y < bodyBottom()) { scroll.wheel(v * 28); return true; }
         return super.mouseScrolled(x, y, h, v);
     }
     @Override public boolean keyPressed(int key, int scan, int modifiers) {
-        if (inputBlocked()) return true;
+        if (inputBlocked() || !pendingAction.isEmpty()) return true;
         if ((modifiers & GLFW.GLFW_MOD_CONTROL) != 0) {
             if (key == GLFW.GLFW_KEY_Z) { restore(undo, redo); return true; }
             if (key == GLFW.GLFW_KEY_Y) { restore(redo, undo); return true; }
         }
         return super.keyPressed(key, scan, modifiers);
     }
-    @Override public void onClose() { closeTo(parent); }
+    @Override public boolean charTyped(char character, int modifiers) {
+        return !pendingAction.isEmpty() || super.charTyped(character, modifiers);
+    }
+    @Override public void onClose() {
+        if (!pendingAction.isEmpty()) return;
+        if (!initial.equals(snapshot()))
+            minecraft.setScreen(new QuestConfirmScreen(this, text("discard"), () -> minecraft.setScreen(parent)));
+        else closeTo(parent);
+    }
     @Override public boolean isPauseScreen() { return false; }
 }

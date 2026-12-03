@@ -25,6 +25,28 @@ final class RewardCardRenderer {
 
     private RewardCardRenderer() {}
 
+    static void render(GuiGraphics graphics, Font font,
+                       xtdpotato.xero_quest_journal.core.model.QuestDefinition.Reward reward,
+                       int x, int y, float scale, float alpha, boolean claimed, boolean hovered) {
+        render(graphics, font, QuestRewardsScreen.icon(reward.type(), reward.item()), reward.count(),
+                displayQuality(reward), reward.background(), x, y, scale, alpha, claimed, hovered);
+        if (hovered && net.minecraft.client.Minecraft.getInstance().screen instanceof AnimatedQuestScreen screen)
+            screen.offerLootReward(reward);
+    }
+
+    static String displayQuality(xtdpotato.xero_quest_journal.core.model.QuestDefinition.Reward reward) {
+        String quality = reward.quality();
+        if (quality.isBlank() && reward.type().equals("loot")) {
+            var table = LootRewardTooltip.table(reward.item());
+            if (table != null && table.id().matches("generated_tier_[1-6]"))
+                quality = xtdpotato.xero_quest_journal.core.model.QuestRewardQuality.forTier(
+                        table.id().charAt(table.id().length() - 1) - '0');
+        }
+        return quality;
+    }
+    static int[] palette(String icon, String quality, String background) {
+        return background == null || background.isBlank() ? RARITY[rarity(icon, quality) - 1] : customPalette(background);
+    }
     static void render(GuiGraphics graphics, Font font, String icon, int count, int x, int y,
                        float scale, float alpha, boolean claimed, boolean hovered) {
         render(graphics, font, icon, count, "", "", x, y, scale, alpha, claimed, hovered);
@@ -36,8 +58,7 @@ final class RewardCardRenderer {
         int width = pixels(WIDTH, scale), height = pixels(HEIGHT, scale);
         int iconSize = pixels(24, scale), iconY = y + pixels(2, scale);
         int band = pixels(28, scale);
-        int[] palette = background == null || background.isBlank()
-                ? RARITY[rarity(icon, quality) - 1] : customPalette(background);
+        int[] palette = palette(icon, quality, background);
         graphics.fillGradient(x, y, x + width, y + band, color(palette[0], alpha), color(palette[1], alpha));
         // Soft diagonal sheen in the upper-right corner, like Genshin's item cards.
         int sheen = Math.max(2, width / 3);

@@ -43,10 +43,11 @@ public final class LootTablePopupScreen extends AnimatedQuestScreen {
     public static Screen inspect(Screen parent, QuestDefinition.Reward reward) {
         if (reward == null) return parent;
         if (reward.type().equals("loot")) {
-            var table = QuestRewards.lootTable(reward.item());
+            var table = LootRewardTooltip.table(reward.item());
             if (table != null)
-                return new LootTablePopupScreen(parent, table.name(), table.displayIcon(), table.mode(),
-                        table.rolls(), table.display().entries());
+                return new LootTablePopupScreen(parent, LootDefinition.title(table.id(), table.name()).getString(),
+                        table.displayIcon(), table.mode(),
+                        table.rolls(), table.entries());
         }
         if (reward.type().equals("loot_choice")) {
             var rewards = QuestRewards.choices(reward);
@@ -116,12 +117,11 @@ public final class LootTablePopupScreen extends AnimatedQuestScreen {
         int x = left(), y = top(), w = panelWidth(), h = panelHeight();
         scroll.limit(maximumScroll());
         scroll.advance();
-        g.fill(x - 2, y - 2, x + w + 2, y + h + 2, 0xFF9BAFCB);
-        g.fill(x, y, x + w, y + h, 0xFF2B303A);
-        g.fill(x, y, x + w, y + 66, 0xFF39465C);
+        JournalOverlayArt.panel(g, x, y, w, h);
+        JournalOverlayArt.header(g, x, y, w, 66);
         QuestIcons.render(g, displayIcon, x + 18, y + 17, 30);
         g.drawString(font, font.plainSubstrByWidth(title, Math.max(1, w - 104)),
-                x + 60, y + 15, 0xFFF5D99A, false);
+                x + 60, y + 15, JournalOverlayArt.titleColor(), false);
         Component modeLabel = mode == LootDefinition.Mode.CHOICE
                 ? Component.translatable("screen.xero_quest_journal.loot.mode.choice")
                 : Component.translatable("screen.xero_quest_journal.loot.contents.random", rolls);
@@ -137,7 +137,7 @@ public final class LootTablePopupScreen extends AnimatedQuestScreen {
             int rowY = rowsTop() + index * ROW_HEIGHT - scroll.pixels();
             if (rowY + ROW_HEIGHT < rowsTop() || rowY > rowsBottom()) continue;
             var entry = filtered.get(index);
-            int rowColor = index == hover ? 0xFF3E4959 : 0xFF323945;
+            int rowColor = JournalOverlayArt.listSurface(false, index == hover);
             g.fill(x + 14, rowY + 2, x + w - 14, rowY + ROW_HEIGHT - 3, rowColor);
             if (entry.type().equals("item") && !entry.item().isBlank()) {
                 RewardCardRenderer.render(g, font, entry.item(), entry.count(), entry.quality(),
@@ -152,24 +152,26 @@ public final class LootTablePopupScreen extends AnimatedQuestScreen {
                     : entry.type().equals("item")
                     ? entry.item()
                     : Component.translatable("screen.xero_quest_journal.loot.contents.type." + entry.type()).getString();
-            g.drawString(font, font.plainSubstrByWidth(name, Math.max(1, w - 180)),
+            String quantity = entry.minCount() == entry.maxCount() ? "" + entry.minCount()
+                    : entry.minCount() + "-" + entry.maxCount();
+            g.drawString(font, font.plainSubstrByWidth(name + " x" + quantity, Math.max(1, w - 180)),
                     textX, rowY + 9, entry.enabled() ? 0xFFF0EEE8 : 0xFF89919C, false);
-            int chanceColor = entry.enabled() ? 0xFFE8C987 : 0xFF89919C;
-            if (mode == LootDefinition.Mode.RANDOM)
+            int chanceColor = entry.enabled() ? JournalOverlayArt.accent() : 0xFF89919C;
+            if (mode != LootDefinition.Mode.CHOICE)
                 g.drawString(font, Component.translatable("screen.xero_quest_journal.loot.weight_value",
                         entry.weight()), textX, rowY + 28, 0xFFB8C3D0, false);
             if (!entry.detailText().isBlank() || mode == LootDefinition.Mode.CHOICE) {
                 Component detail = entry.detailText().isBlank()
                         ? Component.translatable("screen.xero_quest_journal.loot.contents.choice")
                         : Component.literal(entry.detailText());
-                int detailX = textX + (mode == LootDefinition.Mode.RANDOM ? 100 : 0);
+                int detailX = textX + (mode != LootDefinition.Mode.CHOICE ? 100 : 0);
                 g.drawString(font, font.plainSubstrByWidth(detail.getString(), Math.max(1, x + w - 22 - detailX)),
                         detailX, rowY + 28, 0xFFB8C3D0, false);
             }
             if (!entry.enabled())
                 g.drawString(font, Component.translatable("screen.xero_quest_journal.loot.contents.disabled"),
                         x + w - 112, rowY + 9, 0xFFEB8983, false);
-            else if (mode == LootDefinition.Mode.RANDOM && totalWeight > 0)
+            else if (mode != LootDefinition.Mode.CHOICE && totalWeight > 0)
                 g.drawString(font, percent(entry.weight(), totalWeight),
                         x + w - 74, rowY + 9, chanceColor, false);
             if (index == hover) {

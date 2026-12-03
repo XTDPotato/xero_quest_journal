@@ -70,7 +70,7 @@
     "source": "runClient -PtaskWorkflowTest"
   },
   {
-    "file": "generation-chooser-zh-1920.png",
+    "file": "0.2.3/generation-chooser-zh-1920.png",
     "scene": "generation-chooser-zh-1920",
     "locale": "zh_cn",
     "width": 1920,

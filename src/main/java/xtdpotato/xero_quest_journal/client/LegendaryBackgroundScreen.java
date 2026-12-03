@@ -10,18 +10,18 @@ import java.util.Map;
 /** Uses the same draft editor as hot events; persists only local gallery preferences. */
 final class LegendaryBackgroundScreen extends HotEventBackgroundScreen {
     LegendaryBackgroundScreen(Screen parent) {
-        super(parent, value(), LegendaryBackgroundScreen::save,
+        super(parent, value(parent), value -> save(parent, value),
                 Component.translatable("screen.xero_quest_journal.legendary.background"));
     }
-    private static HotEventCanvas value() {
-        var config = ClientPreferences.get();
+    private static HotEventCanvas value(Screen parent) {
+        var config = QuestConfigScreen.preferencesFor(parent);
         return new HotEventCanvas(config.legendaryBackground, "", List.of(), true, Map.of(),
                 config.legendaryBackgroundType, config.legendaryBackgroundScale,
                 config.legendaryBackgroundOffsetX, config.legendaryBackgroundOffsetY,
                 config.legendaryBackgroundMode, config.legendaryBackgroundMusic);
     }
-    private static void save(HotEventCanvas value) {
-        var config = ClientPreferences.get();
+    private static void save(Screen parent, HotEventCanvas value) {
+        var config = QuestConfigScreen.preferencesFor(parent);
         config.legendaryBackground = value.backgroundImage();
         config.legendaryBackgroundType = value.backgroundType();
         config.legendaryBackgroundMode = value.backgroundMode();
@@ -29,6 +29,7 @@ final class LegendaryBackgroundScreen extends HotEventBackgroundScreen {
         config.legendaryBackgroundOffsetX = value.backgroundOffsetX();
         config.legendaryBackgroundOffsetY = value.backgroundOffsetY();
         config.legendaryBackgroundMusic = value.backgroundMusic();
-        if (!config.save()) throw new IllegalArgumentException("Could not save background preference");
+        if (parent instanceof QuestConfigScreen settings) settings.markChanged();
+        else if (!config.save()) throw new IllegalArgumentException("Could not save background preference");
     }
 }

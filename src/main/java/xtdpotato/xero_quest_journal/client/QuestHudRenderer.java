@@ -30,6 +30,7 @@ public final class QuestHudRenderer {
     private static java.util.List<HudLine> snapshot = java.util.List.of();
     private static java.util.List<MapMarker> markerSnapshot = java.util.List.of();
     private static HudOverlayLayout.Rect hudRect;
+    private static HudOverlayLayout.Rect completionRect;
     private record HudLine(String trackingStyle, String trackingImage, float markerAlpha,
                            Component title, Component detail, Component bottom,
                            boolean completed, String distance, long stepStarted) {}
@@ -103,9 +104,14 @@ public final class QuestHudRenderer {
         return hudRect;
     }
 
+    static HudOverlayLayout.Rect completionRect() {
+        return completionRect;
+    }
+
     public static void render(GuiGraphics graphics) {
         var game = Minecraft.getInstance();
         hudRect = null;
+        completionRect = null;
         if (game.player == null) {
             snapshot = java.util.List.of();
             markerSnapshot = java.util.List.of();
@@ -164,12 +170,34 @@ public final class QuestHudRenderer {
         boolean inventoryOpen = game.screen instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?>;
         boolean hudEnabled = ClientPreferences.get().trackingHud
                 && (game.screen == null || keepBehind || inventoryOpen);
-        boolean visible = (!lines.isEmpty() || !markers.isEmpty()) && hudEnabled;
+        boolean presentingCompletion = game.screen == null && QuestCompletionToast.visible();
+        boolean visible = !lines.isEmpty() && hudEnabled;
         if (hudEnabled) {
             snapshot = java.util.List.copyOf(lines);
             markerSnapshot = java.util.List.copyOf(markers);
         }
         motion.target(visible, System.nanoTime(), AnimatedQuestScreen.animationMillis());
+        if (presentingCompletion || motion.position() != 0) {
+            int screenWidth = game.getWindow().getGuiScaledWidth();
+            int screenHeight = game.getWindow().getGuiScaledHeight();
+            var preferences = ClientPreferences.get();
+            var toast = NoticeGeometry.task(screenWidth, preferences.taskToastScalePercent,
+                    preferences.taskToastTextScalePercent, preferences.taskToastIconScalePercent);
+            int blockWidth = Math.max(360, Math.round(toast.width() * toast.scale()));
+            int blockHeight = Math.max(Math.round(toast.height() * toast.scale()), snapshot.size() * 34);
+            var desired = HudOverlayLayout.atPercent(screenWidth, screenHeight, blockWidth, blockHeight,
+                    preferences.taskToastXPercent, preferences.taskToastYPercent, 8);
+            var block = HudOverlayLayout.place(screenWidth, screenHeight, desired,
+                    HudOverlayLayout.cornerFromPercent(preferences.taskToastXPercent,
+                            preferences.taskToastYPercent), 8);
+            if (presentingCompletion) completionRect = block;
+            else hudRect = block;
+        }
+        if (presentingCompletion) {
+            compositor.close();
+            if (hudEnabled && !markerSnapshot.isEmpty()) renderLocationMarkers(graphics, markerSnapshot, game);
+            return;
+        }
         if (motion.position() == 0) {
             compositor.close();
             if (!visible) snapshot = java.util.List.of();
@@ -178,21 +206,10 @@ public final class QuestHudRenderer {
         }
         Runnable draw = () -> {
             int screenWidth = game.getWindow().getGuiScaledWidth();
-            int screenHeight = game.getWindow().getGuiScaledHeight();
             int y = 42;
             long now = System.nanoTime();
             boolean reduced = ClientPreferences.get().reducedMotion;
-            int blockHeight = Math.max(26, snapshot.stream()
-                    .mapToInt(line -> line.completed() ? 24 : 34).sum());
-            var preferences = ClientPreferences.get();
-            int blockWidth = Math.min(360, Math.max(120, screenWidth - 16));
-            var desired = HudOverlayLayout.atPercent(screenWidth, screenHeight, blockWidth, blockHeight,
-                    preferences.taskToastXPercent, preferences.taskToastYPercent, 8);
-            var block = HudOverlayLayout.place(screenWidth, screenHeight,
-                    desired,
-                    HudOverlayLayout.cornerFromPercent(preferences.taskToastXPercent,
-                            preferences.taskToastYPercent), 8);
-            hudRect = block;
+            var block = hudRect;
             graphics.pose().pushPose();
             graphics.pose().translate(block.x(), block.y() - y, 0);
             for (var line : snapshot) {
@@ -219,14 +236,14 @@ public final class QuestHudRenderer {
                     int infoX = textX;
                     if (!line.distance().isEmpty()) {
                         graphics.drawString(game.font, line.distance(), infoX, y + 16,
-                                fade(0xFFFFE07A, rowAlpha), true);
+                                fade(JournalOverlayArt.accent(), rowAlpha), true);
                         infoX += game.font.width(line.distance()) + 6;
                     }
                     if (!line.detail().getString().isBlank()) {
                         graphics.drawString(game.font, Language.getInstance().getVisualOrder(
                                 game.font.substrByWidth(line.detail(), Math.max(1, maxWidth - (infoX - textX)))),
                                 infoX, y + 16, fade(line.distance().isEmpty()
-                                        ? 0xFFFFE07A : 0xFFD8DEE8, rowAlpha), true);
+                                        ? JournalOverlayArt.accent() : 0xFFD8DEE8, rowAlpha), true);
                     }
                 }
                 y += line.completed() ? 24 : 34;
@@ -244,23 +261,25 @@ public final class QuestHudRenderer {
         if (hudEnabled && !markerSnapshot.isEmpty()) renderLocationMarkers(graphics, markerSnapshot, game);
     }
 
-    /** Thin gold rule under the objective that fades out to the right; {@code sweep} adds a moving glint. */
+    /** Fading accent rule with an optional moving glint. */
     private static void underline(GuiGraphics graphics, int x, int y, int width, float alpha, float sweep) {
         int segments = Math.max(1, width / 3);
+        int accent = JournalOverlayArt.accent();
         for (int i = 0; i < segments; i++) {
             int left = x + width * i / segments;
             int right = x + width * (i + 1) / segments;
             float strength = 1 - (float) i / segments;
             strength = strength * strength;
-            graphics.fill(left, y, Math.max(left + 1, right), y + 1, fade(0xFFE8C06A, alpha * (.25F + .75F * strength)));
+            graphics.fill(left, y, Math.max(left + 1, right), y + 1, fade(accent, alpha * (.25F + .75F * strength)));
         }
         if (sweep >= 0 && sweep <= 1) {
             int center = x + Math.round((width + 24) * sweep) - 12;
+            int glint = JournalOverlayArt.titleColor();
             for (int offset = -12; offset <= 12; offset++) {
                 float glow = 1 - Math.abs(offset) / 12F;
                 int px = center + offset;
                 if (px < x || px >= x + width) continue;
-                graphics.fill(px, y - 1, px + 1, y + 2, fade(0xFFFFF4C8, alpha * glow * glow));
+                graphics.fill(px, y - 1, px + 1, y + 2, fade(glint, alpha * glow * glow));
             }
         }
     }
@@ -292,7 +311,7 @@ public final class QuestHudRenderer {
         for (MapMarker marker : markers) {
             QuestLocation target = marker.location();
             var targetPosition = new net.minecraft.world.phys.Vec3(target.x(), target.y(), target.z());
-            if (!visibleFromCamera(game, camera, targetPosition)) continue;
+            if (!visibleMarkerFromCamera(game, camera, targetPosition)) continue;
             double dx = target.x() - game.player.getX();
             double dy = target.y() - game.player.getY();
             double dz = target.z() - game.player.getZ();
@@ -431,6 +450,16 @@ public final class QuestHudRenderer {
                 net.minecraft.world.level.ClipContext.Fluid.NONE, game.player));
         return hit.getType() == net.minecraft.world.phys.HitResult.Type.MISS
                 || hit.getLocation().distanceTo(target) <= 1.25;
+    }
+
+    private static boolean visibleMarkerFromCamera(Minecraft game, net.minecraft.client.Camera camera,
+                                                   net.minecraft.world.phys.Vec3 target) {
+        if (game.level == null || game.player == null) return false;
+        var hit = game.level.clip(new net.minecraft.world.level.ClipContext(
+                camera.getPosition(), target, net.minecraft.world.level.ClipContext.Block.VISUAL,
+                net.minecraft.world.level.ClipContext.Fluid.NONE, game.player));
+        return hit.getType() == net.minecraft.world.phys.HitResult.Type.MISS
+                || hit.getBlockPos().equals(net.minecraft.core.BlockPos.containing(target));
     }
 
     private static void drawGuidanceSegment(GuiGraphics graphics, int fromX, int fromY,

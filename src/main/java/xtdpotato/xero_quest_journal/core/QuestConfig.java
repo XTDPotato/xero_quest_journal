@@ -26,7 +26,7 @@ public final class QuestConfig {
 
     public static void ensureDefaults() {
         try {
-            Files.createDirectories(ROOT.resolve("groups"));
+            Files.createDirectories(xtdpotato.xero_quest_journal.core.io.QuestBooks.groups());
             Files.createDirectories(ROOT.resolve("ui"));
             Files.createDirectories(ROOT.resolve("assets"));
             Files.createDirectories(ROOT.resolve("structures"));
@@ -51,7 +51,7 @@ public final class QuestConfig {
     private static void ensureStarterDefinitions() throws IOException {
         Path marker = ROOT.resolve("runtime/definitions_initialized");
         if (Files.exists(marker)) return;
-        Path groups = ROOT.resolve("groups");
+        Path groups = xtdpotato.xero_quest_journal.core.io.QuestBooks.groups();
         try (var entries = Files.walk(groups)) {
             if (entries.anyMatch(path -> Files.isRegularFile(path)
                     && !path.getFileName().toString().endsWith(".tmp"))) {
@@ -144,7 +144,7 @@ public final class QuestConfig {
         public boolean defaultManualRewards = true;
         String defaultProgressMode = "individual";
         String defaultLayout = "linear";
-        public int uiAnimationMillis = 220;
+        public int uiAnimationMillis = 200;
         public int defaultItemCount = 16;
         public int defaultTaskWidth = 180;
         public int defaultTaskHeight = 22;

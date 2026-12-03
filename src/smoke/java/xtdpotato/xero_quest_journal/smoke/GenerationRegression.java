@@ -22,6 +22,7 @@ import java.util.concurrent.CompletableFuture;
 
 final class GenerationRegression {
     private static final Path OUT = Path.of("..", "build", "verification");
+    private static final String TEST_LOOT = "generation_test_amethyst";
     private static int stage, wait;
     private static CompletableFuture<?> work;
     private static QuestScreen journal;
@@ -39,7 +40,7 @@ final class GenerationRegression {
     private static HudNotificationLayoutScreen hud;
     private static long started;
     static boolean tick(Minecraft game) throws Exception {
-        if(stage==25)return GraphSearchPickupRegression.tick(game);
+        if(stage==26)return GraphSearchPickupRegression.tick(game);
         if (game.player == null || game.level == null || --wait > 0) return false;
         if (game.screen instanceof AnimatedQuestScreen a && a.inputBlocked()) return false;
         if (work != null) { if (!work.isDone()) return false; work.join(); work = null; }
@@ -67,7 +68,7 @@ final class GenerationRegression {
                                     == (tier >= 4 ? tier - 2 : expectedXp[tier - 1]),
                             "Automatic XP unit mapping changed at tier " + tier);
                 }
-                var configuredRewards = QuestGenerator.GenerationOptions.defaults().tierItemRewards();
+                var configuredRewards = QuestGenerator.GenerationOptions.defaultTierItemRewards();
                 check(configuredRewards.size() == 25
                                 && configuredRewards.stream().anyMatch(r -> r.tier() == 1 && r.item().equals("minecraft:coal"))
                                 && configuredRewards.stream().anyMatch(r -> r.tier() == 2 && r.item().equals("minecraft:lapis_lazuli"))
@@ -82,7 +83,7 @@ final class GenerationRegression {
                         "Older generation option constructor must default to difficulty-based XP units");
                 check(!server.overworld().getChunkSource().getGenerator().getClass().getSimpleName().contains("Flat"), "Normal terrain required");
                 check(QuestRepository.all().stream().noneMatch(q -> q.id().startsWith("auto_story")), "Opening chooser generated tasks");
-                game.options.guiScale().set(2); game.getWindow().setWindowed(1920,1080); game.resizeDisplay();
+                MailBodyEditorRegression.scale(game, 2);
                 game.getLanguageManager().setSelected("zh_cn"); game.options.languageCode = "zh_cn";
                 work = game.reloadResourcePacks();
             }
@@ -94,6 +95,10 @@ final class GenerationRegression {
                 check(game.screen == null, "Cancel did not close chooser");
                 work = server.submit(() -> {
                     var player = server.getPlayerList().getPlayer(playerId);
+                    QuestLootStore.save(player, new LootDefinition(TEST_LOOT, "Generation Amethyst",
+                            LootDefinition.Mode.RANDOM_WITH_REPLACEMENT, 1, List.of(
+                            new LootDefinition.Entry("amethyst", "item", "minecraft:amethyst_shard",
+                                    3, 1, "always", true, "", ""))));
                     check(QuestProgressData.get(server).generationOffered(playerId), "First-run choice not acknowledged");
                     var saved = QuestProgressData.get(server).save(new net.minecraft.nbt.CompoundTag(), server.registryAccess());
                     check(QuestProgressData.load(saved, server.registryAccess()).generationOffered(playerId), "First-run acknowledgement did not persist");
@@ -104,6 +109,9 @@ final class GenerationRegression {
             case 3 -> {
                 if (!scopePrepared) {
                     if (game.screen instanceof QuestGenerateScreen) {
+                        check(field(game.screen, "mode").equals("both") && (boolean) field(game.screen, "recipes"),
+                                "Generation must default to all types with recipes");
+                        ((StyledChoiceButton<String>) button(game.screen, "generate-mode")).select("progress");
                         button(game.screen, "generate-scope").onPress();
                         wait = 8;
                         return false;
@@ -127,7 +135,7 @@ final class GenerationRegression {
                                 "Generation content picker did not retain multiple selections");
                         var configuredItems = new ArrayList<>(
                                 QuestGenerator.GenerationOptions.defaults().tierItemRewards());
-                        configuredItems.set(0, new QuestGenerator.TierItemReward(1, "minecraft:coal", 2));
+                        configuredItems.set(0, new QuestGenerator.TierItemReward(1, "loot:" + TEST_LOOT, 1));
                         var options = new QuestGenerator.GenerationOptions(2, 2, 1, "points",
                                 true, true, true, true, true, true, configuredItems);
                         var payload = new QuestGenerationNetwork.Choose(2, "progress",
@@ -167,23 +175,45 @@ final class GenerationRegression {
                     scopePrepared = true;
                     return false;
                 }
+                if (game.screen instanceof QuestLootScreen picker && !tierRewardsEditorChecked) {
+                    List<LootDefinition> tables = (List<LootDefinition>) field(picker, "tables");
+                    for (int index = 0; index < tables.size(); index++) {
+                        if (tables.get(index).id().equals(TEST_LOOT)) {
+                            invoke(picker, "selectTable", new Class<?>[]{int.class, boolean.class}, index, false);
+                            break;
+                        }
+                    }
+                    button(picker, "loot-use").onPress();
+                    return false;
+                }
                 if (game.screen instanceof QuestGenerationRewardTiersScreen editor) {
-                    check(((List<?>) field(editor, "rewards")).size() == 25,
-                            "Tiered item reward editor did not show its default mineral catalog");
+                    check(((List<?>) field(editor, "rewards")).size() == 6,
+                            "Tier reward editor did not expose six reusable loot tables");
+                    if (!((QuestGenerator.TierItemReward) ((List<?>) field(editor, "rewards")).getFirst())
+                            .item().equals("loot:" + TEST_LOOT)) {
+                        button(editor, "generation-tier-table-1").onPress();
+                        return false;
+                    }
                     capture(game, "generation-tier-rewards-zh-1920");
-                    button(editor, "generation-rewards-close").onPress();
+                    button(editor, "generation-rewards-apply").onPress();
                     tierRewardsEditorChecked = true;
                     wait = 6;
                     return false;
                 }
                 if (!(game.screen instanceof QuestGenerateScreen)) return false;
                 if (!compactGenerationLayoutChecked) {
-                    button(game.screen, "generate-advanced").onPress();
-                    game.options.guiScale().set(4);
-                    game.resizeDisplay();
+                    if (field(game.screen, "taskMultiplierField") == null) {
+                        button(game.screen, "generate-advanced").onPress();
+                        wait = 8;
+                        return false;
+                    }
+                    capture(game, "generation-advanced-zh-1920");
+                    MailBodyEditorRegression.scale(game, 4);
                     var scroll = field(game.screen, "contentScroll");
                     check((double) invoke(scroll, "maximum", new Class<?>[]{}) > 0,
                             "Advanced generation settings did not become scrollable in a compact window");
+                    invoke(scroll, "jump", new Class<?>[]{double.class}, 80d);
+                    game.screen.tick();
                     var checkbox = game.screen.children().stream()
                             .filter(Checkbox.class::isInstance).map(Checkbox.class::cast)
                             .filter(box -> box.getMessage().getString().contains("游戏进度任务"))
@@ -197,10 +227,9 @@ final class GenerationRegression {
                     game.screen.mouseReleased(checkboxX, checkboxY - 48, 0);
                     check((boolean) field(game.screen, "advancementTasks"),
                             "Dragging the generation settings list activated a checkbox");
-                    check((double) invoke(scroll, "target", new Class<?>[]{}) > 0,
+                    check((double) invoke(scroll, "target", new Class<?>[]{}) > 80,
                             "Dragging the settings list did not scroll it");
-                    game.options.guiScale().set(2);
-                    game.resizeDisplay();
+                    MailBodyEditorRegression.scale(game, 2);
                     compactGenerationLayoutChecked = true;
                     wait = 5;
                     return false;
@@ -220,40 +249,37 @@ final class GenerationRegression {
                 var tasks = QuestRepository.all().stream().filter(q -> q.id().startsWith("auto_story")).toList();
                 check(tasks.size()>2, "Progress mode did not add linked recipe tasks");
                 var advancement = tasks.stream().filter(q -> q.triggers().stream().anyMatch(t -> t.type().equals("advancement") && t.item().equals("story_fixture:root"))).findFirst().orElseThrow();
-                check(advancement.rewards().stream().anyMatch(r -> r.type().equals("item"))
+                check(advancement.rewards().stream().anyMatch(r -> r.type().equals("loot") && r.item().equals(TEST_LOOT))
                                 && advancement.rewards().stream().anyMatch(r -> r.type().equals("experience")
                                 && Set.of(2, 3, 5, 10, 20).contains(r.count())),
-                        "Progress reward is missing recipe supplies or its guaranteed experience");
+                        "Progress reward is missing the chosen loot table or its guaranteed experience");
                 check(tasks.stream().allMatch(q -> q.rewards().stream()
                                 .anyMatch(reward -> Set.of("experience", "levels").contains(reward.type())
                                         && Set.of(2, 3, 5, 10, 20).contains(reward.count()))),
                         "Progress story task did not receive at least 1 experience");
-                var generatedLoot = tasks.stream().flatMap(q -> q.rewards().stream())
-                        .filter(reward -> reward.type().equals("loot"))
-                        .map(QuestDefinition.Reward::item)
-                        .map(QuestRewards::lootTable).filter(Objects::nonNull).toList();
-                check(!generatedLoot.isEmpty()
-                                && generatedLoot.stream().anyMatch(table -> table.mode()
-                                        == LootDefinition.Mode.RANDOM_WITH_REPLACEMENT
-                                        && table.entries().stream().anyMatch(entry ->
-                                        entry.item().equals("minecraft:coal"))),
-                        "Difficulty-tiered weighted loot rewards were not generated");
+                var selectedLoot = QuestRewards.lootTable(TEST_LOOT);
+                check(selectedLoot != null && selectedLoot.mode() == LootDefinition.Mode.RANDOM_WITH_REPLACEMENT
+                                && selectedLoot.entries().size() == 1
+                                && selectedLoot.entries().getFirst().item().equals("minecraft:amethyst_shard"),
+                        "The selected difficulty loot table did not retain its custom entries");
+                for (var task : tasks) {
+                    check(task.rewards().stream().filter(reward -> reward.type().equals("loot")).count() == 1
+                                    && task.rewards().stream().noneMatch(reward -> reward.type().equals("item")),
+                            "Generated item rewards bypassed the selected table: " + task.id());
+                }
+                var rolled = QuestRewards.freeze(advancement.rewards());
+                check(rolled.stream().filter(r -> r.type().equals("item")).mapToInt(QuestDefinition.Reward::count)
+                                .sum() == 6 && rolled.stream().filter(r -> r.type().equals("item"))
+                                .allMatch(r -> r.item().equals("minecraft:amethyst_shard")),
+                        "Loot roll multiplier or selected table contents were not applied");
                 check(tasks.stream().anyMatch(q -> q.triggers().stream()
                                 .anyMatch(trigger -> trigger.type().equals("item_hold") && trigger.count() == 2)),
                         "Advanced task amount multiplier was not applied to generated item goals");
-                for (var task : tasks) for (var reward : task.rewards()) {
-                    check(!reward.type().equals("item") || !reward.item().isBlank(),
-                            "Generated task contains an empty item reward: " + task.id());
-                    check(!reward.type().equals("item") || !reward.item().startsWith("inline:"),
-                            "Generated loot-table JSON was serialized as an item: " + task.id());
-                }
                 for (var task : tasks) {
-                    var inlineTableIds = task.rewards().stream().filter(reward -> reward.type().equals("loot"))
-                            .map(QuestDefinition.Reward::item).filter(item -> item.startsWith("inline:"))
-                            .map(item -> com.google.gson.JsonParser.parseString(item.substring("inline:".length()))
-                                    .getAsJsonObject().get("id").getAsString()).toList();
-                    check(inlineTableIds.stream().distinct().count() == inlineTableIds.size(),
-                            "Generated task repeats the same inline loot table: " + task.id());
+                    check(task.rewards().stream().filter(reward -> reward.type().equals("loot")).allMatch(
+                                    reward -> !reward.item().startsWith("inline:")
+                                            && QuestRewards.lootTable(reward.item()) != null),
+                            "Generated task did not reference a reusable loot table: " + task.id());
                 }
                 var ids = new HashSet<String>(); tasks.forEach(q -> ids.add(q.id()));
                 for (var q : tasks) check(!q.parents().contains(q.id()) && q.parents().stream().allMatch(ids::contains), "Broken story prerequisite");
@@ -276,10 +302,12 @@ final class GenerationRegression {
                         }
                         QuestRepository.reload();
                         sources.remove(rewardRepairTask);
-                        return QuestGenerator.start(server,"story_fixture",QuestGenerator.RewardMode.RECIPE,1,
+                        var configuredTables = new ArrayList<>(QuestGenerator.GenerationOptions.defaultTierLootRewards());
+                        configuredTables.set(0, new QuestGenerator.TierItemReward(1, "loot:" + TEST_LOOT, 1));
+                        return QuestGenerator.start(server,"story_fixture",QuestGenerator.RewardMode.LOOT,1,
                                 QuestGenerator.GenerationMode.PROGRESS,true,
-                                new QuestGenerator.GenerationOptions(2, 2, 1, true, true,
-                                        true, true, true, true),
+                                new QuestGenerator.GenerationOptions(2, 2, 1, "auto", true, true,
+                                        true, true, true, true, configuredTables),
                                 (m,f)->{ if(f) throw new AssertionError(m.getString()); });
                     } catch (Exception failure) {
                         throw new IllegalStateException("Unable to prepare story reward repair fixture", failure);
@@ -380,6 +408,11 @@ final class GenerationRegression {
                 if(QuestGenerator.running())return false;
                 if (!dailyAnecdotesStarted) {
                     work = server.submit(() -> {
+                        if (AnecdoteStore.all().stream().noneMatch(entry -> entry.id().startsWith("auto_anecdote_"))) {
+                            long lastDay = AnecdoteGenerationData.get(server).lastProcessedDay();
+                            long currentDay = Math.floorDiv(server.overworld().getDayTime(), 24_000L);
+                            if (lastDay >= currentDay) server.overworld().setDayTime((lastDay + 1) * 24_000L);
+                        }
                         QuestGenerator.tickDailyAnecdotes(server);
                         return true;
                     });
@@ -557,7 +590,23 @@ final class GenerationRegression {
             }
             case 24 -> {
                 capture(game,"notification-layout-editor-zh-1920");
-                Files.createDirectories(OUT); Files.writeString(OUT.resolve("generation-template-result.txt"),"PASS: first-world offer and cancel; persisted acknowledgement; reopen command; advancement recipe chain and useful rewards; idempotent generation; empty template group network catalog; long-press template reorder; auto-complete 16 logs without consumption; repeated move with animations and stable toolbar; progress-mode daily anecdote scheduler enablement; dimension progression gates; daily 1-4 structure anecdotes, next-day linked follow-up records, village bell/item conditions, scheduler save/load and same-day idempotence; normal-world structure locate, arrival completion, network marker and shared cached coordinates; HUD minimum-scale/maximum-font row bounds; matching runtime/editor dimensions; movable minimap reservation; compact property scrolling, one-shot preview and saved position. All captured images are verified at 1920x1080.\n");
+                work = server.submit(() -> QuestGenerator.startMany(server, Set.of("minecraft", "story_fixture"),
+                        QuestGenerator.RewardMode.LOOT, 1, QuestGenerator.GenerationMode.BOTH, true,
+                        QuestGenerator.GenerationOptions.defaults(), (message, failure) -> {
+                            if (failure) throw new AssertionError(message.getString());
+                        }));
+                wait = 4;
+            }
+            case 25 -> {
+                if (QuestGenerator.running()) return false;
+                var generated = QuestRepository.all().stream().filter(q -> q.id().startsWith("auto_story")).toList();
+                check(generated.stream().anyMatch(q -> q.triggers().stream()
+                                .anyMatch(t -> t.type().equals("item_hold") && t.item().equals("minecraft:diamond_pickaxe"))),
+                        "Smart generation omitted a selected recipe output");
+                for (String type : List.of("advancement", "kill", "location", "dimension"))
+                    check(generated.stream().anyMatch(q -> q.triggers().stream().anyMatch(t -> t.type().equals(type))),
+                            "Smart generation omitted " + type);
+                Files.createDirectories(OUT); Files.writeString(OUT.resolve("generation-template-result.txt"),"PASS: default smart generation, recipe outputs, advancement, combat, structure and dimension tasks; custom loot table and roll multiplier; first-world offer and cancel; persisted acknowledgement; reopen command; advancement recipe chain and useful rewards; idempotent generation; empty template group network catalog; long-press template reorder; auto-complete 16 logs without consumption; repeated move with animations and stable toolbar; progress-mode daily anecdote scheduler enablement; dimension progression gates; daily 1-4 structure anecdotes, next-day linked follow-up records, village bell/item conditions, scheduler save/load and same-day idempotence; normal-world structure locate, arrival completion, network marker and shared cached coordinates; HUD minimum-scale/maximum-font row bounds; matching runtime/editor dimensions; movable minimap reservation; compact property scrolling, one-shot preview and saved position. All captured images are verified at 1920x1080.\n");
                 wait=2;
             }
         }

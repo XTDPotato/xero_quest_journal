@@ -40,7 +40,8 @@ final class MenuTransition implements AutoCloseable {
             close();
             return;
         }
-        var transform = preferences.popupAnimation.sample(motion.eased());
+        var transform = motion.position() >= 1 ? MailboxMotion.IDENTITY
+                : preferences.popupAnimation.sample(motion.position());
         if ((scrim >>> 24) != 0) {
             graphics.flush();
             com.mojang.blaze3d.systems.RenderSystem.clear(org.lwjgl.opengl.GL11.GL_DEPTH_BUFFER_BIT,

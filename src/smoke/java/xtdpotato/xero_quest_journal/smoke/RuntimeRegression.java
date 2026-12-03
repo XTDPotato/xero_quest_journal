@@ -40,6 +40,8 @@ final class RuntimeRegression {
     private static int searchSettingsPhase;
 
     static boolean tick(Minecraft game) throws Exception {
+        require(game.getMainRenderTarget().width == 1920 && game.getMainRenderTarget().height == 1080,
+                "Runtime regression must use a 1920x1080 framebuffer");
         game.getToasts().clear();
         game.gui.getChat().clearMessages(true);
         if (--wait > 0) return false;
@@ -510,6 +512,7 @@ final class RuntimeRegression {
         QuestConditions.record(player, "item_acquire", "minecraft:diamond", 1);
         QuestRuntime.evaluate(player);
         require(data.entry(player.getUUID(), QuestRepository.find(acquire)) != null, "Acquisition counter missing");
+        checkInventoryAcquisition(player);
         String kills = create(player, "kills", List.of(new Trigger("kill", "minecraft:zombie", 2)), List.of());
         var zombie = new net.minecraft.world.entity.monster.Zombie(player.serverLevel());
         QuestConditionEvents.killed(new net.neoforged.neoforge.event.entity.living.LivingDeathEvent(
@@ -605,6 +608,58 @@ final class RuntimeRegression {
         var edited = QuestRepository.find(properties);
         require(edited.triggers().equals(List.of(nested)) && edited.rewards().equals(complexRewards)
                 && edited.rewardMode().equals("automatic"), "Compact form damaged complex rules");
+    }
+
+    private static void checkInventoryAcquisition(ServerPlayer player) throws Exception {
+        var type = Class.forName("xtdpotato.xero_quest_journal.core.runtime.QuestInventoryAcquisition");
+        var start = type.getDeclaredMethod("start", ServerPlayer.class);
+        var tick = type.getDeclaredMethod("tick", ServerPlayer.class);
+        start.setAccessible(true);
+        tick.setAccessible(true);
+        clear(player);
+        player.getInventory().setItem(0, new ItemStack(Items.AMETHYST_SHARD, 63));
+        for (int i = 1; i < 36; i++) player.getInventory().setItem(i, new ItemStack(Items.COBBLESTONE, 64));
+        String quest = create(player, "inventory_acquisition",
+                List.of(new Trigger("item_acquire", "minecraft:amethyst_shard", 12)), List.of());
+        var definition = QuestRepository.find(quest);
+        var counter = QuestConditions.key(definition, definition.triggers().getFirst());
+        var data = QuestProgressData.get(player.getServer());
+        start.invoke(null, player);
+        tick.invoke(null, player);
+        require(data.counter(player.getUUID(), counter) == 0, "Existing inventory counted as new");
+
+        var pickup = new net.minecraft.world.entity.item.ItemEntity(player.level(),
+                player.getX(), player.getY(), player.getZ(), new ItemStack(Items.AMETHYST_SHARD, 4));
+        pickup.setNoPickUpDelay();
+        var gameMode = player.gameMode.getGameModeForPlayer();
+        player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+        pickup.playerTouch(player);
+        player.setGameMode(gameMode);
+        require(pickup.getItem().getCount() == 3, "Survival partial pickup did not leave three items on the ground");
+        tick.invoke(null, player);
+        require(data.counter(player.getUUID(), counter) == 1, "Partial pickup did not count one acquired item after the tick");
+
+        player.getInventory().setItem(1, ItemStack.EMPTY);
+        pickup.playerTouch(player);
+        require(data.counter(player.getUUID(), counter) == 4, "Full pickup event did not count the remaining three items");
+        tick.invoke(null, player);
+        require(data.counter(player.getUUID(), counter) == 4, "Inventory fallback counted the pickup twice");
+
+        player.getServer().getCommands().getDispatcher().execute("give @s minecraft:amethyst_shard 2",
+                player.createCommandSourceStack().withPermission(4));
+        tick.invoke(null, player);
+        require(data.counter(player.getUUID(), counter) == 6, "Direct inventory insertion did not count");
+        player.getInventory().setItem(1, ItemStack.EMPTY);
+        player.containerMenu.setCarried(new ItemStack(Items.AMETHYST_SHARD, 5));
+        tick.invoke(null, player);
+        require(data.counter(player.getUUID(), counter) == 6, "Moving an item to the cursor counted as acquisition");
+        player.containerMenu.setCarried(ItemStack.EMPTY);
+        clear(player);
+        tick.invoke(null, player);
+        Path output = Path.of("../build/verification");
+        Files.createDirectories(output);
+        Files.writeString(output.resolve("inventory-acquisition-result.txt"),
+                "PASS: partial and full ground pickup, direct inventory insertion, deduplication, cursor movement and initial baseline.\n");
     }
 
     private static String create(ServerPlayer player, String suffix, List<Trigger> triggers, List<Reward> rewards) throws Exception {

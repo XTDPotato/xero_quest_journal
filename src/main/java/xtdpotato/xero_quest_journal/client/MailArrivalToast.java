@@ -16,6 +16,7 @@ public final class MailArrivalToast {
     private static int left, top, right, bottom;
     private static QuestNetwork.MailboxNoticePayload pressed;
     private static boolean pressedClose;
+    private static PopupAnimationProfile.Transform displayed = MailboxMotion.IDENTITY;
 
     private MailArrivalToast() {}
 
@@ -37,27 +38,38 @@ public final class MailArrivalToast {
         if (current == null && !queue.isEmpty()) {
             current = queue.removeFirst();
             started = now;
+            NotificationSounds.play(false);
         }
     }
 
     public static boolean visible() { return current != null; }
 
     public static boolean click(double x, double y) {
-        if (current == null || x < left || x >= right || y < top || y >= bottom) return false;
+        int hit = hit(x, y);
+        if (current == null || hit == 0) return false;
         pressed = current;
-        pressedClose = showClose() && x >= right - (bottom - top);
+        pressedClose = hit == 2;
         return true;
     }
 
     public static boolean release(double x, double y) {
         if (pressed == null) return false;
         var held = pressed; pressed = null;
-        if (current == held && x >= left && x < right && y >= top && y < bottom
-                && pressedClose == (showClose() && x >= right - (bottom - top))) {
+        if (current == held && hit(x, y) == (pressedClose ? 2 : 1)) {
             if (pressedClose) current = null;
             else open();
         }
         return true;
+    }
+    private static int hit(double x, double y) {
+        if (displayed.opacity() < .05 || displayed.scale() <= 0) return 0;
+        double cx = (left + right) / 2.0, cy = (top + bottom) / 2.0;
+        double dx = x - cx - displayed.x(), dy = y - cy - displayed.y();
+        double angle = Math.toRadians(displayed.rotation());
+        double localX = cx + (dx * Math.cos(angle) + dy * Math.sin(angle)) / displayed.scale();
+        double localY = cy + (-dx * Math.sin(angle) + dy * Math.cos(angle)) / displayed.scale();
+        if (localX < left || localX >= right || localY < top || localY >= bottom) return 0;
+        return showClose() && localX >= right - (bottom - top) ? 2 : 1;
     }
     private static boolean showClose() {
         return Boolean.parseBoolean(MailboxAnimationStore.attribute("notice", "close", "false"));
@@ -83,32 +95,51 @@ public final class MailArrivalToast {
                 Math.round(MailboxAnimationStore.scalar("notice", "width", 250, 80, 1600)));
         left = (screenWidth - width) / 2;
         right = left + width;
-        double elapsed = (System.nanoTime() - started) / 1_000_000_000.0;
-        float enter = (float) Math.clamp(elapsed / .28, 0, 1);
-        float exit = (float) Math.clamp((duration() / 1000.0 - elapsed) / .3, 0, 1);
-        float opacity = Math.min(enter, exit);
+        long elapsed = System.nanoTime() - started;
+        long lifetime = duration() * 1_000_000L;
+        var clip = MailboxAnimationStore.timeline("notice");
+        long motion = Math.min(lifetime / 2, clip.millis() * 1_000_000L);
+        double phase = Math.clamp(Math.min(elapsed, lifetime - elapsed) / (double) motion, 0, 1);
+        displayed = AnimatedQuestScreen.animationMillis() == 0 ? MailboxMotion.IDENTITY : clip.profile().sample(phase);
         int height = Math.round(MailboxAnimationStore.scalar("notice", "height", 30, 18, 100));
-        top = 12 - Math.round((1 - enter) * (height + 12));
+        top = 12;
         bottom = top + height;
-        drawBanner(graphics, left, top, width, height, opacity);
+        drawAnimatedBanner(graphics, left, top, width, height, displayed);
+    }
+
+    static void drawAnimatedBanner(GuiGraphics graphics, int x, int y, int width, int height,
+                                   PopupAnimationProfile.Transform transform) {
+        if (transform.opacity() <= 0 || transform.scale() == 0) return;
+        MailboxMotion.push(graphics, x + width / 2.0, y + height / 2.0, transform);
+        try {
+            drawBanner(graphics, x, y, width, height, (float) transform.opacity());
+        } finally {
+            graphics.pose().popPose();
+        }
     }
 
     private static int duration() { return Math.round(MailboxAnimationStore.scalar("notice", "duration", 6000, 1000, 30000)); }
 
     static void drawBanner(GuiGraphics graphics, int x, int y, int width, int height, float opacity) {
         var game = Minecraft.getInstance();
-        graphics.fill(x, y, x + width, y + height, faded(
-                MailboxAnimationStore.color("notice", "background", 0x801D2026), opacity));
+        boolean themed = JournalPalette.current() != JournalPalette.CLASSIC;
+        JournalOverlayArt.slab(graphics, x, y, width, height, 6, faded(
+                themed ? JournalOverlayArt.headerColor()
+                        : MailboxAnimationStore.color("notice", "background", JournalOverlayArt.headerColor()), opacity));
         String background = MailboxAnimationStore.attribute("notice", "background", "");
-        if (!background.isBlank()) ClientMediaManager.renderImageCover(graphics, background, x, y, width, height, opacity);
-        int border = faded(MailboxAnimationStore.color("notice", "border", 0x800A0C10), opacity);
-        graphics.renderOutline(x, y, width, height, border);
-        int innerBorder = faded(MailboxAnimationStore.color("notice", "inner-border", 0x8080858D), opacity);
-        if (height >= 24) graphics.renderOutline(x + 2, y + 2, width - 4, height - 4, innerBorder);
+        if (!background.isBlank())
+            ClientMediaManager.renderImageCover(graphics, background, x + 6, y + 2, width - 12, height - 4, opacity);
+        int border = faded(themed ? JournalOverlayArt.edgeColor()
+                : MailboxAnimationStore.color("notice", "border", JournalOverlayArt.edgeColor()), opacity);
+        graphics.fill(x + 6, y + height - 2, x + width - 6, y + height, border);
+        int innerBorder = faded(themed ? JournalOverlayArt.accent()
+                : MailboxAnimationStore.color("notice", "inner-border", JournalOverlayArt.accent()), opacity);
+        graphics.fill(x + 8, y + 2, x + width - 8, y + 3, innerBorder);
         if (opacity < .05f) return;
-        int color = faded(MailboxAnimationStore.color("notice", "text", 0xFFF4F5F7), opacity);
+        int color = faded(themed ? JournalOverlayArt.TEXT
+                : MailboxAnimationStore.color("notice", "text", JournalOverlayArt.TEXT), opacity);
         int iconColor = noticeIconColor(opacity);
-        int iconSize = Math.max(12, Math.min(height - 6, 36));
+        int iconSize = height >= 38 ? 32 : height >= 22 ? 16 : 12;
         int inset = height <= 30 ? 6 : 12;
         JournalNavButton.drawIcon(graphics, MailboxAnimationStore.attribute("notice", "icon", "mail_envelope"),
                 x + inset, y + (height - iconSize) / 2, iconSize, iconColor);
@@ -132,6 +163,7 @@ public final class MailArrivalToast {
     }
 
     static int noticeIconColor(float opacity) {
-        return faded(MailboxAnimationStore.color("notice", "icon", 0x80C8C8C8), opacity);
+        return faded(JournalPalette.current() != JournalPalette.CLASSIC ? JournalOverlayArt.accent()
+                : MailboxAnimationStore.color("notice", "icon", JournalOverlayArt.accent()), opacity);
     }
 }

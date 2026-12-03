@@ -28,11 +28,11 @@ public final class AnecdoteNetwork {
         registrar.playToServer(MarkRead.TYPE, MarkRead.CODEC, AnecdoteNetwork::markRead);
         registrar.playToServer(MarkRewardsRead.TYPE, MarkRewardsRead.CODEC, AnecdoteNetwork::markRewardsRead);
         registrar.playToServer(ClaimReward.TYPE, ClaimReward.CODEC, (payload, context) -> {
-            if (context.player() instanceof ServerPlayer player)
+            if (context.player() instanceof ServerPlayer player && ready(player, context))
                 context.reply(new Result(AnecdoteRuntime.claimReward(player, payload.batch())));
         });
         registrar.playToServer(MarkRecordsRead.TYPE, MarkRecordsRead.CODEC, (payload, context) -> {
-            if (context.player() instanceof ServerPlayer player) {
+            if (context.player() instanceof ServerPlayer player && ready(player, context)) {
                 QuestProgressData.get(player.getServer()).markAnecdoteCompletionsRead(player.getUUID(), payload.keys());
                 sendSnapshot(player);
             }
@@ -47,12 +47,19 @@ public final class AnecdoteNetwork {
         if (context.player() instanceof ServerPlayer player) sendSnapshot(player);
     }
 
+    private static boolean ready(ServerPlayer player, IPayloadContext context) {
+        if (QuestBookNetwork.readyForBookAction(player)) return true;
+        context.reply(new Result("book_changed"));
+        return false;
+    }
+
     private static void save(Save payload, IPayloadContext context) {
         if (!(context.player() instanceof ServerPlayer player)) return;
         if (!player.hasPermissions(2)) {
             context.reply(new Result("permission"));
             return;
         }
+        if (!ready(player, context)) return;
         try {
             AnecdoteDefinition entry = GSON.fromJson(payload.json(), AnecdoteDefinition.class);
             AnecdoteStore.save(entry);
@@ -70,6 +77,7 @@ public final class AnecdoteNetwork {
             context.reply(new Result("permission"));
             return;
         }
+        if (!ready(player, context)) return;
         try {
             boolean removed = AnecdoteStore.delete(payload.id());
             if (removed) QuestProgressData.get(player.getServer()).forgetAnecdote(payload.id());
@@ -83,12 +91,14 @@ public final class AnecdoteNetwork {
 
     private static void markRead(MarkRead payload, IPayloadContext context) {
         if (context.player() instanceof ServerPlayer player
+                && ready(player, context)
                 && AnecdoteStore.find(payload.id()) != null)
             AnecdoteRuntime.markRead(player, payload.id());
     }
 
     private static void markRewardsRead(MarkRewardsRead payload, IPayloadContext context) {
-        if (context.player() instanceof ServerPlayer player) AnecdoteRuntime.markRewardsRead(player);
+        if (context.player() instanceof ServerPlayer player && ready(player, context))
+            AnecdoteRuntime.markRewardsRead(player);
     }
 
     public static void sendSnapshot(ServerPlayer player) {

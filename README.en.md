@@ -5,14 +5,16 @@
 A native Minecraft quest journal with visual authoring, chapter timelines, rewards,
 mail, anecdote records, and reusable structure previews.
 
-**Current mod version: 0.2.7.** The Chinese and English documentation
-describe the same shared feature set. Images on this page are actual English client captures
-at **1920×1080**, taken after resource loading and interface transitions settle.
-Off-screen coordinate tracking uses a rotated `<` indicator to point toward the target.
+**New prerelease `0.2.8-neoforge.1`** targets Minecraft 1.21.1 NeoForge on Java 21.
+Press `J` for the quest journal and `F8` for mail. The update guide covers quest books, Guide Notes, settings and animation timelines.
 
-![Quest journal, objectives and bottom rewards](docs/images/journal-current-en-1920.png)
+[Download the prerelease](https://github.com/XTDPotato/xero_quest_journal/releases/tag/v0.2.8-neoforge.1) · [Update guide](docs/en/current-neoforge.md) · [New 1920×1080 gallery](docs/current-gallery.md)
 
-## Downloads And Compatibility
+The multi-loader release history and earlier screenshots below describe `0.2.7`.
+
+![New quest overview and Guide Notes entry, native 1920×1080](docs/images/neoforge-0.2.8/guide-notes-overview-1080.png)
+
+## Stable Downloads And Compatibility
 
 Choose the JAR that matches both your Minecraft version and loader.
 

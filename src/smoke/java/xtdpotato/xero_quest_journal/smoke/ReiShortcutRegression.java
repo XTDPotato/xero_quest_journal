@@ -5,6 +5,7 @@ import java.nio.file.Path;
 import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
@@ -64,7 +65,8 @@ final class ReiShortcutRegression {
                 game.setScreen(new InventoryScreen(game.player));
             }
             case 1 -> {
-                require(game.screen instanceof InventoryScreen, "REI fixture lost the inventory parent");
+                require(game.screen instanceof InventoryScreen || game.screen instanceof CreativeModeInventoryScreen,
+                        "REI fixture lost the inventory parent");
                 require(game.screen.children().stream().filter(StyledButton.class::isInstance)
                                 .map(StyledButton.class::cast)
                                 .noneMatch(button -> List.of("inventory-entry", "mailbox-inventory-entry")

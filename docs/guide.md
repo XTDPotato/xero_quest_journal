@@ -10,13 +10,12 @@
 候选来源选择、世界结构预览、拼图方块连接属性与数据包房间示例见
 [候选与拼图方块教程](candidate-selectors-and-jigsaw.md)。
 
-本指南对应已完成的 1.20.1 Forge/Fabric（Java 17）和 1.21.1 NeoForge/Fabric（Java 21）。
-26.x 尚未完成。界面、命令和文件中的任务 ID 是同一个引用体系，编辑前建议同时备份任务目录和世界进度。
+新版 NeoForge 1.21.1（Java 21）的操作入口见[新版操作指南](current-neoforge.md)。
+本页保留通用任务字段与示例。其他加载器或旧版本请查阅对应的发布说明。
 
 ## 设置与作者参考
 
-按 `/xero_quest open settings` 打开全屏设置。顶部六个标签共用一个内容区，
-标签切换为 100ms；减弱动态或关闭动画时立即切换。窄窗口会将标签内容纵向排列并提供滚动条。
+用 `/xero_quest open settings` 打开设置。窄布局可滚动查看当前标签的内容。
 
 | 标签 | 内容 |
 | --- | --- |
@@ -27,8 +26,7 @@
 | 任务 | 服务端任务分页、任务奖励来源显示 |
 | 工具 | 按键绑定、配置文件夹、展开折叠任务组 |
 
-个人设置立即保存在本地，不要求作者模式。服务端分页和作者主题入口需要作者模式与权限 2。
-切换设置不会给普通玩家授予编辑服务器任务的能力。
+修改先进入草稿。点底部「保存」提交，有未保存改动时取消会弹出确认。可重置当前标签，也可点右下角重置全部设置。服务端选项需要作者权限。
 
 ![常规设置，中文 1920×1080](images/settings-general-zh-1920.png)
 
@@ -90,17 +88,19 @@
 ```text
 config/xero_quest/
   config.json             全局默认项
-  groups/                 任务、组、章节定义
+  _quests/default/
+    quest_groups/         默认任务书的任务、组和章节
+    anecdotes/            默认任务书的逸闻
+    unlock_layout.json    默认任务书的解锁图布局
   templates/              任务模板
   task_types/             自定义类型
   scripts/                作者脚本
   structures/             Java NBT 结构与场景设置
   assets/                 作者本地素材
   ui/                     客户端样式、布局和偏好
-  unlock_layout.json      解锁图自定义节点位置
 ```
 
-玩家状态存入世界的保存数据，核心任务完成记录位于：
+其他任务书使用 `_quests/<id>/`。旧版 `groups/` 和 `anecdotes/` 首次载入时迁入默认任务书。核心任务完成记录位于世界存档：
 
 ```text
 <world>/data/xero_quest_progress.dat

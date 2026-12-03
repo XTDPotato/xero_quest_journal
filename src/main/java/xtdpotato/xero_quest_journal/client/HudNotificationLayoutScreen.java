@@ -24,6 +24,15 @@ public final class HudNotificationLayoutScreen extends AnimatedQuestScreen {
     private long previewStartedAt;
     private EditBox scaleInput, textScaleInput, backgroundOpacityInput, minimapWidthInput, minimapHeightInput;
     private boolean syncing;
+    private PopupAnimationProfile animation;
+    private int animationMillis;
+    ClientPreferences preferences() { return QuestConfigScreen.preferencesFor(parent); }
+    PopupAnimationProfile animation() { return animation; }
+    int animationDuration() { return animationMillis; }
+    void setAnimation(PopupAnimationProfile profile, int millis) {
+        animation = profile;
+        animationMillis = millis;
+    }
     private final SmoothScroll propertyScroll = new SmoothScroll();
     private final java.util.Map<net.minecraft.client.gui.components.AbstractWidget, Integer> propertyWidgets = new java.util.LinkedHashMap<>();
     private Viewport propertyViewport() { return viewport(previewRight() + 6, 34, width - 6, height - 38); }
@@ -38,7 +47,9 @@ public final class HudNotificationLayoutScreen extends AnimatedQuestScreen {
     public HudNotificationLayoutScreen(Screen parent) {
         super(Component.translatable("screen.xero_quest_journal.notification_layout.title"));
         this.parent = parent;
-        var prefs = ClientPreferences.get();
+        var prefs = preferences();
+        animation = prefs.taskToastAnimation;
+        animationMillis = prefs.taskToastAnimationMillis();
         taskX = prefs.taskToastXPercent;
         taskY = prefs.taskToastYPercent;
         taskScale = prefs.taskToastScalePercent;
@@ -233,13 +244,17 @@ public final class HudNotificationLayoutScreen extends AnimatedQuestScreen {
     @Override public void tick() {
         if (!previewPlaying) return;
         long duration = selected.equals("task")
-                ? Math.max(100, ClientPreferences.get().popupAnimationMillis) * 1_000_000L
+                ? animationMillis * 1_000_000L
                 : 900_000_000L;
         if (System.nanoTime() - previewStartedAt >= duration) previewPlaying = false;
     }
 
     private void save() {
-        var prefs = ClientPreferences.get();
+        var prefs = preferences();
+        var oldAnimation = prefs.taskToastAnimation;
+        int oldAnimationMillis = prefs.taskToastAnimationMillis;
+        prefs.taskToastAnimation = animation;
+        prefs.taskToastAnimationMillis = animationMillis;
         int oldTaskX = prefs.taskToastXPercent, oldTaskY = prefs.taskToastYPercent;
         int oldTaskScale = prefs.taskToastScalePercent;
         int oldTaskTextScale = prefs.taskToastTextScalePercent;
@@ -272,8 +287,13 @@ public final class HudNotificationLayoutScreen extends AnimatedQuestScreen {
             case 3 -> "bottom_right";
             default -> "top_right";
         };
-        if (prefs.save()) minecraft.setScreen(parent);
+        if (parent instanceof QuestConfigScreen settings) {
+            settings.markChanged();
+            minecraft.setScreen(parent);
+        } else if (prefs.save()) minecraft.setScreen(parent);
         else {
+            prefs.taskToastAnimation = oldAnimation;
+            prefs.taskToastAnimationMillis = oldAnimationMillis;
             prefs.taskToastXPercent = oldTaskX;
             prefs.taskToastYPercent = oldTaskY;
             prefs.taskToastScalePercent = oldTaskScale;
@@ -304,7 +324,7 @@ public final class HudNotificationLayoutScreen extends AnimatedQuestScreen {
     }
     private int[] selectedSize() {
         if (selected.equals("task")) {
-            var g = NoticeGeometry.task(width, taskScale, taskTextScale, ClientPreferences.get().taskToastIconScalePercent);
+            var g = NoticeGeometry.task(width, taskScale, taskTextScale, preferences().taskToastIconScalePercent);
             return new int[]{Math.round(g.width() * g.scale()), Math.round(g.height() * g.scale())};
         }
         var g = NoticeGeometry.pickup(width, pickupScale, pickupTextScale, font);
@@ -367,7 +387,7 @@ public final class HudNotificationLayoutScreen extends AnimatedQuestScreen {
             g.pose().mulPose(com.mojang.math.Axis.ZP.rotationDegrees((float) animation.rotation()));
         g.pose().scale((float) animation.scale(), (float) animation.scale(), 1);
         g.pose().translate(-noticeCenterX, -noticeCenterY, 0);
-        var taskGeometry = NoticeGeometry.task(width, taskScale, taskTextScale, ClientPreferences.get().taskToastIconScalePercent);
+        var taskGeometry = NoticeGeometry.task(width, taskScale, taskTextScale, preferences().taskToastIconScalePercent);
         var pickupGeometry = NoticeGeometry.pickup(width, pickupScale, pickupTextScale, font);
         float contentScale = (float) sceneScale() * (selected.equals("task") ? taskGeometry.scale() : pickupGeometry.scale());
         g.pose().pushPose();
@@ -377,7 +397,7 @@ public final class HudNotificationLayoutScreen extends AnimatedQuestScreen {
             if (taskBackground)
                 QuestUnlockToast.backing(g, 0, 0, taskGeometry.width(), taskGeometry.height(),
                         previewAlpha * taskBackgroundOpacity / 100F);
-            float previewIconScale = ClientPreferences.get().taskToastIconScalePercent / (100F * taskGeometry.scale());
+            float previewIconScale = preferences().taskToastIconScalePercent / (100F * taskGeometry.scale());
             g.pose().pushPose(); g.pose().translate(37, 35, 0); g.pose().scale(previewIconScale, previewIconScale, 1); g.pose().translate(-37, -35, 0);
             g.fill(16, 14, 58, 56,
                     fadeColor(0xFF8C7137, previewAlpha));
@@ -438,8 +458,8 @@ public final class HudNotificationLayoutScreen extends AnimatedQuestScreen {
         if (!previewPlaying) return new PopupAnimationProfile.Transform(1, 0, 0, 0, 1);
         long elapsed = Math.max(0, System.nanoTime() - previewStartedAt);
         if (selected.equals("task")) {
-            double duration = Math.max(100, ClientPreferences.get().popupAnimationMillis) * 1_000_000.0;
-            return ClientPreferences.get().taskToastAnimation.sample(Math.clamp(elapsed / duration, 0, 1));
+            double duration = animationMillis * 1_000_000.0;
+            return animation.sample(Math.clamp(elapsed / duration, 0, 1));
         }
         float progress = Math.clamp(elapsed / 900_000_000F, 0, 1);
         float eased = QuestUnlockToast.easeOutCubic(progress);

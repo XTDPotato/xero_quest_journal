@@ -2,8 +2,8 @@
 
 **简体中文** | [English](en/testing-and-compatibility.md) · [0.2.7 验证](release-verification-0.2.7.md)
 
-当前发布版本为 **0.2.7**，四个已完成目标同步构建。
-26.1–26.3 工程的声明版本号也已更新，但不代表完整迁移完成，本次不发布这些安装包。
+**0.2.8-neoforge.1** 预发布提供 Minecraft 1.21.1 NeoForge 安装包。详见[新版发布说明](releases/0.2.8-neoforge.1.md)。
+下表为 **0.2.7** 的四平台稳定版和 26.1–26.3 的迁移进度。
 
 仓库共享一个模组 ID（`xero_quest_journal`）、业务源码和资源目录。
 各 Minecraft/加载器组合生成独立 JAR；不能把不同 Minecraft API 或加载器的代码放进一个通用安装包。

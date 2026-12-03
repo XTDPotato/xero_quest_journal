@@ -538,7 +538,7 @@ final class QuestTemplateControlsScreen extends AnimatedQuestScreen {
     @Override public void renderBackground(GuiGraphics g, int x, int y, float delta) {
         super.renderBackground(g, x, y, delta);
         backdrop(g, JOURNAL_BACKDROP);
-        g.fill(0, 0, width, 26, JOURNAL_HEADER);
+        g.fill(0, 0, width, 26, QuestConfigScreen.themeColor("header", JOURNAL_HEADER));
         MailDecor.divider(g, 12, width - 12, bottom() + 3, 0x408FA5AA);
     }
 

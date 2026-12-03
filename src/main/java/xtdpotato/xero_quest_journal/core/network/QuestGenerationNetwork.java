@@ -9,6 +9,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 import xtdpotato.xero_quest_journal.core.io.QuestGenerator;
+import xtdpotato.xero_quest_journal.core.io.QuestLootStore;
 import xtdpotato.xero_quest_journal.core.runtime.QuestProgressData;
 import java.util.*;
 
@@ -38,13 +39,11 @@ public final class QuestGenerationNetwork {
                             ? available : new LinkedHashSet<>(payload.namespaces());
                     if (selected.isEmpty() || !available.containsAll(selected)) {
                         result = "invalid_action";
-                    } else if (payload.options().tierItemRewards().stream().anyMatch(reward ->
-                            !net.minecraft.core.registries.BuiltInRegistries.ITEM.containsKey(
-                                    ResourceLocation.tryParse(reward.item())))) {
+                    } else if (payload.options().itemRewards() && !validLootTiers(payload.options())) {
                         result = "invalid_action";
                     } else {
                         boolean started = QuestGenerator.startMany(player.server, selected,
-                                QuestGenerator.RewardMode.RECIPE, 1,
+                                QuestGenerator.RewardMode.LOOT, 1,
                                 QuestGenerator.GenerationMode.valueOf(payload.mode().toUpperCase(Locale.ROOT)),
                                 payload.recipes(), payload.options(),
                                 (message, failure) -> player.server.execute(() -> player.sendSystemMessage(message)));
@@ -54,6 +53,15 @@ public final class QuestGenerationNetwork {
             }
             context.reply(new QuestNetwork.ActionResultPayload(payload.requestId(), result));
         });
+    }
+    private static boolean validLootTiers(QuestGenerator.GenerationOptions options) {
+        var tiers = new HashSet<Integer>();
+        for (var reward : options.tierItemRewards()) {
+            if (!tiers.add(reward.tier()) || !reward.item().startsWith("loot:")) return false;
+            var table = QuestLootStore.find(reward.item().substring(5));
+            if (table == null || table.entries().isEmpty()) return false;
+        }
+        return tiers.size() == 6;
     }
     public record Offer(boolean automatic, boolean allowed, List<String> namespaces) implements CustomPacketPayload {
         public Offer { namespaces = List.copyOf(namespaces); if (namespaces.size() > 512) throw new IllegalArgumentException("Too many namespaces"); }

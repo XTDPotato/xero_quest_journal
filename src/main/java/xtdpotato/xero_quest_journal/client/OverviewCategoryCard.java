@@ -4,55 +4,51 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 
-/** Raised category cards: release inside, settle, then let the screen begin its exit. */
+/** Category rows keep their input bounds fixed while the painted surface springs. */
 final class OverviewCategoryCard extends JournalNavButton {
     private final String icon;
-    private UiMotion lift = new UiMotion(false, System.nanoTime());
+    private UiMotion outline = new UiMotion(false, System.nanoTime());
+    private DampedSpring.State lift = new DampedSpring.State(0, 0);
+    private long motionNanos = System.nanoTime();
     private boolean pointerHeld;
     private boolean activationPending;
 
     OverviewCategoryCard(int x, int y, int width, int height, Component title, OnPress action,
-                           ButtonStyleSheet styles, String id, String icon) {
-        this(x, y, width, height, title, action, styles, id, icon, null);
-    }
-
-    OverviewCategoryCard(int listX, int listY, int x, int y, int width, int height, Component title,
-                         OnPress action, ButtonStyleSheet styles, String id, String icon) {
-        this(x, y, width, height, title, action, styles, id, icon, new int[]{listX, listY});
-    }
-
-    private OverviewCategoryCard(int x, int y, int width, int height, Component title, OnPress action,
-                                 ButtonStyleSheet styles, String id, String icon, int[] clipping) {
+                         ButtonStyleSheet styles, String id, String icon) {
         super(x, y, width, height, title, action, styles, id, Kind.ACTION, icon);
-        if (clipping != null) clipTo(clipping[0], clipping[1], clipping[0] + width, clipping[1] + height);
         this.icon = icon;
-        extraCss("""
-                .journal-action { background-color:#715b49b8; border-color:#dcc59888; border-width:1px; color:#ffffff; }
-                .journal-action:hover { background-color:#907759dc; border-color:#f1d5a0; }
-                .journal-action:active { background-color:#534a40ee; }
-                """);
     }
-    private int duration() { return AnimatedQuestScreen.animationMillis() == 0 ? 0 : 160; }
+
     boolean activationPending() { return activationPending; }
     @Override protected boolean pressed() { return pointerHeld || activationPending || super.pressed(); }
 
-    @Override protected void renderWidget(GuiGraphics graphics, int x, int y, float delta) {
-        lift.target(active && isMouseOver(x, y) && !pressed(), System.nanoTime(), duration());
-        float raised = lift.eased();
-        graphics.pose().pushPose();
-        graphics.pose().translate(getX() + getWidth() / 2F, getY() + getHeight() / 2F - 2 * raised, 0);
-        graphics.pose().scale(1 + .025F * raised, 1 + .025F * raised, 1);
-        graphics.pose().translate(-getX() - getWidth() / 2F, -getY() - getHeight() / 2F, 0);
-        if (raised > 0) graphics.fill(getX() + 1, getY() + 3, getRight() + 2, getBottom() + 3,
-                Math.round(70 * raised) << 24);
-        super.renderWidget(graphics, x, y, delta);
-        graphics.pose().popPose();
+    private void updateMotion(boolean highlighted, long now) {
+        boolean animate = AnimatedQuestScreen.animationMillis() != 0;
+        outline.target(highlighted, now, animate ? 200 : 0);
+        double target = animate && highlighted && !pressed() ? 1 : 0;
+        if (!animate || now - motionNanos > 250_000_000L) lift = new DampedSpring.State(target, 0);
+        else lift = DampedSpring.advance(lift.position(), lift.velocity(), target,
+                (now - motionNanos) / 1_000_000_000.0, pressed() ? 56 : 33);
+        motionNanos = now;
+    }
+
+    @Override protected void renderWidget(GuiGraphics g, int x, int y, float delta) {
+        boolean keyboardFocus = isFocused() && Minecraft.getInstance().getLastInputType().isKeyboard();
+        updateMotion(active && (isMouseOver(x, y) || keyboardFocus), System.nanoTime());
+        float raised = (float) Math.clamp(lift.position(), 0, 1.12);
+        float centerX = getX() + getWidth() / 2F, centerY = getY() + getHeight() / 2F;
+        g.pose().pushPose();
+        g.pose().translate(centerX, centerY - raised, 0);
+        g.pose().scale(1 + .038F * raised, 1 + .038F * raised, 1);
+        g.pose().translate(-centerX, -centerY, 0);
+        super.renderWidget(g, x, y, delta);
+        g.pose().popPose();
     }
 
     @Override public boolean mouseClicked(double x, double y, int button) {
         if (button != 0 || !active || !visible || activationPending || !isMouseOver(x, y)) return false;
+        updateMotion(true, System.nanoTime());
         pointerHeld = true;
-        lift.target(false, System.nanoTime(), duration());
         playDownSound(Minecraft.getInstance().getSoundManager());
         return true;
     }
@@ -72,76 +68,75 @@ final class OverviewCategoryCard extends JournalNavButton {
     @Override public void onPress() {
         if (!active || !visible || activationPending) return;
         activationPending = true;
-        lift.target(false, System.nanoTime(), duration());
-        if (duration() == 0) advanceActivation();
+        advanceActivation();
     }
 
     void advanceActivation() {
-        lift.advance(System.nanoTime(), duration());
-        if (activationPending && lift.settled()) {
-            activationPending = false;
-            super.onPress();
-        }
+        if (!activationPending) return;
+        updateMotion(true, System.nanoTime());
+        if (lift.position() > .025) return;
+        activationPending = false;
+        super.onPress();
     }
 
     @Override public void copyMotionFrom(StyledButton previous) {
         super.copyMotionFrom(previous);
         if (previous instanceof OverviewCategoryCard card) {
+            long now = System.nanoTime();
+            outline = card.outline;
             lift = card.lift;
+            motionNanos = now;
             activationPending = card.activationPending;
-            pointerHeld = card.pointerHeld;
         }
     }
 
-    @Override protected String motionShape() { return "rectangle"; }
-    int iconSlotWidth() { return getWidth() < 130 ? 24 : 42; }
-    int iconSlotX() { return getX() + (getWidth() < 130 ? 5 : 12); }
-    int dividerX() { return iconSlotX() + iconSlotWidth() + (getWidth() < 130 ? 4 : 10); }
-    int labelX() { return dividerX() + (getWidth() < 130 ? 7 : 12); }
+    @Override protected void renderHoverOutline(GuiGraphics g, int color) {}
+
+    int iconSlotWidth() { return getWidth() < 130 ? 22 : 36; }
+    int iconSlotX() { return getX() + (getWidth() < 130 ? 5 : 10); }
+    int dividerX() { return iconSlotX() + iconSlotWidth() + (getWidth() < 130 ? 4 : 9); }
+    int labelX() { return dividerX() + (getWidth() < 130 ? 6 : 12); }
     int forwardSize() { return Math.max(8, Math.min(14, getHeight() - 10)); }
     int categoryIconSize() {
-        return Math.min(getHeight() - 8, getWidth() < 130 ? 16 : 24);
+        return Math.max(8, Math.min(iconSlotWidth(), Math.min(32, (getHeight() - 8) / 8 * 8)));
     }
 
     @Override protected void renderSurface(GuiGraphics g, ButtonStyle style, int background, int border) {
-        g.fill(getX(), getY(), getRight(), getBottom(), background);
-        // Soft top light and darker foot give the parchment card some depth.
-        g.fillGradient(getX() + 1, getY() + 1, getRight() - 1, getY() + getHeight() / 2, 0x18FFFFFF, 0x00FFFFFF);
-        g.fillGradient(getX() + 1, getY() + getHeight() / 2, getRight() - 1, getBottom() - 1, 0x00000000, 0x22000000);
-        g.renderOutline(getX(), getY(), getWidth(), getHeight(), border);
-        if (getHeight() > 24) g.renderOutline(getX() + 3, getY() + 3, getWidth() - 6, getHeight() - 6, 0x447C735F);
-        // Notched light edge on the right, echoing Genshin's category plaques.
-        g.fill(getRight() - 2, getY() + 2, getRight() - 1, getBottom() - 2, 0x66F1D5A0);
-        for (int notch = getY() + 6; notch < getBottom() - 4; notch += 6)
-            g.fill(getRight() - 3, notch, getRight() - 1, notch + 2, 0x88F1D5A0);
-        if (lift.position() > 0) g.renderOutline(getX() - 2, getY() - 2, getWidth() + 4, getHeight() + 4,
-                Math.round(255 * lift.eased()) << 24 | 0xF1D5A0);
+        int x = getX(), y = getY(), w = getWidth(), h = getHeight();
+        int accent = JournalOverlayArt.accent();
+        float hover = outline.eased();
+        int surface = JournalOverlayArt.mix(JournalOverlayArt.headerColor(), accent,
+                pressed() ? .06F : .04F + .13F * hover);
+        JournalOverlayArt.slab(g, x, y + 3, w, h, 6, 0x66000000);
+        int edge = JournalOverlayArt.mix(JournalOverlayArt.edgeColor(), accent, hover);
+        JournalOverlayArt.slab(g, x, y, w, h, 6, edge);
+        int inset = 1 + Math.round(hover);
+        JournalOverlayArt.slab(g, x + inset, y + inset, w - inset * 2, h - inset * 2, 4, surface);
+        g.fill(x + 6, y + 4, x + 8, y + h - 4, JournalOverlayArt.mix(surface, accent, .54F));
+        g.fill(x + 9, y + h - 4, x + w - 6, y + h - 3, JournalOverlayArt.mix(surface, accent, .2F));
     }
+
     @Override protected void renderContent(GuiGraphics g, ButtonStyle style, int color) {
         var font = Minecraft.getInstance().font;
+        int accent = JournalOverlayArt.accent();
         int iconSize = categoryIconSize();
         int iconX = iconSlotX() + (iconSlotWidth() - iconSize) / 2;
         int iconY = getY() + (getHeight() - iconSize) / 2;
-        if (icon.equals("anecdote_map"))
-            AnecdoteBookArt.mapScroll(g, iconX, iconY, iconSize, 0xFFF1D5A0);
-        else JournalNavButton.drawIcon(g, icon, iconX, iconY, iconSize, 0xFFF1D5A0);
+        JournalNavButton.drawIcon(g, icon, iconX, iconY, iconSize, accent);
         int divider = dividerX();
-        int textX = labelX();
-        for (int y = getY() + 6; y < getBottom() - 5; y += 3) g.fill(divider, y, divider + 1, y + 1, 0x779F9078);
-        int knob = forwardSize();
-        var lines = font.split(getMessage(), Math.max(1, getRight() - textX - knob - 14));
-        int count = Math.min(lines.size(), Math.max(1, (getHeight() - 6) / font.lineHeight));
-        int y = getY() + (getHeight() - count * font.lineHeight) / 2;
-        for (int i = 0; i < count; i++) g.drawString(font, lines.get(i), textX, y + i * font.lineHeight, color, false);
-        // Keep the compact navigation mark from the original category cards.
-        int knobX = getRight() - knob - 8, knobY = getY() + (getHeight() - knob) / 2;
-        MailDecor.circle(g, knobX, knobY, knob, 0xCCDCC598);
-        MailDecor.circle(g, knobX + 1, knobY + 1, knob - 2, 0xFF4A3B2C);
+        for (int y = getY() + 6; y < getBottom() - 5; y += 3)
+            g.fill(divider, y, divider + 1, y + 1, JournalOverlayArt.faded(accent, .46F));
+        int knob = forwardSize(), knobX = getRight() - knob - 8;
+        float scale = getHeight() >= 48 ? 1.55F : getHeight() >= 27 ? 1.35F : 1.15F;
+        OverviewArt.label(g, font, getMessage(), labelX(), getY() + getHeight() / 2,
+                knobX - labelX() - 6, scale, JournalOverlayArt.TEXT);
+        int knobY = getY() + (getHeight() - knob) / 2;
+        MailDecor.circle(g, knobX, knobY, knob, JournalOverlayArt.panelColor());
         int chevronX = knobX + knob / 2 - 1, chevronY = knobY + knob / 2;
         int arm = Math.max(2, knob / 4);
         for (int row = -arm; row <= arm; row++)
-            g.fill(chevronX + (arm - Math.abs(row)) - 1, chevronY + row, chevronX + (arm - Math.abs(row)) + 1,
-                    chevronY + row + 1, 0xFFF1D5A0);
+            g.fill(chevronX + arm - Math.abs(row) - 1, chevronY + row,
+                    chevronX + arm - Math.abs(row) + 1, chevronY + row + 1, accent);
         if (limitedRewardBadge()) JournalNavButton.drawLimitedRewardBadge(g, font, getX(), getY() - 4, getWidth());
     }
 }

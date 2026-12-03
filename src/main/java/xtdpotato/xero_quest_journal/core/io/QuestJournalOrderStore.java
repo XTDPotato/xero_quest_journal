@@ -18,8 +18,7 @@ public final class QuestJournalOrderStore {
 
     public static Path file() { return QuestRepository.root().getParent().resolve("journal_order.json"); }
 
-    static QuestJournalOrder read() throws java.io.IOException {
-        Path path = file();
+    static QuestJournalOrder read(Path path) throws java.io.IOException {
         if (!Files.exists(path)) return QuestJournalOrder.empty();
         if (Files.isSymbolicLink(path) || Files.size(path) > 16 * 1024 * 1024)
             throw new java.io.IOException("Invalid journal order file");

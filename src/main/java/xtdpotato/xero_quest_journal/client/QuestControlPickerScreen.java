@@ -127,7 +127,7 @@ public final class QuestControlPickerScreen extends AnimatedQuestScreen {
     }
     @Override public void renderBackground(GuiGraphics g, int x, int y, float delta) {
         super.renderBackground(g, x, y, delta); backdrop(g, JOURNAL_BACKDROP);
-        g.fill(0, 0, width, 32, JOURNAL_HEADER);
+        g.fill(0, 0, width, 32, QuestConfigScreen.themeColor("header", JOURNAL_HEADER));
         g.fill(split(), 34, split() + 1, height - 42, 0x408FA5AA);
         MailDecor.divider(g, 16, width - 16, height - 40, 0x408FA5AA);
     }
