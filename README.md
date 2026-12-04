@@ -2,15 +2,17 @@
 
 Xero Quest Journal 是 Minecraft 的任务日志模组。玩家可以在游戏内查看任务、追踪目标、收取奖励和聊天。整合包作者可以在同一套界面里编写任务、编辑章节、配置奖励和连接事件节点。
 
-**当前版本 `0.3.0` · Minecraft `1.21.1` · 已验证 NeoForge `21.1.268` · Java `21`**
+**`0.3.0` 想法测试版 · Minecraft `1.21.1` · NeoForge / Fabric · Java `21`**
 
-[下载 0.3.0](https://github.com/XTDPotato/xero_quest_journal/releases/tag/v0.3.0) · [中文操作指南](docs/current-neoforge.md) · [中文 1080p 图鉴](docs/current-gallery.md) · [完整文档索引](docs/README.md)
+[下载 0.3.0](https://github.com/XTDPotato/xero_quest_journal/releases/tag/v0.3.0) · [从第一章开始](docs/book/01-install.md) · [手册目录](docs/book/README.md) · [中文 1080p 图鉴](docs/current-gallery.md) · [文档中心](docs/README.md)
+
+后续将继续优化和修复 Bug。其他加载器和 Minecraft 版本的进度见[版本矩阵](docs/porting-matrix.md)。
 
 ![简体中文客户端中的任务日志](docs/images/neoforge-0.3.0/journal-current-zh-1920.png)
 
 ## 安装和升级
 
-1. 从发布页下载 `xero_quest_journal-0.3.0.jar` 和 `xero_quest_journal_libraries-0.3.0.jar`。
+1. 从发布页下载对应加载器的核心包 `xero_quest_journal-…jar` 和依赖包 `xero_quest_journal_libraries-…jar`。两个文件的加载器、Minecraft 版本和模组版本须一致。Fabric 还需安装对应的 Fabric API。
 2. 备份存档和 `config/xero_quest/`，从实例的 `mods` 中移出旧版 Xero Quest Journal 核心包和依赖包。
 3. 把这两个 JAR 一起放入 `mods`。联机时，服务端和玩家客户端都安装同一版本的两个包。
 4. 启动游戏。新世界默认使用 `default` 任务书。空任务书会显示空状态，可以用编辑模式新建内容，或用生成器按当前整合包生成任务。

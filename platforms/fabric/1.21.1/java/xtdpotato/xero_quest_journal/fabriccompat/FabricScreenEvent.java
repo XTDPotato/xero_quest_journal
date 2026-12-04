@@ -12,8 +12,18 @@ public class FabricScreenEvent extends FabricEvents.Cancelable {
     public static class Render {
         public static class Post extends FabricScreenEvent {
             private final GuiGraphics graphics;
-            public Post(Screen screen, GuiGraphics graphics) { super(screen); this.graphics = graphics; }
+            private final int mouseX;
+            private final int mouseY;
+            public Post(Screen screen, GuiGraphics graphics, int mouseX, int mouseY) {
+                super(screen);
+                this.graphics = graphics;
+                this.mouseX = mouseX;
+                this.mouseY = mouseY;
+            }
+            public Post(Screen screen, GuiGraphics graphics) { this(screen, graphics, -1, -1); }
             public GuiGraphics getGuiGraphics() { return graphics; }
+            public int getMouseX() { return mouseX; }
+            public int getMouseY() { return mouseY; }
         }
     }
     public static class Init {

@@ -1,10 +1,11 @@
-param([string]$Document = "docs/interface-gallery.md")
+param([string]$Document = "docs/current-gallery.md")
 $ErrorActionPreference = "Stop"
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $documentPath = Join-Path $repoRoot $Document
 $content = Get-Content -LiteralPath $documentPath -Raw -Encoding utf8
-$photos = [regex]::Matches($content, '!\[([^\]]*)\]\(((?:\.\./)?images/[^)]+)\)') |
-    ForEach-Object { [pscustomobject]@{ Caption=$_.Groups[1].Value; Path=$_.Groups[2].Value } }
+$photos = [regex]::Matches($content, '!?\[([^\]]*)\]\(((?:\.\./)?images/[^)]+\.png)\)') |
+    ForEach-Object { [pscustomobject]@{ Caption=$_.Groups[1].Value; Path=$_.Groups[2].Value } } |
+    Sort-Object -Property Path -Unique
 if ($photos.Count -lt 40) { throw "The common-interface gallery is incomplete" }
 Add-Type -AssemblyName System.Drawing
 $reportRoot = Join-Path $repoRoot ("build/verification/interface-gallery/" + $(if ($Document -match '[/\\]en[/\\]') { "en" } else { "zh" }))

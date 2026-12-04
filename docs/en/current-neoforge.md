@@ -4,7 +4,7 @@
 
 This guide covers `0.3.0` for Minecraft 1.21.1 NeoForge on Java 21. Back up `config/xero_quest/` and the world save. Install both the core and libraries JAR in `mods` on the server and each client.
 
-For 0.3.0, install both `xero_quest_journal-0.3.0.jar` and `xero_quest_journal_libraries-0.3.0.jar` in `mods`. Use the same pair on clients and servers. The library JAR provides quest scripting and rich-text parsing. See [Media and FFmpeg](media.md) for video and extended audio setup.
+Use `xero_quest_journal-neoforge-1.21.1-0.3.0.jar` and `xero_quest_journal_libraries-neoforge-1.21.1-0.3.0.jar`. The library JAR provides quest scripting and rich-text parsing. See [Media and FFmpeg](media.md) for video and extended audio setup.
 
 ## Player Shortcuts
 

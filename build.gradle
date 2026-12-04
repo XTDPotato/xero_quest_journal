@@ -69,6 +69,7 @@ sourceSets {
     // Loader-specific sources are kept outside the shared domain tree.
     main {
         java.srcDir("platforms/neoforge/1.21.1/java")
+        java.srcDir("platforms/shared/1.21.1/java")
         resources.srcDir("platforms/neoforge/1.21.1/resources")
     }
     fabric {

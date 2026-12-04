@@ -6,7 +6,7 @@ The Anecdote Chronicle is an independent two-page book.
 Open it from the overview's anecdote entry or `/xero_quest open anecdotes`.
 `/xero_anecdote @s` only plays a banner; it does not open the book or complete a record.
 
-![Anecdote book](../images/anecdotes-current-en-1920.png)
+![Anecdote book](../images/neoforge-0.3.0/anecdotes-current-zh-1920.png)
 
 ## Read And Author
 
@@ -24,7 +24,7 @@ Each batch of ten uses the rewards configured on the tenth record's entry (50 di
 Claiming requires release inside the pressed gift button; server receipts prevent duplicate claims.
 Insufficient inventory space rejects the claim.
 
-![20% gray popup scrim, four-column stickers and bottom map watermark (Chinese client, 1920×1080)](../images/anecdote-rewards-layout-zh-1920.png)
+[Historical screenshot · 20% gray popup scrim, four-column stickers and bottom map watermark (Chinese client, 1920×1080)](../images/anecdote-rewards-layout-zh-1920.png)
 
 In author mode, choose **Edit** on the reward page and select the ticket, reward-item group,
 or claim button. The right page exposes exact X/Y/scale fields with a live preview.
@@ -32,7 +32,7 @@ Dragging snaps to 8 canvas units; hold Shift to temporarily bypass snapping.
 Wheel resizing, numeric changes, and drags support undo/redo. Saving persists the selected
 entry's `rewardLayout`.
 
-![Precise reward-control coordinates, scale input and snapping controls (English client, 1920×1080)](../images/anecdote-reward-layout-editor-en-1920.png)
+[Historical screenshot · Precise reward-control coordinates, scale input and snapping controls (English client, 1920×1080)](../images/anecdote-reward-layout-editor-en-1920.png)
 
 ## Independent Files
 
@@ -133,4 +133,4 @@ In edit mode, click **Edit** on the reward page to adjust the ticket, item group
 Select a control, drag to move it, and use the wheel to resize. Undo/redo and Ctrl+Z/Ctrl+Y manage the draft.
 Saving stores the layout on the current reward-source anecdote entry; controls stay within the ticket zones.
 
-![Anecdote reward layout editor, English client at native 1920×1080](../images/anecdote-reward-layout-editor-en-1920.png)
+[Historical screenshot · Anecdote reward layout editor, English client at native 1920×1080](../images/anecdote-reward-layout-editor-en-1920.png)

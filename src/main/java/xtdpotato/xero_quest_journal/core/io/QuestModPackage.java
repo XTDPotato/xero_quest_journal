@@ -2,6 +2,8 @@ package xtdpotato.xero_quest_journal.core.io;
 
 import com.electronwill.nightconfig.core.UnmodifiableConfig;
 import com.electronwill.nightconfig.toml.TomlParser;
+import com.google.gson.JsonParser;
+import xtdpotato.xero_quest_journal.platform.PlatformServices;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -25,7 +27,7 @@ import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
 public final class QuestModPackage {
     public static final int MAX_BYTES = 64 * 1024 * 1024;
     private static final int MAX_METADATA = 64 * 1024;
-    private static final Set<String> RESERVED = Set.of("minecraft", "neoforge", "forge");
+    private static final Set<String> RESERVED = Set.of("minecraft", "neoforge", "forge", "fabricloader", "java");
 
     public record Metadata(List<String> ids, String version) {}
     public record Inspection(Metadata metadata, String sha256, int size) {}
@@ -52,14 +54,29 @@ public final class QuestModPackage {
 
     private static Metadata metadata(Path jar) throws IOException {
         try (var zip = new ZipFile(jar.toFile())) {
-            var entry = zip.getEntry("META-INF/neoforge.mods.toml");
+            boolean fabric = PlatformServices.isModLoaded("fabricloader");
+            boolean forge = !fabric && !PlatformServices.isModLoaded("neoforge") && PlatformServices.isModLoaded("forge");
+            String descriptor = fabric ? "fabric.mod.json" : forge ? "META-INF/mods.toml" : "META-INF/neoforge.mods.toml";
+            var entry = zip.getEntry(descriptor);
             if (entry == null || entry.isDirectory() || entry.getSize() > MAX_METADATA)
-                throw new IOException("NeoForge metadata missing or too large");
+                throw new IOException("Mod descriptor missing or too large: " + descriptor);
             byte[] data;
             try (var input = zip.getInputStream(entry)) {
                 data = input.readNBytes(MAX_METADATA + 1);
             }
-            if (data.length > MAX_METADATA) throw new IOException("NeoForge metadata too large");
+            if (data.length > MAX_METADATA) throw new IOException("Mod descriptor too large");
+            if (fabric) {
+                var config = JsonParser.parseString(new String(data, StandardCharsets.UTF_8)).getAsJsonObject();
+                var idField = config.getAsJsonPrimitive("id");
+                var versionField = config.getAsJsonPrimitive("version");
+                if (idField == null || !idField.isString() || versionField == null || !versionField.isString())
+                    throw new IOException("Missing Fabric Mod ID or version");
+                String id = idField.getAsString();
+                if (!id.matches("[a-z][a-z0-9_-]{1,63}") || RESERVED.contains(id))
+                    throw new IOException("Invalid Fabric Mod ID");
+                String version = versionField.getAsString();
+                return new Metadata(List.of(id), version.matches("[\\p{L}\\p{N}_.+ -]{1,48}") ? version : "");
+            }
             var config = new TomlParser().parse(new InputStreamReader(new ByteArrayInputStream(data), StandardCharsets.UTF_8));
             Object loader = config.get("modLoader");
             Object mods = config.get("mods");
@@ -90,7 +107,7 @@ public final class QuestModPackage {
             String version = versions.size() == 1 ? versions.first() : "";
             return new Metadata(List.copyOf(ids), version);
         } catch (RuntimeException invalid) {
-            throw new IOException("Invalid NeoForge mod descriptor", invalid);
+            throw new IOException("Invalid mod descriptor", invalid);
         }
     }
 

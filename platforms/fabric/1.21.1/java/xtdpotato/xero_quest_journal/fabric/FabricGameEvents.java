@@ -23,12 +23,17 @@ public final class FabricGameEvents {
         ServerLifecycleEvents.SERVER_STARTING.register(FabricServerLifecycle::setServer);
         ServerLifecycleEvents.SERVER_STARTED.register(server ->
                 QuestStructureEvents.started(new ServerStartedEvent(server)));
-        ServerLifecycleEvents.SERVER_STOPPING.register(server ->
-                QuestStructureEvents.stop(new ServerStoppingEvent(server)));
+        ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
+            var event = new ServerStoppingEvent(server);
+            AdventureTime.stop(server);
+            QuestGraphEvents.serverStopping(event);
+            QuestStructureEvents.stop(event);
+        });
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> FabricServerLifecycle.setServer(null));
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             QuestRuntime.tick(new ServerTickEvent.Post(server));
             QuestGraphEvents.serverTick(new ServerTickEvent.Post(server));
+            AdventureTime.tick(server);
             for (var player : server.getPlayerList().getPlayers()) {
                 QuestGraphEvents.tick(new PlayerTickEvent.Post(player));
                 QuestStructureEvents.tick(new PlayerTickEvent.Post(player));
@@ -41,6 +46,7 @@ public final class FabricGameEvents {
             QuestGraphEvents.join(new PlayerEvent.PlayerLoggedInEvent(handler.player));
         });
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+            AdventureTime.interruptOwner(handler.player);
             QuestGraphEvents.leave(new PlayerEvent.PlayerLoggedOutEvent(handler.player));
             QuestStructureEvents.logout(new PlayerEvent.PlayerLoggedOutEvent(handler.player));
         });
@@ -62,6 +68,10 @@ public final class FabricGameEvents {
             var event = new LivingIncomingDamageEvent(entity, source);
             QuestStructureEvents.damage(event);
             return !event.isCanceled();
+        });
+        ServerLivingEntityEvents.AFTER_DAMAGE.register((entity, source, baseDamage, damage, blocked) -> {
+            if (damage > 0 && !blocked && entity instanceof ServerPlayer player)
+                AdventureTime.interruptOwner(player);
         });
         UseBlockCallback.EVENT.register((player, level, hand, hit) -> {
             if (!(player instanceof ServerPlayer)) return InteractionResult.PASS;

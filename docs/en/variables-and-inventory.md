@@ -16,7 +16,7 @@ Double-click an editable script/text block to open its full editor.
 The show-all checkbox controls whether the node displays the full editable content.
 Long text can be edited without fitting it into a narrow node.
 
-![Graph properties](../images/event-graph-current-en-1920.png)
+![Graph properties](../images/neoforge-0.3.0/event-graph-current-zh-1920.png)
 
 ## Ownership Matters
 
@@ -32,9 +32,9 @@ Task-private values and global values are distinct; the serialized global scope 
 Team sharing uses the project's supported team identity rather than assuming every third-party
 party mod is integrated.
 
-![Variable catalog](../images/variable-catalog-en-1920.png)
+![Variable catalog](../images/neoforge-0.3.0/variable-catalog-zh-1920.png)
 
-![Variable editor](../images/variable-editor-en-1920.png)
+[Historical screenshot · Variable editor](../images/variable-editor-en-1920.png)
 
 Numeric calculation nodes require finite numeric values.
 Supported operations include:
@@ -58,7 +58,7 @@ Task and mail entries have independent show/hide settings.
 Open Settings → General → Inventory placement for the visual editor.
 Choose an anchor, drag the entry and fine-tune offsets.
 
-![Inventory placement](../images/inventory-placement-en-1920.png)
+![Inventory placement](../images/neoforge-0.3.0/inventory-placement-zh-1920.png)
 
 The top-left anchor with `(0,0)` means left/top alignment at the inventory screen's origin.
 Other anchors align the corresponding edges; offsets are relative to that chosen anchor.

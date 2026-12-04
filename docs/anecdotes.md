@@ -6,7 +6,7 @@
 从任务总览的“逸闻纪事”按钮或 `/xero_quest open anecdotes` 打开。
 `/xero_anecdote @s` 只播放通知横幅，不等同于打开书册或登记记录完成。
 
-![逸闻书册](images/anecdotes-current-zh-1920.png)
+![逸闻书册](images/neoforge-0.3.0/anecdotes-current-zh-1920.png)
 
 ## 界面操作
 
@@ -23,14 +23,14 @@
 领取按钮在有可领取奖励时变红，必须在同一按钮内松开；服务端保存领取回执。
 背包满时拒绝领取，已领取批次不重复发奖。
 
-![20%灰色浮层、四列贴纸和底部地图水印，中文 1920×1080](images/anecdote-rewards-layout-zh-1920.png)
+[历史截图 · 20%灰色浮层、四列贴纸和底部地图水印，中文 1920×1080](images/anecdote-rewards-layout-zh-1920.png)
 
 作者模式下可打开奖励页“编辑”，分别选中票券、奖励物品组或领取按钮。
 右页提供 X/Y/缩放的精确数值输入并实时预览；拖动位置按 8 个画布单位吸附，
 按住 Shift 可临时自由移动。滚轮缩放、数字修改、拖动都支持撤销/重做；
 保存后写入当前奖励条目的 `rewardLayout`。
 
-![奖励控件精确坐标、缩放输入与吸附选项，英文客户端 1920×1080](images/anecdote-reward-layout-editor-en-1920.png)
+[历史截图 · 奖励控件精确坐标、缩放输入与吸附选项，英文客户端 1920×1080](images/anecdote-reward-layout-editor-en-1920.png)
 
 ## 文件与字段
 
@@ -53,7 +53,7 @@
 
 ## 实时外观编辑
 
-![条目实时外观编辑，中文 1920×1080](images/anecdote-entry-layout-zh-1920.png)
+[历史截图 · 条目实时外观编辑，中文 1920×1080](images/anecdote-entry-layout-zh-1920.png)
 
 新建或编辑条目采用左侧预览、右侧内容/外观标签页。内容输入与图片选择实时更新预览。
 在预览中点选背景、图片或文字，右侧同步切换到该控件的属性：
@@ -65,7 +65,7 @@
 - 撤销/重做按钮与 `Ctrl+Z`、`Ctrl+Y` 覆盖文字、属性和整次拖动；取消或关闭不提交草稿。
 - 实际书册与预览共用绘制代码。修改记录/奖励不会覆盖已保存的卡片外观。
 
-![记录列表的翻译与右上角关闭按钮，中文 1920×1080](images/anecdote-record-list-zh-1920.png)
+[历史截图 · 记录列表的翻译与右上角关闭按钮，中文 1920×1080](images/anecdote-record-list-zh-1920.png)
 
 布局示例（可以放入条目 JSON 的 `cardLayout`）：
 
@@ -155,4 +155,4 @@ PNG 另检查非透明像素数量，避免空白图标进入产物。
 点选控件后拖动移动，滚轮微调大小；撤销/重做按钮和 Ctrl+Z/Ctrl+Y 管理布局草稿。
 保存后只修改当前奖励来源逸闻条目的布局，各控件位置有票券边界约束。
 
-![逸闻奖励控件布局编辑，英文客户端原始 1920×1080](images/anecdote-reward-layout-editor-en-1920.png)
+[历史截图 · 逸闻奖励控件布局编辑，英文客户端原始 1920×1080](images/anecdote-reward-layout-editor-en-1920.png)

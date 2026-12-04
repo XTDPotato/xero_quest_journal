@@ -11,7 +11,7 @@
   "license": "MIT",
   "environment": "*",
   "accessWidener": "xero_quest_journal.accesswidener",
-  "mixins": ["xero_quest_journal.mixins.json"],
+  "mixins": ${mixin_configs},
   "entrypoints": {
     "main": [
       "xtdpotato.xero_quest_journal.fabric.XeroQuestJournalFabric"
@@ -23,7 +23,8 @@
   "depends": {
     "fabricloader": ">=${loader_version}",
     "minecraft": "${minecraft_version}",
-    "fabric-api": ">=${fabric_version}"
+    "fabric-api": ">=${fabric_version}",
+    "xero_quest_journal_libraries": "${version}"
   },
   "suggests": {
     "roughlyenoughitems": "*",

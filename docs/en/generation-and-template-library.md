@@ -31,13 +31,13 @@ Planning and saving run in the background, with chat progress. Reruns retain exi
 Cross-namespace dependencies are staged together before publishing. Validation rejects cycles and rolls back
 the operation's writes on failure.
 
-![Generation chooser, Chinese 1920×1080](../images/neoforge-0.2.8/generation-chooser-zh-1920.png)
+[Historical screenshot · Generation chooser, Chinese 1920×1080](../images/neoforge-0.2.8/generation-chooser-zh-1920.png)
 
 ## Relevant Rewards And Coverage
 
 In the generator's Tier Rewards screen, assign a loot table to each difficulty tier. Generated item rewards use the table's entries, weights and quantities. Experience rewards have separate settings. Review the generated tasks and adjust their rewards as needed.
 
-![Difficulty-tier loot tables, Chinese 1920×1080](../images/neoforge-0.2.8/generation-tier-rewards-zh-1920.png)
+[Historical screenshot · Difficulty-tier loot tables, Chinese 1920×1080](../images/neoforge-0.2.8/generation-tier-rewards-zh-1920.png)
 
 The first implementation reads displayed advancements and their parent links, recognizes explicit item IDs in
 `minecraft:inventory_changed` conditions, and follows ordinary recipes and survival-reachable materials.
@@ -56,7 +56,7 @@ after reconnecting. `globe.located_structure` also exposes structure ID, dimensi
 Enter the destination dimension before locating. Missing results display an explanation and can be retried after moving.
 Search uses bounded vanilla structure location on the server with a queue and cooldown; chunk calculations can briefly take time.
 
-![Generated destination marker in normal terrain, Chinese 1920×1080](../images/generated-structure-guidance-zh-1920.png)
+[Historical screenshot · Generated destination marker in normal terrain, Chinese 1920×1080](../images/generated-structure-guidance-zh-1920.png)
 
 ## Acquisition Templates And Groups
 
@@ -73,7 +73,7 @@ The main journal retains its long-press ordering. Context-menu movement supports
 Done, Esc or right-click. Updating the observed history revision fixes the perpetual widget rebuild that blocked
 input and made tooltips flicker after a move.
 
-![Acquisition template and saved order, Chinese 1920×1080](../images/template-acquire-order-zh-1920.png)
+[Historical screenshot · Acquisition template and saved order, Chinese 1920×1080](../images/template-acquire-order-zh-1920.png)
 
 ## Compact Item Notices
 

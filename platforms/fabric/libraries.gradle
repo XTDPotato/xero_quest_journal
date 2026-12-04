@@ -1,0 +1,57 @@
+configurations {
+    journalLibraries {
+        transitive = false
+    }
+    implementation.extendsFrom(journalLibraries)
+}
+
+dependencies {
+    journalLibraries "org.jsoup:jsoup:1.18.3"
+    journalLibraries "org.mozilla:rhino:1.7.15"
+    journalLibraries "com.electronwill.night-config:core:3.8.3"
+    journalLibraries "com.electronwill.night-config:toml:3.8.3"
+}
+configurations.include.extendsFrom(configurations.journalLibraries)
+tasks.named("remapJar") {
+    addNestedDependencies.set(false)
+    nestedJars.setFrom([])
+    inputs.property("separateJournalLibraries", true)
+}
+
+def libraryMetadata = layout.buildDirectory.file("generated/journal-libraries/fabric.mod.json")
+def writeLibraryMetadata = tasks.register("writeJournalLibraryMetadata") {
+    inputs.property("version", project.version)
+    inputs.property("minecraft", project.minecraft_version)
+    inputs.files(configurations.journalLibraries)
+    outputs.file(libraryMetadata)
+    doLast {
+        def metadata = libraryMetadata.get().asFile
+        metadata.parentFile.mkdirs()
+        metadata.setText(groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson([
+                schemaVersion: 1,
+                id: "xero_quest_journal_libraries",
+                name: "Xero Quest Journal Libraries",
+                version: project.version.toString(),
+                depends: [minecraft: project.minecraft_version],
+                jars: configurations.journalLibraries.files.sort { it.name }.collect { [file: "META-INF/jars/${it.name}"] }
+        ])), "UTF-8")
+    }
+}
+
+def libraries = tasks.register("journalLibraryJar", Jar) {
+    archiveBaseName = "xero_quest_journal_libraries-fabric-${project.minecraft_version}"
+    from(writeLibraryMetadata)
+    from(tasks.named("processIncludeJars")) { into "META-INF/jars" }
+}
+tasks.named("assemble") { dependsOn libraries }
+
+tasks.register("verifyModSize") {
+    dependsOn tasks.named("remapJar"), libraries
+    doLast {
+        for (def artifact : [tasks.named("remapJar"), libraries]) {
+            def jar = artifact.get().archiveFile.get().asFile
+            if (jar.length() > 3000000) throw new GradleException("${jar.name}: ${jar.length()} bytes exceeds 3 MB")
+            logger.lifecycle("${jar.name}: ${jar.length()} bytes")
+        }
+    }
+}

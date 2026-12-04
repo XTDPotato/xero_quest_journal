@@ -10,7 +10,7 @@ For Minecraft 1.21.1 NeoForge `0.3.0`, see the [update guide](current-neoforge.m
 | --- | --- |
 | Pick a loader, Java version and JAR | [Compatibility and verification](testing-and-compatibility.md) |
 | First-time player or author workflow | [User guide](guide.md) |
-| Find a control by its appearance | [English 1080p interface gallery](interface-gallery.md) |
+| Find a control by its appearance | [0.3.0 Simplified Chinese gallery](interface-gallery.md) |
 | Review the current release | [0.3.0 notes (Chinese)](../releases/0.3.0.md) |
 | Review stable multi-loader verification | [0.2.7 verification](../release-verification-0.2.7.md) |
 | Position notices and avoid minimaps | [Notification settings and HUD notices](interface-gallery.md#settings-and-animation) |
@@ -37,7 +37,7 @@ For Minecraft 1.21.1 NeoForge `0.3.0`, see the [update guide](current-neoforge.m
 4. Completed tasks with unclaimed rewards stay in progress.
 5. Read mail with `F8`; use personal settings to configure notifications and inventory entries.
 
-![Quest journal](../images/journal-current-en-1920.png)
+![Quest journal](../images/neoforge-0.3.0/journal-current-zh-1920.png)
 
 ## For Authors
 

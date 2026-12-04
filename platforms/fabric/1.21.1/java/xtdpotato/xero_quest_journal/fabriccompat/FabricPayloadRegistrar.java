@@ -8,6 +8,8 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import java.util.function.BiConsumer;
 
 public final class FabricPayloadRegistrar {
+    public FabricPayloadRegistrar optional() { return this; }
+
     public <T extends CustomPacketPayload> void playToServer(CustomPacketPayload.Type<T> type,
             StreamCodec<? super RegistryFriendlyByteBuf, T> codec,
             BiConsumer<T, FabricPayloadContext> handler) {

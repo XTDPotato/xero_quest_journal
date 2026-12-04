@@ -18,8 +18,10 @@ public abstract class ServerPlayerTravelMixin {
         if (event.isCanceled()) return null;
         var from = player.level().dimension();
         var result = original.call(transition);
-        if (result instanceof ServerPlayer serverPlayer && !from.equals(serverPlayer.level().dimension()))
+        if (result instanceof ServerPlayer serverPlayer && !from.equals(serverPlayer.level().dimension())) {
+            AdventureTime.interruptOwner(serverPlayer);
             QuestGraphEvents.dimension(new PlayerEvent.PlayerChangedDimensionEvent(serverPlayer, serverPlayer.level().dimension()));
+        }
         return result;
     }
 }

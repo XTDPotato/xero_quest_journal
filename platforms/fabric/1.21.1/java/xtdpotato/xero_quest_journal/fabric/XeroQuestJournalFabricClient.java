@@ -14,6 +14,7 @@ public final class XeroQuestJournalFabricClient implements ClientModInitializer 
     @Override public void onInitializeClient() {
         FabricNetwork.registerClientReceivers();
         KeyBindingHelper.registerKeyBinding(QuestKeyMappings.OPEN);
+        KeyBindingHelper.registerKeyBinding(QuestKeyMappings.OPEN_CHAT);
         KeyBindingHelper.registerKeyBinding(QuestKeyMappings.OPEN_MAILBOX);
         KeyBindingHelper.registerKeyBinding(QuestKeyMappings.OPEN_NEW_MAIL);
         KeyBindingHelper.registerKeyBinding(QuestKeyMappings.TRACK_TASK);
@@ -30,7 +31,7 @@ public final class XeroQuestJournalFabricClient implements ClientModInitializer 
             XeroQuestClient.addInventoryEntry(new FabricScreenEvent.Init.Post(screen,
                     listener -> Screens.getButtons(screen).add((net.minecraft.client.gui.components.AbstractWidget) listener)));
             ScreenEvents.afterRender(screen).register((page, graphics, x, y, delta) -> {
-                var event = new FabricScreenEvent.Render.Post(page, graphics);
+                var event = new FabricScreenEvent.Render.Post(page, graphics, x, y);
                 XeroQuestClient.renderMailOverScreen(event);
                 FabricSmokeHooks.rendered(event);
             });

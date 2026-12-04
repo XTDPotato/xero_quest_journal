@@ -5,8 +5,9 @@
   "mixins": [
     "EntityDataMixin", "ItemPickupMixin", "ResultSlotMixin", "FurnaceResultSlotMixin",
     "LivingEntityMixin", "EntityTravelMixin", "ServerPlayerTravelMixin", "ServerPlayerTeleportMixin", "PlayerWakeMixin", "AdvancementMixin",
-    "BlockItemMixin"
+    "BlockItemMixin", "AdventureMobSpawnMixin"
   ],
-  "client": ["MouseHandlerMixin", "KeyboardHandlerMixin", "MinecraftScreenMixin"],
+  "client": ["MouseHandlerMixin", "KeyboardHandlerMixin", "MinecraftScreenMixin",
+    "AdventureCameraRenderMixin", "AdventurePlayerRenderMixin", "AdventureNameRenderMixin", "AdventureChatHudMixin"],
   "injectors": { "defaultRequire": 1 }
 }

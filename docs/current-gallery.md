@@ -14,6 +14,7 @@
 | 旅行历程 | [章节时间线](images/neoforge-0.3.0/journey-current-zh-1920.png) · [任务详情](images/neoforge-0.3.0/journey-task-details-popup-zh-1920.png) · [编辑章节外观](images/neoforge-0.3.0/journey-appearance-zh-1920.png) |
 | 传说任务 | [传说任务列表](images/neoforge-0.3.0/legendary-current-zh-1920.png) |
 | 逸闻纪事 | [逸闻书册](images/neoforge-0.3.0/anecdotes-current-zh-1920.png) · [逸闻奖励](images/neoforge-0.3.0/anecdotes-rewards-zh-1920.png) |
+| 向导笔记 | [人物条目](images/neoforge-0.3.0/guide-notes-people-1080.png) · [标签筛选](images/neoforge-0.3.0/guide-notes-filter-1080.png) |
 | 搜索与筛选 | [搜索范围](images/neoforge-0.3.0/search-scope-zh-1920.png) · [条件与奖励筛选](images/neoforge-0.3.0/search-filters-zh-1920.png) |
 | 奖励与追踪 | [领奖收据](images/neoforge-0.3.0/reward-receipt-zh-1920.png) · [自选战利品](images/neoforge-0.3.0/choice-loot-selection-zh-1920.png) · [物品拾取提示](images/neoforge-0.3.0/item-pickup-toast-zh-1920.png) |
 | 好友任务 | [解锁与完成](images/neoforge-0.3.0/quest-player-progress-1080.png) · [备注与离线状态](images/neoforge-0.3.0/quest-player-remarks-1080.png) · [追踪头像](images/neoforge-0.3.0/quest-player-tracking-1080.png) · [个人排名](images/neoforge-0.3.0/quest-rank-1080.png) |
@@ -40,6 +41,7 @@
 | 主菜单与资料 | [主菜单](images/neoforge-0.3.0/adventure-main-menu-custom-1080.png) · [玩家详情](images/neoforge-0.3.0/adventure-player-details-1080.png) · [世界等级](images/neoforge-0.3.0/adventure-world-level-1080.png) |
 | 个人外观 | [头像](images/neoforge-0.3.0/adventure-avatar-1080.png) · [名片](images/neoforge-0.3.0/adventure-namecard-1080.png) · [全屏签名编辑](images/neoforge-0.3.0/adventure-signature-full-1080.png) |
 | 相机 | [镜头](images/neoforge-0.3.0/adventure-camera-lens-1080.png) · [姿势](images/neoforge-0.3.0/adventure-camera-pose-1080.png) · [表情](images/neoforge-0.3.0/adventure-camera-expression-1080.png) · [照片头像](images/neoforge-0.3.0/adventure-photo-avatar-1080.png) |
+| 世界时间 | [投票](images/neoforge-0.3.0/adventure-time-vote-approve-1080.png) · [彩虹表盘和天空视角](images/neoforge-0.3.0/adventure-time-running-1080.png) |
 
 ## 分发模组
 

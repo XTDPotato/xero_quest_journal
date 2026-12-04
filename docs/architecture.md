@@ -106,7 +106,7 @@ ID 匹配 / 标签匹配 / ItemStack 组件匹配
 
 ## 大型界面
 
-![大型任务列表](images/large-task-list.png)
+[历史截图 · 大型任务列表](images/large-task-list.png)
 
 ### 列表
 

@@ -33,7 +33,7 @@ consuming its contents. Duplicate storage identities are counted once. Authoring
 capacity estimate and blocks impossible counts when no supported backpack integration is
 installed. Submission consumes only the player inventory; use cumulative acquisition for totals.
 
-![Condition tree](../images/conditions-editor-en-1920.png)
+![Condition tree](../images/neoforge-0.3.0/conditions-editor-zh-1920.png)
 
 ## Matching Items
 
@@ -71,7 +71,7 @@ Reward source/command/script validation is specific to that type.
 Completed rewards are frozen for the completion record. Editing a task later does not
 rewrite the already frozen reward. Counts and item data are validated by the server.
 
-![Rewards](../images/rewards-editor-en-1920.png)
+![Rewards](../images/neoforge-0.3.0/rewards-editor-zh-1920.png)
 
 ## Quality And Background
 
@@ -126,7 +126,7 @@ Entry weight determines relative random selection weight; disabled/condition-fai
 do not behave like ordinary eligible entries. The popup displays the table contents and
 available probability/weight information; it does not guarantee an outcome.
 
-![Loot editor](../images/loot-editor-en-1920.png)
+![Loot editor](../images/neoforge-0.3.0/loot-editor-zh-1920.png)
 
 The default external icon is a gift. Item entries support quality/background styling.
 Each entry can set `detailText` (up to 512 characters), edited in the Display Detail Text
@@ -139,9 +139,9 @@ Inspecting a candidate through its separate detail button does not select it.
 Save the table before referring to its ID from a reward or mail attachment.
 The editor keeps a fixed save footer and smooth-scrolling entry list.
 
-![Searchable choice contents](../images/loot-search-en-1920.png)
+[Historical screenshot · Searchable choice contents](../images/loot-search-en-1920.png)
 
-![Choice selection with detail buttons](../images/choice-loot-search-en-1920.png)
+[Historical screenshot · Choice selection with detail buttons](../images/choice-loot-search-en-1920.png)
 
 ## Inspect After Claiming
 
@@ -151,7 +151,7 @@ they do not display a nonfunctional item-recipe control.
 Loot contents display their external icon and each candidate's icon.
 Viewing any of these panels does not deliver or claim the reward again.
 
-![Experience reward](../images/experience-reward-details-en-1920.png)
+[Historical screenshot · Experience reward](../images/experience-reward-details-en-1920.png)
 
 ## Claims, Failures And Receipts
 

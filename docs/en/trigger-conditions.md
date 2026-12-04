@@ -17,7 +17,7 @@ The graph must be acyclic. Event/delay continuation uses `next`; predicates use 
 Commands, completion and reward actions are terminal rather than generic chainable sequence steps.
 Do not rely on multiple terminal branches running in a specific order.
 
-![Predicate selected in the graph](../images/event-graph-current-en-1920.png)
+![Predicate selected in the graph](../images/neoforge-0.3.0/event-graph-current-zh-1920.png)
 
 ## Visual Mode
 

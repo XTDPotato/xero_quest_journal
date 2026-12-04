@@ -15,7 +15,7 @@ In author mode, the pencil enters editing. The pencil with an X exits editing wi
 the window. The separate far-right X closes the window. Each toolbar hover shows one tooltip.
 The checklist opens task membership multi-selection.
 
-![Journey editing](../images/journey-editor-en-1920.png)
+[Historical screenshot · Journey editing](../images/journey-editor-en-1920.png)
 
 Right-click a chapter area or tab to edit its name/icon, appearance, task members or background.
 Task context actions edit the task, display connections or remove chapter membership.
@@ -33,7 +33,7 @@ The preview includes chapter/title/tab/marker/task elements.
 5. Fine-tune offsets, dimensions, resource, color or visibility in the inspector.
 6. Save to the chapter, or cancel the draft.
 
-![Appearance preview](../images/journey-appearance-en-1920.png)
+![Appearance preview](../images/neoforge-0.3.0/journey-appearance-zh-1920.png)
 
 Explicit dimensions range from 1 to 2048; 0 inherits the element default.
 Icon and text dimensions are separate. Chapter overrides inherit unmodified values from defaults.

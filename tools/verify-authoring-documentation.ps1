@@ -12,6 +12,17 @@ $documents = @("README.md", "docs/guide.md", "docs/commands.md", "docs/javascrip
     "docs/releases/0.3.0.md")
 $documents += @(Get-ChildItem -LiteralPath (Join-Path $repoRoot "docs/en") -Filter "*.md" |
     ForEach-Object { "docs/en/" + $_.Name })
+$book = @(Get-ChildItem -LiteralPath (Join-Path $repoRoot "docs/book") -Filter "[0-9][0-9]-*.md" |
+    Sort-Object Name)
+$documents += @("docs/book/README.md") + @($book | ForEach-Object { "docs/book/" + $_.Name })
+for ($i = 0; $i -lt $book.Count; $i++) {
+    $back = if ($i -eq 0) { "README.md" } else { $book[$i - 1].Name }
+    $forward = if ($i -eq $book.Count - 1) { "../README.md" } else { $book[$i + 1].Name }
+    $footer = Get-Content -LiteralPath $book[$i].FullName -Encoding utf8 -Tail 1
+    if (!$footer.Contains("]($back)") -or !$footer.Contains("]($forward)")) {
+        throw "Broken chapter navigation: $($book[$i].Name)"
+    }
+}
 foreach ($relative in $documents) {
     $file = Join-Path $repoRoot $relative
     $content = Get-Content -LiteralPath $file -Raw -Encoding utf8

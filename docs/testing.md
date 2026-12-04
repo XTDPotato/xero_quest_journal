@@ -89,7 +89,7 @@ build/verification/         PASS/FAIL 文本与客户端截图
 
 截图应在完成一帧绘制、入场动画稳定后采集。只检查字段值无法证明图标、数量条、红点或弹窗真的显示；只看截图也不能证明服务端正确发奖。
 
-![奖励回归截图](images/reward-receipt.png)
+[历史截图 · 奖励回归截图](images/reward-receipt.png)
 
 仓库内的 `docs/images/` 是筛选后的项目截图副本，不包含完整测试世界、私人聊天、缓存或崩溃报告。原始测试输出被 Git 忽略。
 

@@ -29,7 +29,7 @@ public final class ProductionClientCheck implements ClientModInitializer {
             try {
                 if (game.getOverlay() != null) return;
                 if (!languageRequested) {
-                    game.options.guiScale().set(2);
+                    game.options.guiScale().set(3);
                     game.resizeDisplay();
                     game.getLanguageManager().setSelected("zh_cn");
                     game.options.languageCode = "zh_cn";
@@ -55,7 +55,7 @@ public final class ProductionClientCheck implements ClientModInitializer {
                 }
                 if (++frames < 25) return;
                 if (!(game.screen instanceof QuestConfigScreen)) throw new AssertionError("Settings screen disappeared");
-                var doneButton = button(game.screen, "done");
+                var doneButton = button(game.screen, "config-save");
                 var rail = game.screen.children().stream().filter(AbstractWidget.class::isInstance)
                         .map(AbstractWidget.class::cast)
                         .filter(widget -> widget.getClass().getSimpleName().equals("ScrollRail")).findFirst().orElse(null);
@@ -68,6 +68,8 @@ public final class ProductionClientCheck implements ClientModInitializer {
                         throw new AssertionError("Production screenshot is not 1920x1080");
                     if (!game.getLanguageManager().getSelected().equals("zh_cn"))
                         throw new AssertionError("Production language is not Chinese");
+                    if (game.options.guiScale().get() != 3 || game.getWindow().getGuiScale() != 3)
+                        throw new AssertionError("Production GUI scale is not 3");
                     String name = tabIndex == 0 && !scrolled ? "production-settings"
                             : "production-settings-" + TABS[tabIndex] + (scrolled ? "-scrolled" : "");
                     image.writeToFile(output.resolve(name + ".png"));
@@ -87,11 +89,15 @@ public final class ProductionClientCheck implements ClientModInitializer {
                 topMethod.setAccessible(true);
                 bottomMethod.setAccessible(true);
                 int bodyTop = (int) topMethod.invoke(game.screen), bodyBottom = (int) bottomMethod.invoke(game.screen);
+                if (bodyBottom > doneButton.getY()) throw new AssertionError("Settings viewport overlaps its footer");
                 for (var value : body) if (value instanceof AbstractWidget widget) {
-                    if (widget.getY() + widget.getHeight() <= bodyTop || widget.getY() >= bodyBottom) continue;
-                    if (widget.getY() + widget.getHeight() >= doneButton.getY())
-                        throw new AssertionError("Settings body overlaps its footer");
-                    int probeY = Math.max(bodyTop, widget.getY()) + 5;
+                    int visibleTop = Math.max(bodyTop, widget.getY());
+                    int visibleBottom = Math.min(bodyBottom, widget.getBottom());
+                    if (visibleTop >= visibleBottom) continue;
+                    if (widget.getBottom() > bodyBottom
+                            && game.screen.getChildAt(widget.getX() + 5, bodyBottom).orElse(null) == widget)
+                        throw new AssertionError("Clipped settings row receives input outside its viewport");
+                    int probeY = visibleTop + (visibleBottom - visibleTop) / 2;
                     if (widget.active && game.screen.getChildAt(widget.getX() + 5, probeY).orElse(null) != widget)
                         throw new AssertionError("Settings row cannot receive pointer input: "
                                 + TABS[tabIndex] + "/" + (widget instanceof StyledButton button ? button.styleId() : widget.getClass().getName()));

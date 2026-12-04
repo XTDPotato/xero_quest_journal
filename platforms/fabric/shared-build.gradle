@@ -41,8 +41,11 @@ sourceSets {
             resources.srcDir("../1.21.1/resources")
         }
         if (modernMinecraft) java.srcDir("../../shared/26/java")
+        else java.srcDir("../../shared/1.21.1/java")
     }
 }
+
+if (!modernMinecraft) apply from: "../libraries.gradle"
 
 dependencies {
     if (!modernMinecraft) {
@@ -64,8 +67,12 @@ dependencies {
         modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
         modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
     }
-    implementation include("org.jsoup:jsoup:1.18.3")
-    implementation include("org.mozilla:rhino:1.7.15")
+    if (modernMinecraft) {
+        implementation include("org.jsoup:jsoup:1.18.3")
+        implementation include("org.mozilla:rhino:1.7.15")
+        implementation include("com.electronwill.night-config:core:3.8.3")
+        implementation include("com.electronwill.night-config:toml:3.8.3")
+    }
 }
 
 loom {
@@ -132,6 +139,37 @@ tasks.register("prepareFabricSources") {
                     || relative.startsWith("xtdpotato/xero_quest_journal/platform/")
                     || relative.endsWith("XeroQuestClientModBus.java"))) return
             def text = source.getText("UTF-8")
+            if (relative.endsWith("/XeroQuestClient.java")) {
+                text = text.replaceAll(/(?m)^    @SubscribeEvent\r?\n    public static void (?:photoVisibility|timeCameraHands|photoNames|hideChatBehindPreview)\([^\r\n]+\) \{[\s\S]*?^    \}\r?\n\r?\n/, "")
+            }
+            if (relative.endsWith("/AdventureTime.java")) {
+                text = text.replaceAll(/(?m)^import [^;\r\n]+\.(?:FinalizeSpawnEvent|LivingDamageEvent|MobSpawnEvent);\r?\n/, "")
+                        .replaceAll(/(?m)^    @SubscribeEvent\r?\n    public static void (?:damage|spawnPosition|finalizeSpawn)\([^\r\n]+\) \{[\s\S]*?^    \}\r?\n\r?\n/, "")
+                        .replaceAll(/(?m)^    private static boolean blockedSpawn\([^\r\n]+\) \{[\s\S]*?^    \}\r?\n\r?\n/, "")
+            }
+            if (relative.endsWith("/GuideNoteNetwork.java")) {
+                text = text.replaceAll(/(?m)^import net\.neoforged\.neoforge\.network\.registration\.NetworkRegistry;\r?\n/, "")
+                        .replace("NetworkRegistry.hasChannel(player.connection.getConnection(), player.connection.protocol(), type.id())",
+                                "net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.canSend(player, type)")
+            }
+            if (relative.endsWith("/QuestPlayerNetwork.java")) {
+                text = text.replaceAll(/(?m)^import net\.neoforged\.neoforge\.common\.UsernameCache;\r?\n/, "")
+                        .replace("String cached = UsernameCache.getLastKnownUsername(id);\n"
+                                + "                            if (cached != null) roster.rememberPlayer(id, cached);\n"
+                                + "                            else if", "if")
+            }
+            if (relative.endsWith("/AdventureProfileNetwork.java"))
+                text = text.replace("                player.refreshDisplayName();\n", "")
+            if (relative.endsWith("/AdventureMenuButton.java"))
+                text = text.replace("screen.getGuiTop()", "screen.topPos")
+                        .replace("screen.getGuiLeft()", "screen.leftPos")
+            if (relative.endsWith("/QuestSettingsKeysScreen.java"))
+                text = text.replace("mapping.getKey()",
+                        "net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper.getBoundKeyOf(mapping)")
+            if (relative.startsWith("xtdpotato/xero_quest_journal/client/")) {
+                text = text.replaceAll(/(?:\w+|\w+\.getConnection\(\))\.hasChannel\(/,
+                        "xtdpotato.xero_quest_journal.fabriccompat.FabricClientNetwork.supports(")
+            }
             if (relative == "xtdpotato/xero_quest_journal/client/OptionalMapBridge.java") {
                 text = text.replace("mapping.getKey()", "mapping.getDefaultKey()")
             }
@@ -183,10 +221,16 @@ tasks.register("prepareFabricSources") {
                             "new Factory<>(MailboxData::new, MailboxData::load, null)")
                     .replace("new Factory<>(AnecdoteGenerationData::new, AnecdoteGenerationData::load)",
                             "new Factory<>(AnecdoteGenerationData::new, AnecdoteGenerationData::load, null)")
+                    .replace("new Factory<>(QuestRankData::new, QuestRankData::load)",
+                            "new Factory<>(QuestRankData::new, QuestRankData::load, null)")
+                    .replace("new Factory<>(AdventureProfiles::new, AdventureProfiles::load)",
+                            "new Factory<>(AdventureProfiles::new, AdventureProfiles::load, null)")
+                    .replace("new Factory<>(WorldChoice::new, WorldChoice::load)",
+                            "new Factory<>(WorldChoice::new, WorldChoice::load, null)")
                     .replace('return data; }),', 'return data; }, null),')
                     .replace('return data; }), KEY', 'return data; }, null), KEY')
-                    .replaceAll(/return data;\s*\}\),\s*"xero_control_state"/,
-                            'return data; }, null), "xero_control_state"')
+                    .replaceAll(/(return data;\s*\})\)(,\s*xtdpotato\.xero_quest_journal\.core\.io\.QuestBooks\.progressFile\("xero_control_state"\))/,
+                            '$1, null)$2')
             if (relative.endsWith("QuestGenerator.java")) {
                 text = text.replace("container.getModInfo().getDisplayName()", "container.getMetadata().getName()")
             }
@@ -243,10 +287,14 @@ processResources {
     inputs.property "minecraft_version", project.minecraft_version
     inputs.property "loader_version", project.loader_version
     inputs.property "fabric_version", project.fabric_version
+    def mixinConfigs = ["xero_quest_journal.mixins.json"]
+    if (!modernMinecraft) mixinConfigs.add("xero_quest_journal.photo.mixins.json")
+    inputs.property "mixin_configs", mixinConfigs
     exclude "META-INF/neoforge.mods.toml", "META-INF/mods.toml"
     filesMatching("fabric.mod.json") {
         expand "version": project.version, "minecraft_version": project.minecraft_version,
-                "loader_version": project.loader_version, "fabric_version": project.fabric_version
+                "loader_version": project.loader_version, "fabric_version": project.fabric_version,
+                "mixin_configs": groovy.json.JsonOutput.toJson(mixinConfigs)
     }
 }
 
@@ -276,5 +324,6 @@ if (includeSmoke) {
 tasks.withType(JavaCompile).configureEach {
     options.encoding = "UTF-8"
     options.release = project.minecraft_version.startsWith("26.") ? 25 : 21
+    options.debugOptions.debugLevel = "source"
     if (modernMinecraft) options.compilerArgs.addAll(["-Xmaxerrs", "5000"])
 }

@@ -20,7 +20,7 @@
 - 各筛选分区可单独折叠；顶部折叠按钮一键折叠或展开全部分区，已选值不会丢失。
 - 底部取消图标或 Esc 放弃草稿并恢复原搜索文字，点击外侧不会自动关闭。
 
-![搜索范围和筛选共用滚动区域，中文原始 1920×1080](images/combined-search-filters-zh-1920.png)
+[历史截图 · 搜索范围和筛选共用滚动区域，中文原始 1920×1080](images/combined-search-filters-zh-1920.png)
 
 ## 图标含义
 
@@ -43,12 +43,12 @@
 只绘制可见行及少量缓冲行。任务组的折叠记录与外面的任务界面共享；搜索期间临时展开匹配组，
 清空搜索后恢复原折叠记录。选中任务后，底部展示名称、所属组与章节；移除已解锁总进度条，压缩底部高度。
 
-![后台拼音搜索与共享分组列表，中文原始 1920×1080](images/unlock-async-group-search-zh-1920.png)
+[历史截图 · 后台拼音搜索与共享分组列表，中文原始 1920×1080](images/unlock-async-group-search-zh-1920.png)
 
 任务属性弹窗按任务画布与内容自适应尺寸；长内容在面板内平滑滚动，不再留下宽大的空白区域。
 奖励区留在底部，避免随正文滚出视口。
 
-![自适应宽度、可滚动的解锁图任务属性弹窗，中文原始 1920×1080](images/unlock-properties-adaptive.png)
+[历史截图 · 自适应宽度、可滚动的解锁图任务属性弹窗，中文原始 1920×1080](images/unlock-properties-adaptive.png)
 
 默认按任务组分行；没有任务组时按任务类型分行。
 每行按前置深度从右向左排列，超长组会延续到下一行。
@@ -93,7 +93,7 @@ XML/HTML 定义在任务根标签设置，例如 `<quest id="example" prerequisi
 主动滚轮缩放、适配或平移画布后恢复跟随映射。
 完整总览也包含当前视野，移动到任务范围以外时仍能看到视野框。
 
-![分行、前置模式和缩略图，中文原始 1920×1080](images/unlock-group-rows-minimap-zh-1920.png)
+[历史截图 · 分行、前置模式和缩略图，中文原始 1920×1080](images/unlock-group-rows-minimap-zh-1920.png)
 
 绘制只处理视口内的节点和连线，文字和缩略图点位使用缓存。
 缩小时保留可读标题；普通连线使用静态折线，仅选中连线播放流动效果。
@@ -110,7 +110,7 @@ XML/HTML 定义在任务根标签设置，例如 `<quest id="example" prerequisi
 类型文字和装饰分隔线；旧自动布局缺失这些控件时会补齐。网格位于面板背景上方、
 任务控件下方，工具栏网格按钮可开关显示。
 
-![原生任务编辑控件与可见网格，中文原始 1920×1080](images/native-task-edit-consistency-zh-1920.png)
+[历史截图 · 原生任务编辑控件与可见网格，中文原始 1920×1080](images/native-task-edit-consistency-zh-1920.png)
 
 ## 领取、提示与分页
 
@@ -124,11 +124,11 @@ XML/HTML 定义在任务根标签设置，例如 `<quest id="example" prerequisi
 - 本次网络协议为 13，服务端与客户端使用相同构建更新。通知预览使用可视化布局编辑器，移除设置内无法显示的单独预览按钮。
 - 拾取提示使用紧凑尺寸，与当前追踪任务的获取、持有、提交物品条件关联；成功提交后显示实际提交数量，失败提交和无关物品不提示。每条新增提示独立入场，最多保留最新四条。详见[生成、模板与提示布局](generation-and-template-library.md)。
 
-![任务分页数量设置，中文原始 1920×1080](images/task-page-size-setting-zh-1920.png)
+[历史截图 · 任务分页数量设置，中文原始 1920×1080](images/task-page-size-setting-zh-1920.png)
 
-![提示布局、独立字号和可调小地图避让区，中文原始 1920×1080](images/notification-layout-editor-zh-1920.png)
+[历史截图 · 提示布局、独立字号和可调小地图避让区，中文原始 1920×1080](images/notification-layout-editor-zh-1920.png)
 
-![目标行白色悬浮边框及模板控件保留，中文原始 1920×1080](images/template-objective-hover-zh-1920.png)
+[历史截图 · 目标行白色悬浮边框及模板控件保留，中文原始 1920×1080](images/template-objective-hover-zh-1920.png)
 
 ## 验证
 

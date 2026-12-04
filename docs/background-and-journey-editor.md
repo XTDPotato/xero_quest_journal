@@ -92,9 +92,9 @@
 点击打开当前章节的任务多选界面，确认后保存章节成员。
 工具栏统一使用按钮自带 tooltip，每次悬浮只显示一份提示。
 
-![编辑状态的铅笔加 X 与单一 tooltip](images/journey-toolbar-exit-tooltip-zh-1920.png)
+[历史截图 · 编辑状态的铅笔加 X 与单一 tooltip](images/journey-toolbar-exit-tooltip-zh-1920.png)
 
-![章节任务选择按钮](images/journey-toolbar-select-tooltip-zh-1920.png)
+[历史截图 · 章节任务选择按钮](images/journey-toolbar-select-tooltip-zh-1920.png)
 
 右键章节图标、名称所在区域或章节标签，可打开章节菜单：
 
@@ -130,11 +130,11 @@
 外观修改在编辑器内实时预览，点击保存才发布。多选后的重置也只影响选中的图标或文字，
 同一元素中未选中的另一部分会保留。其他章节的配置不会随当前章节一起变更。
 
-![当前章节多选与实时预览](images/journey-chapter-multiselect-zh-1920.png)
+[历史截图 · 当前章节多选与实时预览](images/journey-chapter-multiselect-zh-1920.png)
 
-![章节标记在旅行历程中的实际显示](images/journey-chapter-marker-zh-1920.png)
+[历史截图 · 章节标记在旅行历程中的实际显示](images/journey-chapter-marker-zh-1920.png)
 
-![背景实时预览与属性编辑](images/hot-background-inspector-zh-1920.png)
+[历史截图 · 背景实时预览与属性编辑](images/hot-background-inspector-zh-1920.png)
 
 ### 章节切换节点事件
 

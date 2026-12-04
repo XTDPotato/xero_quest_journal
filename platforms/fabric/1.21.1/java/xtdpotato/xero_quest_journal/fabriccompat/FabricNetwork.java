@@ -11,7 +11,7 @@ public final class FabricNetwork {
     private static final List<Runnable> CLIENT_RECEIVERS = new ArrayList<>();
     private FabricNetwork() {}
     public static void sendToPlayer(ServerPlayer player, CustomPacketPayload payload) {
-        ServerPlayNetworking.send(player, payload);
+        if (ServerPlayNetworking.canSend(player, payload.type())) ServerPlayNetworking.send(player, payload);
     }
     public static void sendToServer(CustomPacketPayload payload) { FabricClientNetwork.send(payload); }
     static <T extends CustomPacketPayload> void clientReceiver(CustomPacketPayload.Type<T> type,

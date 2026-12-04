@@ -43,7 +43,7 @@ Inventory overflow and partial claims have their own confirmation/result handlin
 Authors see a capacity estimate; saving impossible requirements is blocked without a supported
 integration. Submission consumes only player-inventory items; use cumulative acquisition for totals.
 
-![Journal](../images/journal-current-en-1920.png)
+![Journal](../images/neoforge-0.3.0/journal-current-zh-1920.png)
 
 ## Search And Filters
 
@@ -56,7 +56,7 @@ Names, IDs and supported pinyin indices help locate entries. Search indexes are 
 the latest query supersedes older work. A naturally empty player category can omit search tools,
 while an unsuccessful search keeps the search field available.
 
-![Search filters, development build](../images/combined-search-filters-en-1920.png)
+[Historical screenshot · Search filters, development build](../images/combined-search-filters-en-1920.png)
 
 ## Journey And Task Navigation
 
@@ -69,7 +69,7 @@ The selected-tab underline defaults to **3 GUI pixels**.
 Change it under **Settings → Appearance → Journey selected-tab underline height** from 1 to 5.
 This is a local preference saved in `config/xero_quest/ui/client.json`.
 
-![Journey](../images/journey-current-en-1920.png)
+![Journey](../images/neoforge-0.3.0/journey-current-zh-1920.png)
 
 ## Mail And Anecdotes
 
@@ -80,7 +80,7 @@ Favorite and attachment rules can prevent deletion. `F7` opens the new-message w
 completion stickers on the reward page. Discovery, locking and completed records use dedicated state.
 The `/xero_anecdote` notification banner is separate from opening the book.
 
-![Mailbox](../images/mailbox-current-en-1920.png)
+![Mailbox](../images/neoforge-0.3.0/mailbox-current-zh-1920.png)
 
 ## Settings
 
@@ -95,7 +95,7 @@ The `/xero_anecdote` notification banner is separate from opening the book.
 
 Click Save to apply the draft. Cancel asks before discarding pending changes. Reset the current tab in its footer or reset all settings in the lower-right corner. Server-controlled options require author permission.
 
-![Appearance settings](../images/settings-appearance-en-1920.png)
+![Appearance settings](../images/neoforge-0.3.0/settings-appearance-zh-1920.png)
 
 ## Create A Task Visually
 
@@ -111,9 +111,9 @@ Resource selection has a staging step: selecting an item/image highlights it;
 Apply commits it to the parent draft. Adding a candidate updates the candidate list,
 then selecting that candidate writes the original field.
 
-![Condition editor](../images/conditions-editor-en-1920.png)
+![Condition editor](../images/neoforge-0.3.0/conditions-editor-zh-1920.png)
 
-![Reward editor](../images/rewards-editor-en-1920.png)
+![Reward editor](../images/neoforge-0.3.0/rewards-editor-zh-1920.png)
 
 ## File-Based Tasks
 

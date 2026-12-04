@@ -26,21 +26,31 @@ public final class XeroQuestClient {
 
     @SubscribeEvent
     public static void photoVisibility(net.neoforged.neoforge.client.event.RenderPlayerEvent.Pre event) {
-        var camera = AdventureCameraScreen.current();
-        if (camera != null && camera.hidesPlayer() && event.getEntity() == Minecraft.getInstance().player)
-            event.setCanceled(true);
+        if (hidesPhotoPlayer(event.getEntity())) event.setCanceled(true);
     }
 
     @SubscribeEvent
     public static void timeCameraHands(net.neoforged.neoforge.client.event.RenderHandEvent event) {
-        if (AdventureTimeScreen.hidesHands()) event.setCanceled(true);
+        if (hidesTimeCameraHands()) event.setCanceled(true);
     }
 
     @SubscribeEvent
     public static void photoNames(net.neoforged.neoforge.client.event.RenderNameTagEvent event) {
+        if (hidesPhotoNames()) event.setCanRender(net.neoforged.neoforge.common.util.TriState.FALSE);
+    }
+
+    public static boolean hidesPhotoPlayer(net.minecraft.world.entity.Entity entity) {
         var camera = AdventureCameraScreen.current();
-        if (camera != null && camera.hidesName())
-            event.setCanRender(net.neoforged.neoforge.common.util.TriState.FALSE);
+        return camera != null && camera.hidesPlayer() && entity == Minecraft.getInstance().player;
+    }
+
+    public static boolean hidesTimeCameraHands() {
+        return AdventureTimeScreen.hidesHands();
+    }
+
+    public static boolean hidesPhotoNames() {
+        var camera = AdventureCameraScreen.current();
+        return camera != null && camera.hidesName();
     }
 
     @SubscribeEvent
@@ -189,9 +199,12 @@ public final class XeroQuestClient {
 
     @SubscribeEvent
     public static void hideChatBehindPreview(net.neoforged.neoforge.client.event.RenderGuiLayerEvent.Pre event) {
-        if (Minecraft.getInstance().screen == null && QuestChatHud.visible()
-                && event.getName().equals(net.neoforged.neoforge.client.gui.VanillaGuiLayers.CHAT))
+        if (hidesVanillaChat() && event.getName().equals(net.neoforged.neoforge.client.gui.VanillaGuiLayers.CHAT))
             event.setCanceled(true);
+    }
+
+    public static boolean hidesVanillaChat() {
+        return Minecraft.getInstance().screen == null && QuestChatHud.visible();
     }
 
     @SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.LOWEST)

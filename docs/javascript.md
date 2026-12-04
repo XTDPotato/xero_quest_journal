@@ -227,9 +227,9 @@ global.onXeroQuestAction(event);
   不能把客户端本地的同名文件视为远端服务端文件。
 - 图内脚本保存先更新图草稿，还需要保存事件图/所属任务，才会成为实际配置。
 
-![代码区底部的 JS 字段候选，中文 1920×1080](images/js-completion-zh-1920.png)
+[历史截图 · 代码区底部的 JS 字段候选，中文 1920×1080](images/js-completion-zh-1920.png)
 
-![KubeJS event 字段候选，中文 1920×1080](images/kubejs-completion-zh-1920.png)
+[历史截图 · KubeJS event 字段候选，中文 1920×1080](images/kubejs-completion-zh-1920.png)
 
 补全专项回归使用真实客户端运行（Java 21 / NeoForge 1.21.1）：
 
@@ -241,15 +241,15 @@ global.onXeroQuestAction(event);
 撤销重做、异步结果过期、点击释放、字数上限和紧凑布局。
 这是编辑器功能验证，不表示已经测试第三方 KubeJS 的脚本执行。
 
-![并排代码与字段参考](images/js-editor-reference-zh-1920.png)
+![并排代码与字段参考](images/neoforge-0.3.0/js-editor-reference-zh-1920.png)
 
-![按用途选择并追加示例](images/js-editor-examples-zh-1920.png)
+![按用途选择并追加示例](images/neoforge-0.3.0/js-editor-examples-zh-1920.png)
 
-![顶层 return 的行列语法提示](images/js-editor-syntax-error-zh-1920.png)
+[历史截图 · 顶层 return 的行列语法提示](images/js-editor-syntax-error-zh-1920.png)
 
-![文件条件：等级和坐标为数值](images/js-condition-file-zh-1920.png)
+[历史截图 · 文件条件：等级和坐标为数值](images/js-condition-file-zh-1920.png)
 
-![奖励脚本：独立动作参考](images/js-reward-file-zh-1920.png)
+[历史截图 · 奖励脚本：独立动作参考](images/js-reward-file-zh-1920.png)
 
 以上为中文 1920×1080 原始客户端截图。奖励列表中脚本条目的编辑按钮直接进入奖励用途的
 参考编辑器；命令和 `.mcfunction` 保留各自文本编辑流程。

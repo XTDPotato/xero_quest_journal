@@ -8,6 +8,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.RelativeMovement;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
+import xtdpotato.xero_quest_journal.core.runtime.AdventureTime;
 import xtdpotato.xero_quest_journal.core.runtime.QuestGraphEvents;
 import xtdpotato.xero_quest_journal.core.runtime.QuestStructureEvents;
 import xtdpotato.xero_quest_journal.fabriccompat.FabricEvents.*;
@@ -38,7 +39,9 @@ public abstract class ServerPlayerTeleportMixin {
         var from = player.level().dimension();
         original.call(target, x, y, z, yaw, pitch);
         // The command overload delegates cross-dimension travel to this overload.
-        if (!from.equals(player.level().dimension()))
+        if (!from.equals(player.level().dimension())) {
+            AdventureTime.interruptOwner(player);
             QuestGraphEvents.dimension(new PlayerEvent.PlayerChangedDimensionEvent(player, from, player.level().dimension()));
+        }
     }
 }

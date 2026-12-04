@@ -227,9 +227,9 @@ It covers contextual candidates, locals/properties, literals/comments, caret rep
 editing and history, asynchronous stale results, press/release, character limits and compact layout.
 This verifies the editor, not execution by an installed third-party KubeJS mod.
 
-![Code and reference](../images/js-editor-reference-en-1920.png)
+![Code and reference](../images/neoforge-0.3.0/js-editor-reference-zh-1920.png)
 
-![Purpose-specific examples](../images/js-editor-examples-en-1920.png)
+![Purpose-specific examples](../images/neoforge-0.3.0/js-editor-examples-zh-1920.png)
 
 ## Limits
 

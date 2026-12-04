@@ -146,7 +146,10 @@ public final class AdventureTime {
 
     @SubscribeEvent
     public static void tick(ServerTickEvent.Post event) {
-        var server = event.getServer();
+        tick(event.getServer());
+    }
+
+    public static void tick(MinecraftServer server) {
         var session = sessions.get(server);
         if (session == null) return;
         long now = System.nanoTime();
@@ -193,7 +196,10 @@ public final class AdventureTime {
 
     @SubscribeEvent
     public static void stopping(ServerStoppingEvent event) {
-        var server = event.getServer();
+        stop(event.getServer());
+    }
+
+    public static void stop(MinecraftServer server) {
         var session = sessions.remove(server);
         if (session != null) restoreRate(server, session);
         cooldowns.remove(server);
@@ -210,18 +216,23 @@ public final class AdventureTime {
     }
 
     private static boolean blockedSpawn(MobSpawnEvent event, MobSpawnType reason) {
-        if (!(event.getEntity() instanceof Enemy) || reason == MobSpawnType.COMMAND
+        return blocksSpawn(event.getEntity(), event.getLevel().getLevel(), reason,
+                event.getX(), event.getY(), event.getZ());
+    }
+
+    public static boolean blocksSpawn(net.minecraft.world.entity.Entity mob, net.minecraft.server.level.ServerLevel world,
+                                      MobSpawnType reason, double x, double y, double z) {
+        if (!(mob instanceof Enemy) || reason == MobSpawnType.COMMAND
                 || reason == MobSpawnType.SPAWN_EGG || reason == MobSpawnType.DISPENSER) return false;
-        var world = event.getLevel().getLevel();
         var session = sessions.get(world.getServer());
         if (session == null || session.phase != RUNNING) return false;
         for (var player : world.players()) {
-            if (!player.isSpectator() && player.distanceToSqr(event.getX(), event.getY(), event.getZ()) <= 128 * 128) return true;
+            if (!player.isSpectator() && player.distanceToSqr(x, y, z) <= 128 * 128) return true;
         }
         return false;
     }
 
-    private static void interruptOwner(ServerPlayer player) {
+    public static void interruptOwner(ServerPlayer player) {
         var session = sessions.get(player.server);
         if (session != null && session.owner.equals(player.getUUID())) finish(player.server, session, INTERRUPTED);
     }

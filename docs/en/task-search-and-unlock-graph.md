@@ -18,7 +18,7 @@ search scopes and grouped filters share one vertically scrolling area below. The
 - Each filter section can collapse independently. The top tool collapses/expands all sections without losing selections.
 - The bottom Cancel icon or Esc discards drafts and restores the original search text. Clicking outside keeps the panel open.
 
-![Combined search and filters, native English 1920×1080](../images/combined-search-filters-en-1920.png)
+[Historical screenshot · Combined search and filters, native English 1920×1080](../images/combined-search-filters-en-1920.png)
 
 ## Tool Icons
 
@@ -61,12 +61,12 @@ The drawer reuses journal categories, grouped rows and icons with visible-row re
 shared with the journal; search temporarily expands matching groups and clearing it restores saved folding.
 The compact footer shows the selected task's title, group and chapter; the unlocked-progress bar was removed.
 
-![Background pinyin search and shared journal groups, Chinese 1920×1080](../images/unlock-async-group-search-zh-1920.png)
+[Historical screenshot · Background pinyin search and shared journal groups, Chinese 1920×1080](../images/unlock-async-group-search-zh-1920.png)
 
 The task-properties popup sizes itself to the task canvas and content. Long content scrolls smoothly inside the panel,
 avoiding a wide empty area; the reward section remains anchored at the bottom.
 
-![Adaptive task-properties popup with scrolling, Chinese 1920×1080](../images/unlock-properties-adaptive.png)
+[Historical screenshot · Adaptive task-properties popup with scrolling, Chinese 1920×1080](../images/unlock-properties-adaptive.png)
 
 The bottom-right minimap follows canvas wheel zoom and centers on the current area, showing nearby tasks and a yellow viewport rectangle.
 Both use one uniform projection, preserving the visible canvas aspect ratio.
@@ -80,7 +80,7 @@ Click or drag to navigate. Minimap tooltips are suppressed while dragging. Holdi
 the projection so navigation can extend beyond task bounds. Release preserves the position without recentering;
 explicit zoom, fitting or canvas panning resumes the following projection. Overview bounds also include the viewport.
 
-![Grouped rows and minimap, native Chinese 1920×1080](../images/unlock-group-rows-minimap-zh-1920.png)
+[Historical screenshot · Grouped rows and minimap, native Chinese 1920×1080](../images/unlock-group-rows-minimap-zh-1920.png)
 
 Rendering culls offscreen nodes/links and caches labels and minimap points.
 Small nodes retain readable titles. Ordinary links use static orthogonal spans; only the selected link animates.
@@ -109,7 +109,7 @@ Tasks without templates use editable native controls too. Edit and preview prese
 diamond progress, type labels and ornamental dividers; legacy automatic layouts receive missing controls.
 The editor grid draws above the panel background and below controls, with a toolbar visibility toggle.
 
-![Native task controls and editor grid, Chinese 1920×1080](../images/native-task-edit-consistency-zh-1920.png)
+[Historical screenshot · Native task controls and editor grid, Chinese 1920×1080](../images/native-task-edit-consistency-zh-1920.png)
 
 ## Claims, Notices And Pagination
 

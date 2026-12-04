@@ -28,6 +28,7 @@ tasks.register("extractProductionNatives", Sync) {
 tasks.register("exportProductionRuntime") {
     group = "verification"
     dependsOn "remapJar"
+    if (project.minecraft_version != "1.20.1") dependsOn "journalLibraryJar"
     doLast {
         def named = sourceSets.main.runtimeClasspath.files.find {
             it.name.startsWith("minecraft-merged-") && !it.name.contains("intermediary")
@@ -41,13 +42,16 @@ tasks.register("exportProductionRuntime") {
         def libraries = configurations.minecraftRuntimeLibraries.files +
                 configurations.loaderLibraries.files + originalMods.findAll { it.name.startsWith("fabric-loader-") }
         def releaseJar = tasks.named("remapJar").get().archiveFile.get().asFile
+        def journalMods = [releaseJar]
+        def libraryJar = tasks.findByName("journalLibraryJar")
+        if (libraryJar != null) journalMods.add(libraryJar.archiveFile.get().asFile)
         def assets = new File(gradle.gradleUserHomeDir, "caches/fabric-loom/assets")
         def assetIndex = fileTree(new File(assets, "indexes")).matching {
             include "${project.minecraft_version}-*.json"
         }.files.find()
         def runtime = [minecraft: project.minecraft_version,
                        jar: releaseJar.absolutePath,
-                       mods: ([releaseJar] + originalMods.findAll { it.name.startsWith("fabric-api-") })
+                       mods: (journalMods + originalMods.findAll { it.name.startsWith("fabric-api-") })
                                .collect { it.absolutePath },
                        classpath: ([intermediary, releaseJar] + libraries).collect { it.absolutePath }.unique(),
                        assets: assets.absolutePath,

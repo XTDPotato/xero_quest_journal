@@ -28,7 +28,7 @@ Select the world target, open Structure Preview, then open a template's preview 
 The browser reads templates referenced by the world's actual structure start-pool resources.
 Returning preserves the selected world target.
 
-![Real template](../images/structure-template-en-1920.png)
+[Historical screenshot · Real template](../images/structure-template-en-1920.png)
 
 Procedural structures may have no corresponding start pool/template.
 Code-registered pools without matching readable JSON may also be unavailable.
@@ -58,7 +58,7 @@ Use its searchable point list or click a cyan model marker.
 | Wheel/drag over properties | Scroll instructions/properties |
 | Bottom pool button | Browse this connector's actual candidate templates |
 
-![Connector properties](../images/jigsaw-inspector-en-1920.png)
+![Connector properties](../images/neoforge-0.3.0/jigsaw-inspector-zh-1920.png)
 
 Wide windows use model/inspector columns; narrow windows use stacked areas.
 The bottom pool button stays reachable. Closing nested templates returns to the original point.
@@ -186,7 +186,7 @@ Generation changes the world; the mod's inspection panel does not execute it.
 The example's full custom datapack generation has not been tested on every loader;
 connector semantics and real village-template browsing have focused coverage.
 
-![In-game instructions](../images/jigsaw-guide-en-1920.png)
+[Historical screenshot · In-game instructions](../images/jigsaw-guide-en-1920.png)
 
 ## Troubleshooting
 

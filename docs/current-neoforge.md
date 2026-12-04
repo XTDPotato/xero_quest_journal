@@ -2,7 +2,7 @@
 
 **简体中文** | [English](en/current-neoforge.md) · [文档中心](README.md) · [新版 1080p 图鉴](current-gallery.md)
 
-本指南适用于 `0.3.0`。使用 Minecraft 1.21.1、NeoForge 和 Java 21，实机验证使用 NeoForge `21.1.268`。升级前备份 `config/xero_quest/` 和世界存档。在客户端和服务端的 `mods` 中放入同版本的 `xero_quest_journal-0.3.0.jar` 与 `xero_quest_journal_libraries-0.3.0.jar`。依赖包提供任务脚本和富文本解析。
+本指南适用于 `0.3.0`。使用 Minecraft 1.21.1、NeoForge 和 Java 21，实机验证使用 NeoForge `21.1.268`。升级前备份 `config/xero_quest/` 和世界存档。在客户端和服务端的 `mods` 中放入同版本的 `xero_quest_journal-neoforge-1.21.1-0.3.0.jar` 与 `xero_quest_journal_libraries-neoforge-1.21.1-0.3.0.jar`。依赖包提供任务脚本和富文本解析。
 
 普通图片和基础音频由游戏直接读取。视频和扩展音频使用外部 FFmpeg。 [媒体与 FFmpeg](媒体模组安装.md)
 
