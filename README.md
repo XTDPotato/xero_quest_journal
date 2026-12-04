@@ -2,7 +2,7 @@
 
 Xero Quest Journal 是 Minecraft 的任务日志模组。玩家可以在游戏内查看任务、追踪目标、收取奖励和聊天。整合包作者可以在同一套界面里编写任务、编辑章节、配置奖励和连接事件节点。
 
-**`0.3.0` 想法测试版 · Minecraft `1.21.1` · NeoForge / Fabric · Java `21`**
+**`0.3.0` 想法测试版 · Minecraft `1.21.1` NeoForge / Fabric，`1.20.1` Forge**
 
 [下载 0.3.0](https://github.com/XTDPotato/xero_quest_journal/releases/tag/v0.3.0) · [从第一章开始](docs/book/01-install.md) · [手册目录](docs/book/README.md) · [中文 1080p 图鉴](docs/current-gallery.md) · [文档中心](docs/README.md)
 
@@ -17,7 +17,7 @@ Xero Quest Journal 是 Minecraft 的任务日志模组。玩家可以在游戏�
 3. 把这两个 JAR 一起放入 `mods`。联机时，服务端和玩家客户端都安装同一版本的两个包。
 4. 启动游戏。新世界默认使用 `default` 任务书。空任务书会显示空状态，可以用编辑模式新建内容，或用生成器按当前整合包生成任务。
 
-其他游戏版本及加载器的历史安装包见[版本矩阵](docs/porting-matrix.md)。
+Minecraft 1.21.1 使用 Java 21，Minecraft 1.20.1 Forge 使用 Java 17。各平台的实测进度和历史安装包见[版本矩阵](docs/porting-matrix.md)。
 
 ## 玩家怎么用
 

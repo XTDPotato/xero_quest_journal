@@ -1,6 +1,7 @@
 package xtdpotato.xero_quest_journal.forgecompat;
 
 import io.netty.buffer.Unpooled;
+import net.minecraft.network.Connection;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
@@ -15,7 +16,7 @@ import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 
 public final class ForgeNetworkBridge {
-    private static final String PROTOCOL = "13";
+    private static final String PROTOCOL = "14";
     private static final ResourceLocation CHANNEL_ID =
             new ResourceLocation("xero_quest_journal", "main");
     private static final Map<ResourceLocation, Registration<?>> SERVERBOUND = new ConcurrentHashMap<>();
@@ -34,6 +35,10 @@ public final class ForgeNetworkBridge {
             channel.registerMessage(0, WireMessage.class, ForgeNetworkBridge::encode,
                     ForgeNetworkBridge::decode, ForgeNetworkBridge::handle);
         }
+    }
+
+    static boolean hasRemote(Connection connection) {
+        return connection != null && channel != null && channel.isRemotePresent(connection);
     }
 
     public static <T extends CustomPacketPayload> void registerServer(

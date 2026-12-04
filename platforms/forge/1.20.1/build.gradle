@@ -28,6 +28,8 @@ base {
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 
+configurations { journalLibrary }
+
 minecraft {
     mappings channel: "official", version: project.minecraft_version
 
@@ -100,6 +102,8 @@ dependencies {
     implementation "org.mozilla:rhino:1.7.15"
     minecraftLibrary "org.jsoup:jsoup:1.18.3"
     minecraftLibrary "org.mozilla:rhino:1.7.15"
+    journalLibrary("org.jsoup:jsoup:1.18.3") { transitive = false }
+    journalLibrary("org.mozilla:rhino:1.7.15") { transitive = false }
 }
 
 sourceSets {
@@ -148,6 +152,7 @@ tasks.register("prepareForgeSources") {
                     "net.minecraft.network.protocol.common.custom.CustomPacketPayload": "xtdpotato.xero_quest_journal.forgecompat.CustomPacketPayload",
                     "net.neoforged.neoforge.network": "net.minecraftforge.network",
                     "net.neoforged.neoforge.common.NeoForge": "net.minecraftforge.common.MinecraftForge",
+                    "net.neoforged.neoforge.common.UsernameCache": "net.minecraftforge.common.UsernameCache",
                     "net.neoforged.neoforge.common.util.TriState": "net.minecraftforge.common.util.TriState",
                     "net.neoforged.neoforge.registries": "net.minecraftforge.registries",
                     "net.neoforged.neoforge.server": "net.minecraftforge.server",
@@ -164,11 +169,62 @@ tasks.register("prepareForgeSources") {
             text = text.replace("ServerTickEvent.Post", "ServerTickEvent")
                     .replace("PlayerTickEvent.Post", "PlayerTickEvent")
                     .replace("LevelTickEvent.Post", "LevelTickEvent")
-                    .replace("ResourceLocation.fromNamespaceAndPath(", "new ResourceLocation(")
+                    .replaceAll(/(?:net\.minecraft\.resources\.)?ResourceLocation\.fromNamespaceAndPath\(/,
+                            "new net.minecraft.resources.ResourceLocation(")
                     .replace("ResourceLocation.parse(", "ResourceLocation.tryParse(")
                     .replace("ItemStack.isSameItemSameComponents", "ItemStack.isSameItemSameTags")
                     .replace("Math.clamp(", "xtdpotato.xero_quest_journal.forgecompat.ForgeCompat.clamp(")
                     .replaceAll("\\.getFirst\\(\\)", ".get(0)")
+            text = text.replaceAll(/(?:net\.minecraft\.resources\.)?ResourceLocation\.withDefaultNamespace\(/,
+                            "new net.minecraft.resources.ResourceLocation(\"minecraft\", ")
+                    .replace("Math.TAU", "(2 * Math.PI)")
+                    .replaceAll(/(\w+)\.pollFirstEntry\(\)/,
+                            'xtdpotato.xero_quest_journal.forgecompat.ForgeCompat.pollFirstEntry($1)')
+            if (relative.endsWith("GuideNoteNetwork.java")) {
+                text = text.replace("import net.minecraftforge.network.registration.NetworkRegistry;\n", "")
+                        .replace("NetworkRegistry.hasChannel(player.connection.getConnection(), player.connection.protocol(), type.id())",
+                                "PacketDistributor.hasServerChannel(player, type.id())")
+            }
+            text = text.replaceAll(/(\b(?:connection|listener|active|\w+\.getConnection\(\)))\.hasChannel\(/,
+                    'xtdpotato.xero_quest_journal.forgecompat.PacketDistributor.hasClientChannel($1, ')
+            if (relative.endsWith("AdventureProfiles.java") || relative.endsWith("QuestRankData.java")
+                    || relative.endsWith("QuestBooks.java")) {
+                text = text.replaceAll(/new Factory<>\((\w+)::new, \1::load\)/, '$1::load, $1::new')
+                        .replaceAll(/(load|save)\(CompoundTag (\w+), HolderLookup\.Provider registries\)/,
+                                '$1(CompoundTag $2)')
+            }
+            if (relative.endsWith("ClientChatEmotes.java")) {
+                text = text.replace("wanted.removeFirst()", "xtdpotato.xero_quest_journal.forgecompat.ForgeCompat.removeFirst(wanted)")
+                        .replace("checkedDisk.removeFirst()", "xtdpotato.xero_quest_journal.forgecompat.ForgeCompat.removeFirst(checkedDisk)")
+            }
+            if (relative.endsWith("ClientQuestChat.java") || relative.endsWith("QuestChatHud.java")) {
+                text = text.replace("unread.removeFirst()", "unread.remove(0)").replace("recent.removeFirst()", "recent.remove(0)")
+            }
+            if (relative.endsWith("QuestTaskPickerScreen.java"))
+                text = text.replace("selectedIds.get(0)", "selectedIds.iterator().next()")
+            if (relative.endsWith("FfmpegDownload.java"))
+                text = text.replace('Thread.ofPlatform().daemon().name("xero-ffmpeg-download").start(download::run);',
+                        'var worker = new Thread(download::run, "xero-ffmpeg-download");\n        worker.setDaemon(true);\n        worker.start();')
+            if (relative.endsWith("QuestCommand.java"))
+                text = text.replace("source.getPlayer() instanceof ServerPlayer player",
+                        "source.getEntity() instanceof ServerPlayer player")
+            if (relative.endsWith("QuestTeamMembers.java"))
+                text = text.replace("var team = player.getTeam();", "var team = player.getScoreboard().getPlayersTeam(player.getScoreboardName());")
+            if (relative.endsWith("AdventureTime.java")) {
+                text = text.replace("import net.minecraftforge.event.entity.living.FinalizeSpawnEvent;",
+                        "import net.minecraftforge.event.entity.living.MobSpawnEvent.FinalizeSpawn;")
+                        .replace("LivingDamageEvent.Post", "LivingDamageEvent")
+                        .replace("event.getNewDamage()", "event.getAmount()")
+                        .replace("FinalizeSpawnEvent event", "FinalizeSpawn event")
+                        .replace("MobSpawnEvent.PositionCheck.Result.FAIL", "net.minecraftforge.eventbus.api.Event.Result.DENY")
+                        .replace("tick(event.getServer());", "tick(net.minecraftforge.server.ServerLifecycleHooks.getCurrentServer());")
+                        .replace("        var rates = server.tickRateManager();\n", "")
+                        .replace(" || rates.isFrozen()\n                || rates.isSprinting()", "")
+                        .replace("rates.isFrozen() || rates.isSprinting() || current", "current")
+                        .replaceAll(/(?m)^            session\.originalRate = rates\.tickrate\(\);[\s\S]*?^            }\r?\n/, "")
+                        .replaceAll(/(?m)^[ \t]+if \(rates\.isFrozen\(\)[\s\S]*?^            long current/, "            long current")
+                        .replaceAll(/(?m)^        if \(session\.controlsRate && server\.tickRateManager\(\)[^\r\n]+\r?\n[^\r\n]+/, "")
+            }
             text = text.replaceAll(/(void \w+\((?:ServerTickEvent|PlayerTickEvent|LevelTickEvent) (\w+)\) \{)/) { all, declaration, event ->
                 "${declaration}\n        if (${event}.phase != net.minecraftforge.event.TickEvent.Phase.END) return;"
             }
@@ -450,6 +506,47 @@ tasks.register("prepareForgeSources") {
                     text = text.replace("net.minecraft.client.gui.screens.options.controls.KeyBindsScreen",
                             "net.minecraft.client.gui.screens.controls.KeyBindsScreen")
                 }
+                if (relative.endsWith("QuestChatScreen.java") || relative.endsWith("QuestChatHud.java"))
+                    text = text.replaceAll(/\.withColor\((PURPLE & 0xFFFFFF|message\.peer\(\) == null \? 0xF2E5BF : 0xE7A4DF)\)/,
+                            '.withStyle(style -> style.withColor($1))')
+                if (relative.endsWith("QuestChatComposerTools.java"))
+                    text = text.replaceAll(/screen\.setTooltipForNextRenderPass\((.*)\);/,
+                            'screen.setTooltipForNextRenderPass(java.util.List.of(($1).getVisualOrderText()));')
+                if (relative.endsWith("ClientQuestPlayers.java")) {
+                    text = text.replace("DefaultPlayerSkin.get(id)", "DefaultPlayerSkin.getDefaultSkin(id)")
+                            .replace("info.getSkin()", "info.getSkinLocation()")
+                            .replace("skin.texture(),", "skin,")
+                            .replace("game.getSkinManager().getInsecureSkin(resolved.get())",
+                                    "game.getSkinManager().getInsecureSkinLocation(resolved.get())")
+                            .replace("SkullBlockEntity.fetchGameProfile(key).exceptionally(failure -> Optional.empty())",
+                                    "CompletableFuture.supplyAsync(() -> Optional.ofNullable(game.getMinecraftSessionService()\n"
+                                            + "                            .fillProfileProperties(new GameProfile(key, null), true)), net.minecraft.Util.backgroundExecutor())\n"
+                                            + "                            .exceptionally(failure -> Optional.empty())")
+                }
+                if (relative.endsWith("XeroQuestClient.java")) {
+                    text = text.replace("event.setCanRender(net.minecraftforge.common.util.TriState.FALSE)",
+                            "event.setResult(net.minecraftforge.eventbus.api.Event.Result.DENY)")
+                            .replace("RenderGuiLayerEvent.Pre", "RenderGuiOverlayEvent.Pre")
+                            .replace("event.getName().equals(net.neoforged.neoforge.client.gui.VanillaGuiLayers.CHAT)",
+                                    "event.getOverlay().id().equals(net.minecraftforge.client.gui.overlay.VanillaGuiOverlay.CHAT_PANEL.id())")
+                }
+                if (relative.endsWith("PhotoExpressionLayer.java")) {
+                    text = text.replace(".addVertex(", ".vertex(")
+                            .replace(".setColor(color).setUv(", ".color((color >> 16) & 255, (color >> 8) & 255, color & 255, color >>> 24).uv(")
+                            .replace(".setOverlay(", ".overlayCoords(")
+                            .replace(".setLight(", ".uv2(")
+                            .replace(".setNormal(pose, 0, 0, -1);", ".normal(pose.normal(), 0, 0, -1).endVertex();")
+                }
+                if (relative.endsWith("QuestBookScreen.java") || relative.endsWith("QuestLanguageScreen.java")) {
+                    text = text.replace("Math.max(24, height), y, 28", "Math.max(24, height), y, y + Math.max(24, height), 28")
+                            .replace("width, height, y, 28", "width, height, y, y + height, 28")
+                            .replace("setX(x);", "setLeftPos(x);\n            setRenderBackground(false);\n            setRenderTopAndBottom(false);")
+                            .replace("clampScrollAmount();", "setScrollAmount(getScrollAmount());")
+                            .replaceAll(/(?m)^        @Override protected void renderList(?:Background|Separators)[^\r\n]+\r?\n/, "")
+                            .replace("xtdpotato.xero_quest_journal.forgecompat.ForgeCompat.right(list)", "list.getRight()")
+                            .replace("xtdpotato.xero_quest_journal.forgecompat.ForgeCompat.right(this)", "getRight()")
+                            .replace('.tooltip(Tooltip.create(text("push_tooltip")))', '')
+                }
                 if (relative.endsWith("JourneyScreen.java") || relative.endsWith("MailboxScreen.java")
                         || relative.endsWith("QuestScreen.java") || relative.endsWith("QuestTemplateControlsScreen.java")
                         || relative.endsWith("QuestTemplateScreen.java") || relative.endsWith("QuestTriggerGraphScreen.java")) {
@@ -629,23 +726,50 @@ tasks.withType(JavaCompile).configureEach {
     if (includeSharedClient) options.compilerArgs.addAll(["-Xmaxerrs", "1000"])
 }
 
+if (!includeForgeSmoke) {
+    tasks.named('compileJava', JavaCompile) {
+        options.debugOptions.debugLevel = 'source'
+    }
+}
+
 jar {
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
-    from({
-        configurations.minecraftLibrary.findAll {
-            it.name.startsWith("jsoup-") || it.name.startsWith("rhino-")
-        }.collect { zipTree(it) }
-    }) {
+    from(rootProject.file("../../../LICENSE")) {
+        rename { "${it}_${project.archives_base_name}" }
+    }
+}
+
+def journalLibraryJar = tasks.register('journalLibraryJar', Jar) {
+    archiveBaseName = 'xero_quest_journal_libraries-forge'
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    inputs.property('version', project.version)
+    from('libraries') {
+        filesMatching('META-INF/mods.toml') { expand(version: project.version) }
+    }
+    from({ configurations.journalLibrary.collect { zipTree(it) } }) {
         exclude "META-INF/MANIFEST.MF"
         exclude "META-INF/*.SF"
         exclude "META-INF/*.RSA"
         exclude "META-INF/*.DSA"
         exclude "**/module-info.class"
-        exclude "module-info.class"
     }
-    from(rootProject.file("../../../LICENSE")) {
-        rename { "${it}_${project.archives_base_name}" }
+}
+tasks.named('assemble') { dependsOn journalLibraryJar }
+
+if (!includeForgeSmoke) {
+    def verifyModSize = tasks.register('verifyModSize') {
+        dependsOn journalLibraryJar, 'reobfJar'
+        doLast {
+            for (def archive : [tasks.named('jar'), journalLibraryJar]) {
+                def packaged = archive.get().archiveFile.get().asFile
+                if (packaged.length() >= 3_000_000) {
+                    throw new GradleException("${packaged.name} is ${packaged.length()} bytes; it must be smaller than 3 MB")
+                }
+                logger.lifecycle("Mod JAR: ${packaged.name}, ${packaged.length()} bytes")
+            }
+        }
     }
+    tasks.named('check') { dependsOn verifyModSize }
 }
 
 if (includeForgeSmoke) {

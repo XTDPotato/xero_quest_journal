@@ -2,11 +2,12 @@ package xtdpotato.xero_quest_journal.forgecompat;
 
 import java.util.function.BiConsumer;
 
-/**
- * Temporary registration facade. The actual SimpleChannel transport is wired
- * after all payloads compile against the 1.20.1 API.
- */
 public final class PayloadRegistrar {
+    public PayloadRegistrar optional() {
+        // Legacy Forge negotiates the mod's shared wire channel at login.
+        return this;
+    }
+
     public <T extends CustomPacketPayload> void playToServer(CustomPacketPayload.Type<T> type,
                                                               StreamCodec<RegistryFriendlyByteBuf, T> codec,
                                                               BiConsumer<T, IPayloadContext> handler) {

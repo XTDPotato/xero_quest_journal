@@ -43,6 +43,15 @@ $assets = foreach ($key in ($Target | Select-Object -Unique)) {
                       $data -notmatch ('(?m)^version\s*=\s*"' + [regex]::Escape($version) + '"')) {
                 throw "Incorrect mod identity in $($file.Name)"
             }
+            if ($loader -eq "forge") {
+                $packDescription = $jar.GetEntry("pack.mcmeta")
+                if (!$packDescription) { throw "Missing Forge resource pack metadata in $($file.Name)" }
+                $reader = [IO.StreamReader]::new($packDescription.Open())
+                try { $pack = $reader.ReadToEnd() | ConvertFrom-Json } finally { $reader.Dispose() }
+                if ($pack.pack.pack_format -ne 15 -or [string]::IsNullOrWhiteSpace($pack.pack.description)) {
+                    throw "Invalid Minecraft 1.20.1 resource pack metadata in $($file.Name)"
+                }
+            }
             if ($jar.Entries.FullName -match '(^|/)(smoke|productioncheck)/|^data/story_fixture/') {
                 throw "Verification fixtures leaked into $($file.Name)"
             }
