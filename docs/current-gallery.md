@@ -1,6 +1,6 @@
 # 0.3.0 中文界面图鉴
 
-[项目首页](../README.md) · [安装与操作指南](current-neoforge.md) · [本版更新说明](releases/0.3.0.md)
+[项目首页](../README.md) · [从第一章开始](book/01-install.md) · [本版更新说明](releases/0.3.0.md)
 
 截图来自 Minecraft 1.21.1、NeoForge 21.1.268 的实机测试。界面语言为简体中文，GUI 缩放为 3，每张原图均为 1920×1080。点击图片可查看原图。任务、聊天和玩家资料使用测试内容。
 
@@ -58,6 +58,7 @@
 
 | 场景 | 原图 |
 | --- | --- |
+| 任务书 | [选择任务书](images/neoforge-0.3.0/quest-books-chooser-zh-1920.png) · [只读任务预览](images/neoforge-0.3.0/quest-books-preview-zh-1920.png) · [更改范围与取消](images/neoforge-0.3.0/quest-books-scope-zh-1920.png) |
 | 任务编辑 | [右键菜单](images/neoforge-0.3.0/task-context-menu-zh-1920.png) · [任务属性](images/neoforge-0.3.0/task-properties-zh-1920.png) · [条件树](images/neoforge-0.3.0/conditions-editor-zh-1920.png) · [任务模板](images/neoforge-0.3.0/task-templates-zh-1920.png) |
 | 奖励与图标 | [奖励编辑](images/neoforge-0.3.0/rewards-editor-zh-1920.png) · [战利品表](images/neoforge-0.3.0/loot-editor-zh-1920.png) · [物品选择](images/neoforge-0.3.0/item-picker-zh-1920.png) · [全屏图标预览](images/neoforge-0.3.0/icon-fullscreen-preview-zh-1920.png) |
 | 节点与脚本 | [解锁图](images/neoforge-0.3.0/unlock-graph-current-zh-1920.png) · [节点库](images/neoforge-0.3.0/node-library-current-zh-1920.png) · [脚本参考](images/neoforge-0.3.0/js-editor-reference-zh-1920.png) · [脚本示例](images/neoforge-0.3.0/js-editor-examples-zh-1920.png) |

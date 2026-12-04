@@ -42,6 +42,7 @@ Linux/macOS 可把 `.\gradlew.bat` 换为 `./gradlew`。不同系统的 GUI、�
 .\gradlew.bat runClient -PrewardQualityTest --no-daemon
 .\gradlew.bat runClient -PclaimReceiptTest --no-daemon
 .\gradlew.bat runClient -PjournalOrderTest --no-daemon
+.\gradlew.bat runClient -PquestBookTest --no-daemon
 ```
 
 其他已有入口：
@@ -88,6 +89,8 @@ build/verification/         PASS/FAIL 文本与客户端截图
 ```
 
 截图应在完成一帧绘制、入场动画稳定后采集。只检查字段值无法证明图标、数量条、红点或弹窗真的显示；只看截图也不能证明服务端正确发奖。
+
+`questBookTest` 会使用简体中文、1920×1080、GUI 缩放 3，检查任务书搜索、只读预览、任务书切换后的进度隔离与取消按钮，并在 `build/verification/` 输出三张 `quest-books-*-zh-1920.png`。
 
 [历史截图 · 奖励回归截图](images/reward-receipt.png)
 

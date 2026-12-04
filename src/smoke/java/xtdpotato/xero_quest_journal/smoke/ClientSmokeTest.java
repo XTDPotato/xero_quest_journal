@@ -1036,7 +1036,8 @@ public final class ClientSmokeTest {
                     game.options.renderDistance().set(4);
                     game.options.simulationDistance().set(5);
                     game.options.guiScale().set(Boolean.getBoolean("xero.questChatHost")
-                            || Boolean.getBoolean("xero.adventureMenuTest") ? 3 : 2);
+                            || Boolean.getBoolean("xero.adventureMenuTest")
+                            || Boolean.getBoolean("xero.questBookTest") ? 3 : 2);
                     game.options.tutorialStep = net.minecraft.client.tutorial.TutorialSteps.NONE;
                     game.resizeDisplay();
                     game.setScreen(new TitleScreen());

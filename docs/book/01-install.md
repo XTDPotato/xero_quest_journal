@@ -5,7 +5,7 @@
 ## 安装
 
 1. 先核对游戏版本、加载器和 Java。Minecraft `1.21.1` NeoForge 的验证环境为 NeoForge `21.1.268` 和 Java `21`。其他版本查[版本矩阵](../porting-matrix.md)。
-2. 从项目发行页下载和你环境对应的核心包、依赖包。先备份世界存档和 `config/xero_quest/`，再把旧版核心包和依赖包移出 `mods`。
+2. 从发行页下载对应的核心包和依赖包。Fabric 玩家还要安装同游戏版本的 Fabric API。先备份世界存档和 `config/xero_quest/`，再把旧版核心包和依赖包移出 `mods`。[0.3.0 下载](https://github.com/XTDPotato/xero_quest_journal/releases/tag/v0.3.0)
 3. 把两份新 JAR 放入实例的 `mods`。开服时，在服务端和玩家客户端安装对应的一对文件。
 
 ## 新世界会看到什么

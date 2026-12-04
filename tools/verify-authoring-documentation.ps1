@@ -9,12 +9,18 @@ $documents = @("README.md", "docs/guide.md", "docs/commands.md", "docs/javascrip
     "docs/release-verification-2026-10-18.md", "README.en.md", "docs/README.md", "docs/anecdotes.md",
     "docs/release-verification-0.2.1.md", "docs/task-search-and-unlock-graph.md", "docs/generation-and-template-library.md",
     "docs/current-neoforge.md", "docs/current-gallery.md", "docs/releases/0.2.8-neoforge.1.md",
-    "docs/releases/0.3.0.md")
+    "docs/releases/0.3.0.md", "docs/archive.md", "docs/testing.md", "docs/porting-matrix.md")
 $documents += @(Get-ChildItem -LiteralPath (Join-Path $repoRoot "docs/en") -Filter "*.md" |
     ForEach-Object { "docs/en/" + $_.Name })
 $book = @(Get-ChildItem -LiteralPath (Join-Path $repoRoot "docs/book") -Filter "[0-9][0-9]-*.md" |
     Sort-Object Name)
 $documents += @("docs/book/README.md") + @($book | ForEach-Object { "docs/book/" + $_.Name })
+$currentGuides = @("README.md", "README.en.md", "docs/README.md", "docs/guide.md",
+    "docs/current-neoforge.md", "docs/current-gallery.md", "docs/releases/0.3.0.md",
+    "docs/anecdotes.md", "docs/javascript.md", "docs/trigger-conditions.md",
+    "docs/candidate-selectors-and-jigsaw.md", "docs/generation-and-template-library.md",
+    "docs/background-and-journey-editor.md", "docs/visual-graph-and-inventory-shortcuts.md",
+    "docs/奖励与条件配置.md") + @($book | ForEach-Object { "docs/book/" + $_.Name })
 for ($i = 0; $i -lt $book.Count; $i++) {
     $back = if ($i -eq 0) { "README.md" } else { $book[$i - 1].Name }
     $forward = if ($i -eq $book.Count - 1) { "../README.md" } else { $book[$i + 1].Name }
@@ -28,6 +34,15 @@ foreach ($relative in $documents) {
     $content = Get-Content -LiteralPath $file -Raw -Encoding utf8
     $fences = [regex]::Matches($content, '(?m)^```').Count
     if ($fences % 2 -ne 0) { throw "Unclosed code fence: $relative" }
+    $currentGuide = $relative -in $currentGuides -or ($relative.StartsWith("docs/en/") -and
+        !$relative.StartsWith("docs/en/legacy-"))
+    if ($currentGuide) {
+        foreach ($imageLink in [regex]::Matches($content, '!\[[^\]]*\]\(([^)]+)\)')) {
+            if ($imageLink.Groups[1].Value -notmatch '^(?:(?:\.\./)+|docs/)?images/neoforge-0\.3\.0/[^/]+\.png$') {
+                throw "Current guide embeds an image outside the 0.3.0 gallery: $relative $($imageLink.Groups[1].Value)"
+            }
+        }
+    }
     foreach ($match in [regex]::Matches($content, '!?\[[^\]]*\]\(([^)]+)\)')) {
         $target = $match.Groups[1].Value
         if ($target -match '^(https?://|#)') { continue }

@@ -99,7 +99,7 @@ def clientRegression = [
         'journeyEntrySoundTest', 'journalOrderTest', 'questPlayersTest', 'questRankTest',
         'overviewAuthoringTest', 'generateTasksTest', 'tacticalCompatibilityTest', 'generatedDeletionTest',
         'claimReceiptTest', 'spotlightUiTest', 'rewardQualityTest', 'authoringDocsTest', 'scriptCompletionTest', 'scriptGuideTest', 'candidatePickerTest',
-        'interfaceDocsTest', 'rewardInspectionTest', 'carriedInventoryTest', 'anecdoteAuthoringTest', 'taskWorkflowTest', 'generationTest'
+        'interfaceDocsTest', 'rewardInspectionTest', 'carriedInventoryTest', 'anecdoteAuthoringTest', 'taskWorkflowTest', 'generationTest', 'questBookTest'
 ].any { project.hasProperty(it) }
 
 neoForge {
@@ -107,6 +107,11 @@ neoForge {
     addModdingDependenciesTo sourceSets.smoke
     runs {
         client {
+            if (project.hasProperty('questBookTest')) {
+                systemProperty 'xero.questBookTest', 'true'
+                programArguments.addAll('--width', '1920', '--height', '1080')
+                gameDirectory = file('run-quest-books')
+            }
             if (project.hasProperty('questRankTest')) {
                 systemProperty 'xero.questRankTest', 'true'
                 programArguments.addAll('--width', '1920', '--height', '1080')

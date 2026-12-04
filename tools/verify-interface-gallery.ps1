@@ -12,6 +12,9 @@ $reportRoot = Join-Path $repoRoot ("build/verification/interface-gallery/" + $(i
 New-Item -ItemType Directory -Force -Path $reportRoot | Out-Null
 $results = [Collections.Generic.List[object]]::new()
 foreach ($photo in $photos) {
+    if ($Document -eq "docs/current-gallery.md" -and !$photo.Path.StartsWith("images/neoforge-0.3.0/")) {
+        throw "Current gallery includes a historical capture: $($photo.Path)"
+    }
     $path = Join-Path (Split-Path -Parent $documentPath) $photo.Path
     $image = [Drawing.Image]::FromFile($path)
     try {

@@ -5,6 +5,7 @@ import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.components.Checkbox;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.ObjectSelectionList;
+import net.minecraft.locale.Language;
 import xtdpotato.xero_quest_journal.client.AnimatedQuestScreen;
 import xtdpotato.xero_quest_journal.client.QuestBookScreen;
 import xtdpotato.xero_quest_journal.client.QuestScreen;
@@ -26,9 +27,10 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
 final class QuestBookRegression {
-    private static final String NAME = "Book Smoke " + UUID.randomUUID().toString().substring(0, 8);
+    private static final String NAME = "\u63a2\u7d22\u624b\u518c " + UUID.randomUUID().toString().substring(0, 8);
     private static final String TALE = "quest_book_smoke_tale";
     private static CompletableFuture<?> serverCheck;
+    private static CompletableFuture<Void> languageReload;
     private static QuestBookScreen picker;
     private static String created;
     private static int stage;
@@ -41,11 +43,16 @@ final class QuestBookRegression {
         if (server == null || game.screen instanceof AnimatedQuestScreen animated && animated.inputBlocked()) return false;
         switch (stage) {
             case 0 -> {
-                game.options.guiScale().set(2);
+                game.options.guiScale().set(3);
                 game.getWindow().setWindowed(1920, 1080);
                 game.getWindow().setWidth(1920);
                 game.getWindow().setHeight(1080);
                 game.resizeDisplay();
+                if (!"zh_cn".equals(game.getLanguageManager().getSelected())) {
+                    game.getLanguageManager().setSelected("zh_cn");
+                    game.options.languageCode = "zh_cn";
+                    languageReload = game.reloadResourcePacks();
+                }
                 var uuid = game.player.getUUID();
                 serverCheck = server.submit(() -> {
                     var player = server.getPlayerList().getPlayer(uuid);
@@ -68,8 +75,9 @@ final class QuestBookRegression {
                 });
             }
             case 1 -> {
-                if (!serverCheck.isDone()) return false;
+                if (!serverCheck.isDone() || languageReload != null && !languageReload.isDone()) return false;
                 serverCheck.join();
+                if (languageReload != null) languageReload.join();
                 game.setScreen(QuestScreen.overview(null));
             }
             case 2 -> {
@@ -78,10 +86,8 @@ final class QuestBookRegression {
                 picker = (QuestBookScreen) game.screen;
             }
             case 3 -> {
-                var add = button(game, "quest-book-add");
-                if (!add.active) return false;
-                capture(game, output, "quest-books-chooser-1080");
-                add.onPress();
+                if (!button(game, "quest-book-confirm").active) return false;
+                press(game, "quest-book-add");
                 edit(game).setValue(NAME);
                 done(game);
             }
@@ -94,35 +100,40 @@ final class QuestBookRegression {
                 created = QuestBooks.list().stream().filter(book -> book.name().equals(NAME)).findFirst().orElseThrow().id();
                 Path groups = QuestConfig.root().resolve("_quests").resolve(created).resolve("quest_groups");
                 AtomicFiles.write(groups.resolve("preview.html"), """
-                        <quest id="book_preview" name="Preview fixture" type="normal">
-                            <content><p>Read-only preview content.</p></content>
+                        <quest id="book_preview" name="\u63a2\u7d22\u8d77\u70b9" type="normal">
+                            <content><p>\u6536\u96c6\u6728\u6750\uff0c\u51c6\u5907\u4f60\u7684\u7b2c\u4e00\u6b21\u63a2\u9669\u3002</p></content>
                         </quest>
                         """, false);
-                press(game, "quest-book-preview");
+                edit(game).setValue("");
+                captureAfter = ClientSmokeTest.renderedFrames + 3;
             }
             case 5 -> {
+                if (ClientSmokeTest.renderedFrames < captureAfter) return false;
+                capture(game, output, "quest-books-chooser-zh-1920");
+                press(game, "quest-book-preview");
+            }
+            case 6 -> {
                 if (game.screen.children().stream().noneMatch(child ->
                         child instanceof StyledButton button && button.styleId().equals("quest-book-back"))) return false;
                 require(QuestBooks.activeId().equals("default"), "Preview changed active book");
                 require(list(game).children().size() == 1, "Preview did not show the candidate task");
                 require(game.screen.children().stream().filter(StyledButton.class::isInstance).count() == 1,
                         "Preview exposed editing controls");
-                game.options.guiScale().set(4);
-                game.resizeDisplay();
+                select(list(game));
                 captureAfter = ClientSmokeTest.renderedFrames + 3;
             }
-            case 6 -> {
+            case 7 -> {
                 if (ClientSmokeTest.renderedFrames < captureAfter) return false;
-                capture(game, output, "quest-books-preview-scale4-1080");
+                capture(game, output, "quest-books-preview-zh-1920");
                 game.screen.onClose();
                 press(game, "quest-book-confirm");
                 require(game.screen.children().stream().filter(Checkbox.class::isInstance).map(Checkbox.class::cast)
                         .findFirst().orElseThrow().selected(), "Synchronization should be checked by default");
                 captureAfter = ClientSmokeTest.renderedFrames + 3;
             }
-            case 7 -> {
+            case 8 -> {
                 if (ClientSmokeTest.renderedFrames < captureAfter) return false;
-                capture(game, output, "quest-books-scope-scale4-1080");
+                capture(game, output, "quest-books-scope-zh-1920");
                 var world = findLabel(game, "screen.xero_quest_journal.quest_book.world");
                 var service = findLabel(game, "screen.xero_quest_journal.quest_book.server");
                 var cancel = findLabel(game, "gui.cancel");
@@ -135,7 +146,7 @@ final class QuestBookRegression {
                 press(game, "quest-book-confirm");
                 findLabel(game, "screen.xero_quest_journal.quest_book.world").onPress();
             }
-            case 8 -> {
+            case 9 -> {
                 if (game.screen == picker) return false;
                 var uuid = game.player.getUUID();
                 serverCheck = server.submit(() -> {
@@ -162,12 +173,12 @@ final class QuestBookRegression {
                     }
                 });
             }
-            case 9 -> {
+            case 10 -> {
                 if (!serverCheck.isDone()) return false;
                 serverCheck.join();
                 press(game, "overview-quest-book");
             }
-            case 10 -> {
+            case 11 -> {
                 if (!button(game, "quest-book-add").active) return false;
                 edit(game).setValue(NAME);
                 rightClick(game);
@@ -175,7 +186,7 @@ final class QuestBookRegression {
                 edit(game).setValue(NAME + " renamed");
                 done(game);
             }
-            case 11 -> {
+            case 12 -> {
                 if (!button(game, "quest-book-add").active) return false;
                 require(QuestBooks.list().stream().anyMatch(book -> book.id().equals(created)
                         && book.name().endsWith("renamed")), "Rename changed stable storage identity");
@@ -183,7 +194,7 @@ final class QuestBookRegression {
                 findLabel(game, "screen.xero_quest_journal.quest_book.delete").onPress();
                 done(game);
             }
-            case 12 -> {
+            case 13 -> {
                 if (!button(game, "quest-book-add").active) return false;
                 require(QuestBooks.list().stream().noneMatch(book -> book.id().equals(created)), "Book still listed");
                 findLabel(game, "gui.cancel").onPress();
@@ -236,6 +247,9 @@ final class QuestBookRegression {
                 .filter(button -> button.getMessage().equals(label)).findFirst().orElseThrow();
     }
     private static void capture(Minecraft game, Path output, String name) throws Exception {
+        require(game.getWindow().getGuiScale() == 3, "GUI scale must be 3");
+        require("zh_cn".equals(game.getLanguageManager().getSelected())
+                && Language.getInstance().getOrDefault("gui.cancel").equals("\u53d6\u6d88"), "Client must render Simplified Chinese");
         Files.createDirectories(output);
         try (var image = Screenshot.takeScreenshot(game.getMainRenderTarget())) {
             require(image.getWidth() == 1920 && image.getHeight() == 1080, "Framebuffer must be 1920x1080");

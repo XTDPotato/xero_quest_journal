@@ -21,3 +21,5 @@
 | 查命令、撤销编辑、运行构建与测试 | [命令](commands.md) · [撤销与重做](task-edit-undo.md) · [测试](testing.md) |
 
 [本版更新](releases/0.3.0.md) · [更新记录](../CHANGELOG.md) · [截图来源](images/README.md) · [English](en/README.md) · [项目首页](../README.md)
+
+查旧版本的界面和安装包时，可从历史索引按版本进入。[历史版本与截图](archive.md)
