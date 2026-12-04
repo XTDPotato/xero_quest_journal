@@ -113,6 +113,7 @@ public final class ClientSmokeTest {
                 && !Boolean.getBoolean("xero.questBookTest")
                 && !Boolean.getBoolean("xero.overviewAuthoringTest")
                 && !Boolean.getBoolean("xero.journalFocusTest")
+                && !Boolean.getBoolean("xero.rowDialogTest")
                 && !Boolean.getBoolean("xero.journalOrderTest")
                 && !Boolean.getBoolean("xero.generateTasksTest")
                 && !Boolean.getBoolean("xero.carriedInventoryTest")
@@ -522,6 +523,16 @@ public final class ClientSmokeTest {
                             java.nio.file.StandardCopyOption.REPLACE_EXISTING);
                     finished = true;
                     XeroQuestJournal.LOGGER.info("XERO_JOURNAL_FOCUS_PASS");
+                    game.stop();
+                }
+                return;
+            }
+            if (Boolean.getBoolean("xero.rowDialogTest") && stage >= 2) {
+                if (game.player != null && RowDialogRegression.tick(game)) {
+                    Files.writeString(OUTPUT.resolve("row-dialog-result.txt"),
+                            "PASS: 1920x1080 GUI 3 group, task and mail hover borders; "
+                                    + "quest dialog default, false, true, drag cancellation and Escape.\n");
+                    finished = true;
                     game.stop();
                 }
                 return;

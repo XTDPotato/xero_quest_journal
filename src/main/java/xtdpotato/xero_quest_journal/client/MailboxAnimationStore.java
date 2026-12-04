@@ -40,7 +40,6 @@ public final class MailboxAnimationStore {
     private static final Pattern STAR_SCALE = Pattern.compile("star\\.scale\\s*\\(\\s*([0-9.]+)");
     private static final Pattern RIPPLE_SCALE = Pattern.compile("ripple\\s*\\(\\s*([0-9.]+)");
     private static final Pattern DOT_COUNT = Pattern.compile("dots\\s*\\(\\s*([0-9]+)");
-    private static final Pattern ROW_SCALE = Pattern.compile("row\\.scale\\s*\\(\\s*([0-9.]+)");
     private static final Pattern DURATION = Pattern.compile("(?:duration|animation\\.duration)\\s*\\(\\s*([0-9]+)");
     private static final String LEGACY_FAVORITE_HTML = """
             <button class="mail-favorite" data-state="empty">
@@ -129,19 +128,6 @@ public final class MailboxAnimationStore {
                         .selectFirst("." + part) != null);
     }
 
-    public static float rowHoverScale() {
-        Animation source = animation("row_hover");
-        Matcher matcher = PROPERTY.matcher(source.css);
-        float fallback = 1.05F;
-        while (matcher.find()) {
-            if (matcher.group(1).equals("row-scale")) {
-                try { fallback = Math.clamp(Float.parseFloat(matcher.group(2).trim()), 1F, 1.2F); }
-                catch (NumberFormatException ignored) { }
-            }
-        }
-        return number(source.js, ROW_SCALE, fallback);
-    }
-
     public static String rowCss() {
         return animation("row_hover").css + "\n" + animation("row_selected").css;
     }
@@ -162,14 +148,11 @@ public final class MailboxAnimationStore {
             int authored = number(source.js, DURATION, oldDefault);
             if (authored != oldDefault) return new AnimationTimelineScreen.Clip(Math.max(100, authored), defaults.profile());
         }
-        if (event.equals("row_hover")) {
-            double scale = number(source.js, ROW_SCALE, 1.05F);
-            return clip(200, 1, Math.clamp(scale, 1, 1.2), 0, 1, false);
-        }
         return defaults;
     }
 
     static AnimationTimelineScreen.Clip defaultTimeline(String event) {
+        if (event.equals("row_hover")) return clip(200, 1, 1, 0, 0, false);
         if (event.equals("notice")) return clip(200, 1, 1, -42, 0, false);
         if (event.equals("new_badge")) return clip(200, .85, 1, 0, 0, false);
         if (event.equals("press")) return clip(200, 1, .92, 0, 1, false);
@@ -349,14 +332,12 @@ public final class MailboxAnimationStore {
                     """;
             case "hover" -> "function onHover(event) { star.scale(1.08); }";
             case "press" -> "function onPress(event) { star.scale(0.92); }";
-            case "row_hover" -> "function onRowHover(event) { row.scale(1.05); }";
             case "row_selected" -> "function onRowSelected(event) { row.fade(1); }";
             default -> "";
         };
         if (event.equals("row_hover")) {
             html = "<button class=\"mail-row\"></button>";
-            css = ".mail-row:hover { border-color:#ffffff; background-color:#394656; }\n"
-                    + ".mail-row { --row-scale:1.05; }";
+            css = ".mail-row:hover { border-color:#ffffff; }";
         } else if (event.endsWith("_hover") || event.endsWith("_click")) {
             String key = event.substring(0, event.lastIndexOf('_'));
             String id = key.equals("edit") ? "mail-edit-animations" : "mail-" + key;

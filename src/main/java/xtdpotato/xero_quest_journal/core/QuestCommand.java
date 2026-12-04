@@ -504,12 +504,30 @@ public final class QuestCommand {
                                 .executes(context -> open(context.getSource(),
                                         EntityArgument.getPlayers(context, "targets"), "task",
                                         StringArgumentType.getString(context, "id"))))));
+        root.then(Commands.literal("dialog").then(Commands.argument("id", StringArgumentType.word())
+                .suggests((context, builder) -> {
+                    QuestRepository.all().forEach(quest -> builder.suggest(quest.id()));
+                    return builder.buildFuture();
+                })
+                .executes(context -> open(context.getSource(), List.of(context.getSource().getPlayerOrException()),
+                        "task_dialog", StringArgumentType.getString(context, "id")))
+                .then(Commands.argument("keepOpenOnOutsideClick", BoolArgumentType.bool())
+                        .executes(context -> open(context.getSource(), List.of(context.getSource().getPlayerOrException()),
+                                dialogScreen(context), StringArgumentType.getString(context, "id")))
+                        .then(Commands.argument("targets", EntityArgument.players())
+                                .requires(source -> source.hasPermission(2))
+                                .executes(context -> open(context.getSource(), EntityArgument.getPlayers(context, "targets"),
+                                        dialogScreen(context), StringArgumentType.getString(context, "id")))))));
         return root;
+    }
+
+    private static String dialogScreen(com.mojang.brigadier.context.CommandContext<CommandSourceStack> context) {
+        return BoolArgumentType.getBool(context, "keepOpenOnOutsideClick") ? "task_dialog_locked" : "task_dialog";
     }
 
     private static int open(CommandSourceStack source, Collection<ServerPlayer> targets,
                             String screen, String targetId) {
-        if (screen.equals("task") && QuestRepository.find(targetId) == null) {
+        if (screen.startsWith("task") && QuestRepository.find(targetId) == null) {
             source.sendFailure(Component.translatable("command.xero_quest_journal.task_missing", targetId));
             return 0;
         }

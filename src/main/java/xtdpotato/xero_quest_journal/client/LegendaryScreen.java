@@ -15,7 +15,6 @@ public final class LegendaryScreen extends AnimatedQuestScreen {
     private final ElasticScroll cards = new ElasticScroll(), filters = new ElasticScroll();
     private final UiMotion panel = new UiMotion(false, System.nanoTime());
     private final UiCompositor panelCompositor = new UiCompositor();
-    private final Map<String, UiMotion> lifts = new HashMap<>();
     private final Map<String, String> selected = new LinkedHashMap<>();
     private final Map<String, String> draftSelected = new LinkedHashMap<>();
     private List<QuestDefinition> quests = List.of(), visible = List.of();
@@ -89,7 +88,6 @@ public final class LegendaryScreen extends AnimatedQuestScreen {
         cards.limit(Math.max(0, (24 + visible.size() * (CARD_W + GAP) - GAP + 24)
                 - width / scale()));
         cards.jump(0);
-        lifts.keySet().retainAll(visible.stream().map(QuestDefinition::id).toList());
     }
 
     private int optionHeight() {
@@ -109,7 +107,6 @@ public final class LegendaryScreen extends AnimatedQuestScreen {
         cards.advance(dt, animationMillis() == 0);
         filters.advance(dt, animationMillis() == 0);
         panel.advance(now, popupAnimationMillis());
-        lifts.values().forEach(motion -> motion.advance(now, animationMillis() == 0 ? 0 : 140));
         if (!pendingQuest.isBlank() && now >= pendingAt && !inputBlocked()) {
             String id = pendingQuest;
             pendingQuest = "";
@@ -193,15 +190,7 @@ public final class LegendaryScreen extends AnimatedQuestScreen {
         if (x + CARD_W < cards.position() - 10 || x > cards.position() + width / scale() + 10) return;
         boolean hover = !held && !panelPresent() && pendingQuest.isBlank()
                 && quest.id().equals(cardAt(mouseX, mouseY));
-        UiMotion lift = lifts.computeIfAbsent(quest.id(), ignored -> new UiMotion(false, System.nanoTime()));
-        lift.target(hover, System.nanoTime(), animationMillis() == 0 ? 0 : 140);
-        float amount = lift.eased();
         boolean pressed = held && quest.id().equals(pressedQuest) && !moved;
-        float zoom = pressed ? .97F : 1 + amount * .035F;
-        g.pose().pushPose();
-        g.pose().translate(x + CARD_W / 2F, y + CARD_H / 2F - amount * 5, 0);
-        g.pose().scale(zoom, zoom, 1);
-        g.pose().translate(-x - CARD_W / 2F, -y - CARD_H / 2F, 0);
         g.fill(x + 3, y + 6, x + CARD_W + 4, y + CARD_H + 7, 0x78202631);
         g.fill(x, y, x + CARD_W, y + CARD_H, 0xFFF9F8F1);
         g.renderOutline(x, y, CARD_W, CARD_H, pressed ? 0xFFDBB16E : hover ? 0xFFFFFFFF : 0xFFD9D5C3);
@@ -226,7 +215,6 @@ public final class LegendaryScreen extends AnimatedQuestScreen {
         var progress = ClientQuestProgress.view(quest.id());
         if (progress != null && progress.completed())
             JournalNavButton.drawIcon(g, "mail_check", x + CARD_W - 28, y + CARD_H - 65, 24, 0xFF7CBF58);
-        g.pose().popPose();
     }
     private void drawPanel(GuiGraphics g, int mouseX, int mouseY, float delta) {
         int x = 0, w = panelWidth();

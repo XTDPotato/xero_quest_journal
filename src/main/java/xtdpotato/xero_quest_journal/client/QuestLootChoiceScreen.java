@@ -215,7 +215,7 @@ public final class QuestLootChoiceScreen extends AnimatedQuestScreen {
                                 getX() + 36, getY() + 5, color, false);
                         g.drawString(font, font.plainSubstrByWidth(detail.isBlank()
                                         ? text("loot.contents.choice").getString() : detail, getWidth() - 42),
-                                getX() + 36, getY() + 21, 0xFFBECBD7, false);
+                                getX() + 36, getY() + 21, JournalOverlayArt.mutedText(), false);
                     }
                 };
                 if (!detail.isBlank()) button.setTooltip(Tooltip.create(Component.literal(detail)));
@@ -337,15 +337,15 @@ public final class QuestLootChoiceScreen extends AnimatedQuestScreen {
         String customTitle = groups.stream().map(Group::title).filter(value -> value != null && !value.isBlank())
                 .findFirst().orElse("");
         g.drawCenteredString(font, customTitle.isBlank() ? text("loot.choose") : Component.literal(customTitle),
-                width / 2, 12, 0xFFFFFFFF);
+                width / 2, 12, JournalOverlayArt.titleColor());
         if (!questTitle.isBlank()) {
-            g.drawCenteredString(font, questTitle, width / 2, 28, 0xFFE7D19A);
+            g.drawCenteredString(font, questTitle, width / 2, 28, JournalOverlayArt.mutedText());
         }
         g.enableScissor(x + 8, viewportTop(), x + panelWidth() - 8, viewportBottom());
         int y = contentTop() - scroll;
         for (Group group : groups) {
             g.drawString(font, text("loot.group", group.rewardIndex() + 1), x + 18, y,
-                    0xFFF5D99A, false);
+                    JournalOverlayArt.titleColor(), false);
             y += 22 + visibleCount(group) * ROW_HEIGHT + GROUP_GAP;
         }
         g.disableScissor();
@@ -353,8 +353,8 @@ public final class QuestLootChoiceScreen extends AnimatedQuestScreen {
             int track = viewportBottom() - viewportTop();
             int thumb = Math.max(14, track * track / Math.max(track, contentHeight()));
             int top = viewportTop() + (track - thumb) * scroll / maxScroll();
-            g.fill(x + panelWidth() + 2, viewportTop(), x + panelWidth() + 5, viewportBottom(), 0xFF303741);
-            g.fill(x + panelWidth() + 2, top, x + panelWidth() + 5, top + thumb, ButtonStyle.FRAME_COLOR);
+            g.fill(x + panelWidth() + 2, viewportTop(), x + panelWidth() + 5, viewportBottom(), JournalOverlayArt.edgeColor());
+            g.fill(x + panelWidth() + 2, top, x + panelWidth() + 5, top + thumb, JournalOverlayArt.accent());
         }
         if (error != null) {
             Component message = text(error);
@@ -412,7 +412,9 @@ public final class QuestLootChoiceScreen extends AnimatedQuestScreen {
 
     @Override
     public void renderBackground(GuiGraphics g, int x, int y, float tick) {
-        backdrop(g, 0xF01C2026);
+        backdrop(g, JournalOverlayArt.panelColor());
+        g.fill(0, 0, width, 44, JournalOverlayArt.headerColor());
+        JournalOverlayArt.rail(g, left(), 44, left() + panelWidth());
     }
 
     @Override

@@ -68,6 +68,9 @@ public final class XeroQuestClient {
                 case "journal" -> minecraft.setScreen(QuestScreen.resume(null));
                 case "overview" -> minecraft.setScreen(QuestScreen.overview(null));
                 case "task" -> minecraft.setScreen(QuestScreen.task(null, requestedScreen.targetId()));
+                case "task_dialog", "task_dialog_locked" -> minecraft.setScreen(new JourneyQuestPopupScreen(
+                        minecraft.screen instanceof net.minecraft.client.gui.screens.ChatScreen ? null : minecraft.screen,
+                        requestedScreen.targetId(), requestedScreen.screen().equals("task_dialog_locked")));
                 case "mailbox" -> {
                     ClientMailbox.request();
                     minecraft.setScreen(new MailboxScreen());

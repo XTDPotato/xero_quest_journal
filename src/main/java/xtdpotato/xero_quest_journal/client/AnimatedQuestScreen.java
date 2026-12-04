@@ -30,6 +30,7 @@ public abstract class AnimatedQuestScreen extends Screen {
     }
     protected final boolean scrollLootTooltip(double vertical) { return lootRewardTooltip.scroll(vertical); }
     private boolean closing;
+    private boolean outsidePressed;
     private boolean closingBook;
     private boolean capturing;
     private Screen destination;
@@ -149,6 +150,18 @@ public abstract class AnimatedQuestScreen extends Screen {
     }
     protected Viewport popupBounds() { return new Viewport(0, 0, width, height); }
     protected boolean isModalScreen() { return false; }
+    protected Viewport outsideDismissBounds() { return isModalScreen() ? popupBounds() : null; }
+    protected boolean dismissOnClickOutside() { return true; }
+    protected void dismissFromOutside() { onClose(); }
+
+    protected final boolean handleOutsidePress(double x, double y, int button) {
+        var bounds = outsideDismissBounds();
+        if (bounds == null) return false;
+        if (inputBlocked()) return true;
+        boolean outside = !bounds.contains(x, y);
+        if (button == 0) outsidePressed = outside;
+        return outside;
+    }
     protected boolean modalFadeOnly() { return false; }
     protected boolean blurWorldBackground() { return false; }
     protected void renderBeforeBlur(GuiGraphics graphics, float delta) {}
@@ -452,6 +465,7 @@ public abstract class AnimatedQuestScreen extends Screen {
     @Override
     public boolean mouseClicked(double x, double y, int button) {
         if (clickChoicePopup(x, y, button)) return true;
+        if (handleOutsidePress(x, y, button)) return true;
         StyledChoiceButton<?> choice = openChoice();
         for (var child : List.copyOf(children())) {
             if (child == choice) continue;
@@ -482,12 +496,20 @@ public abstract class AnimatedQuestScreen extends Screen {
 
     @Override
     public boolean mouseDragged(double x, double y, int button, double dx, double dy) {
+        if (outsidePressed) return true;
         if (dragChoicePopup(x, y, button, dx, dy)) return true;
         if (getFocused() != null && !acceptsPointer(getFocused(), x, y)) return false;
         return super.mouseDragged(x, y, button, dx, dy);
     }
 
     @Override public boolean mouseReleased(double x, double y, int button) {
+        if (button == 0 && outsidePressed) {
+            outsidePressed = false;
+            var bounds = outsideDismissBounds();
+            if (bounds != null && !bounds.contains(x, y) && !inputBlocked() && dismissOnClickOutside())
+                dismissFromOutside();
+            return true;
+        }
         if (releaseChoicePopup(x, y, button)) return true;
         boolean handled = false;
         // Some screens route presses directly; release held widgets even outside their bounds.
@@ -518,6 +540,7 @@ public abstract class AnimatedQuestScreen extends Screen {
 
     @Override
     public void removed() {
+        outsidePressed = false;
         menuTransitions.values().forEach(MenuTransition::close);
         menuTransitions.clear();
         compositor.close();

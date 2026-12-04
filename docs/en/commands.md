@@ -34,14 +34,19 @@ text. A command returning or printing a status is not by itself proof that an it
 /xero_quest open settings [targets]
 /xero_quest open templates [targets]
 /xero_quest open task <id> [targets]
+/xero_quest open dialog <id> [keepOpenOnOutsideClick] [targets]
 ```
 
 Opening your own screen requires permission 0; supplying a target selector requires permission 2.
 Opening a screen does not grant authoring permission.
 The task completion chat link executes `/xero_quest open task <id>` for the reader.
 
+`open dialog` shows task details in a modal. Omit `keepOpenOnOutsideClick` or pass `false` to dismiss by clicking the backdrop. With `true`, Esc and the close button still dismiss it. Supply the boolean before any target selector. Target selectors require permission level 2.
+
 ```text
 /xero_quest open task first_logs
+/xero_quest open dialog example_intro
+/xero_quest open dialog example_intro true @s
 /xero_quest open anecdotes
 /xero_quest open mailbox @a
 ```

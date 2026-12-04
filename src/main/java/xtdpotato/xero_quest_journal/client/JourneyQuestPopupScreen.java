@@ -23,16 +23,22 @@ final class JourneyQuestPopupScreen extends AnimatedQuestScreen {
     private final Screen parent;
     private final String questId;
     private final QuestDefinition quest;
+    private final boolean keepOpenOnOutsideClick;
     private ButtonStyleSheet styles;
     private final SmoothScroll scroll = new SmoothScroll();
     private int expandedCondition = -1;
     private List<ConditionHit> conditionHits = List.of();
 
     JourneyQuestPopupScreen(Screen parent, String questId) {
+        this(parent, questId, false);
+    }
+
+    JourneyQuestPopupScreen(Screen parent, String questId, boolean keepOpenOnOutsideClick) {
         super(Component.translatable("screen.xero_quest_journal.journey.quest_popup"));
         this.parent = parent;
         this.questId = questId;
         this.quest = ClientQuestDefinitions.find(questId);
+        this.keepOpenOnOutsideClick = keepOpenOnOutsideClick;
     }
 
     private int panelWidth() { return Math.min(Math.round(width * .75F), width - 24); }
@@ -83,6 +89,7 @@ final class JourneyQuestPopupScreen extends AnimatedQuestScreen {
     }
 
     @Override protected boolean isModalScreen() { return true; }
+    @Override protected boolean dismissOnClickOutside() { return !keepOpenOnOutsideClick; }
     @Override protected Viewport popupBounds() {
         return viewport(panelLeft() - 2, panelTop() - 2,
                 panelLeft() + panelWidth() + 2, panelTop() + panelHeight() + 2);
@@ -108,8 +115,8 @@ final class JourneyQuestPopupScreen extends AnimatedQuestScreen {
             return;
         }
         g.drawString(font, font.plainSubstrByWidth(QuestText.title(quest).getString(), Math.max(1, w - 64)),
-                x + 18, y + 20, 0xFFF5D99F, true);
-        g.drawString(font, QuestText.type(quest), x + 18, y + 39, 0xFFB8C5D0, false);
+                x + 18, y + 20, JournalOverlayArt.titleColor(), true);
+        g.drawString(font, QuestText.type(quest), x + 18, y + 39, JournalOverlayArt.mutedText(), false);
         var view = ClientQuestProgress.view(quest.id());
         var description = font.split(QuestText.description(quest), Math.max(1, w - 42));
         List<ConditionRow> rows = conditionRows();
@@ -124,7 +131,7 @@ final class JourneyQuestPopupScreen extends AnimatedQuestScreen {
         g.enableScissor(x + 14, bodyTop(), x + w - 14, bodyBottom());
         g.drawString(font, Component.translatable("screen.xero_quest_journal.tooltip.status")
                 .append(": ").append(ClientQuestProgress.status(quest.id())),
-                left, lineY, 0xFFFFE6AE, false);
+                left, lineY, JournalOverlayArt.titleColor(), false);
         lineY += font.lineHeight + 2;
         int current = view == null ? 0 : view.current();
         int required = view == null ? 1 : Math.max(1, view.required());
@@ -137,7 +144,7 @@ final class JourneyQuestPopupScreen extends AnimatedQuestScreen {
         }
         lineY += 4;
         g.drawString(font, Component.translatable("screen.xero_quest_journal.conditions.edit"),
-                left, lineY, 0xFFF2CF83, false);
+                left, lineY, JournalOverlayArt.titleColor(), false);
         lineY += font.lineHeight + 4;
         int rowLeft = x + 14, rowWidth = w - 28;
         for (var row : rows) {
@@ -148,7 +155,7 @@ final class JourneyQuestPopupScreen extends AnimatedQuestScreen {
                 int itemX = rowLeft + 4 + indent;
                 int cardRight = itemX;
                 g.fill(rowLeft + indent, rowY, x + w - 14, rowY + (itemCondition(row.trigger()) ? ITEM_ROW_HEIGHT : ROW_HEIGHT),
-                        row.index() == expandedCondition ? 0x66394751 : 0x4437434E);
+                        JournalOverlayArt.listSurface(row.index() == expandedCondition, false));
                 if (itemCondition(row.trigger())) {
                     boolean itemHovered = mouseX >= itemX && mouseX < itemX + RewardCardRenderer.WIDTH
                             && mouseY >= rowY + 3 && mouseY < rowY + 3 + RewardCardRenderer.HEIGHT;
@@ -187,11 +194,11 @@ final class JourneyQuestPopupScreen extends AnimatedQuestScreen {
         g.disableScissor();
         if (scroll.maximum() > 0) {
             int trackX = x + w - 7;
-            g.fill(trackX, bodyTop(), trackX + 2, bodyBottom(), 0x55303842);
+            g.fill(trackX, bodyTop(), trackX + 2, bodyBottom(), JournalOverlayArt.headerColor());
             int thumb = Math.max(12, viewportHeight * viewportHeight / Math.max(1, contentHeight));
             int thumbY = bodyTop() + (int) Math.round(scroll.position() / scroll.maximum()
                     * Math.max(0, viewportHeight - thumb));
-            g.fill(trackX, thumbY, trackX + 2, thumbY + thumb, 0xAA9EB0C1);
+            g.fill(trackX, thumbY, trackX + 2, thumbY + thumb, JournalOverlayArt.accent());
         }
         int footerX = x + 14, footerRight = x + w - 14;
         JournalDetailRenderer.renderFooter(g, font, quest, displayedRewards(), footerX, footerTop(),
@@ -234,7 +241,7 @@ final class JourneyQuestPopupScreen extends AnimatedQuestScreen {
     @Override public boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (inputBlocked()) return true;
         if (super.mouseClicked(mouseX, mouseY, button)) return true;
-        if (button != 0) return false;
+        if (button != 0 || quest == null) return false;
         int x = panelLeft(), w = panelWidth();
         int footerX = x + 14, footerRight = x + w - 14;
         var reward = JournalDetailRenderer.cardAt(font, quest, displayedRewards(), footerX, footerTop(),
@@ -243,6 +250,7 @@ final class JourneyQuestPopupScreen extends AnimatedQuestScreen {
             minecraft.setScreen(LootTablePopupScreen.inspect(this, reward.reward()));
             return true;
         }
+        if (mouseY < bodyTop() || mouseY >= bodyBottom()) return false;
         for (var hit : conditionHits) {
             if (mouseX < x + 14 || mouseX >= x + w - 14 || mouseY < hit.top() || mouseY >= hit.bottom())
                 continue;

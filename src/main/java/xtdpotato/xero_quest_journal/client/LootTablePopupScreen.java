@@ -187,8 +187,8 @@ public final class LootTablePopupScreen extends AnimatedQuestScreen {
             int railX = x + w - 7, track = rowsBottom() - rowsTop();
             int thumb = Math.max(16, (int) (track * track / (track + scroll.maximum())));
             int thumbY = rowsTop() + (int) ((track - thumb) * scroll.position() / scroll.maximum());
-            g.fill(railX, rowsTop(), railX + 2, rowsBottom(), 0x55303842);
-            g.fill(railX, thumbY, railX + 2, thumbY + thumb, 0xFF9EB0C1);
+            g.fill(railX, rowsTop(), railX + 2, rowsBottom(), JournalOverlayArt.headerColor());
+            g.fill(railX, thumbY, railX + 2, thumbY + thumb, JournalOverlayArt.accent());
         }
         super.renderContents(g, mouseX, mouseY, delta);
     }

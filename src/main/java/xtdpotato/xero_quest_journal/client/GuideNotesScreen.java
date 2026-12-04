@@ -453,7 +453,7 @@ final class GuideNotesScreen extends AnimatedQuestScreen {
         int fy = filterTop();
         renderAnimatedMenu(g, "guide-filter", filterOpen ? tab : null, viewport(left - 2, fy - 2, listRight + 2, bottom + 7), () -> {
             g.fill(left, fy, listRight, bottom + 5, JournalOverlayArt.panelColor());
-            g.renderOutline(left, fy, listRight - left, visibleFilters() * MENU_ROW, 0xFF69616A);
+            g.renderOutline(left, fy, listRight - left, visibleFilters() * MENU_ROW, JournalOverlayArt.edgeColor());
             for (int i = 0; i < visibleFilters(); i++) {
                 String key = filterAt(i + filterOffset);
                 int y = fy + i * MENU_ROW;
@@ -466,7 +466,7 @@ final class GuideNotesScreen extends AnimatedQuestScreen {
         renderAnimatedMenu(g, "guide-context", context, viewport(menuX - 2, menuY - 2,
                 menuX + menuWidth + 2, menuY + 3 * MENU_ROW + 2), () -> {
             g.fill(menuX, menuY, menuX + menuWidth, menuY + 3 * MENU_ROW, JournalOverlayArt.panelColor());
-            g.renderOutline(menuX, menuY, menuWidth, 3 * MENU_ROW, 0xFF69616A);
+            g.renderOutline(menuX, menuY, menuWidth, 3 * MENU_ROW, JournalOverlayArt.edgeColor());
             String[] actions = {"edit_card", "edit_details", "delete"};
             for (int i = 0; i < actions.length; i++) {
                 int y = menuY + i * MENU_ROW;

@@ -27,8 +27,10 @@ final class MailReferenceRegression {
             case 0 -> {
                 game.getLanguageManager().setSelected("zh_cn");
                 game.reloadResourcePacks();
-                GLFW.glfwSetWindowSize(game.getWindow().getWindow(), 1920, 1080);
-                game.options.guiScale().set(2);
+                game.getWindow().setWindowed(1920, 1080);
+                game.getWindow().setWidth(1920);
+                game.getWindow().setHeight(1080);
+                game.options.guiScale().set(3);
                 game.resizeDisplay();
                 var server = game.getSingleplayerServer();
                 serverWork = CompletableFuture.runAsync(() -> {
@@ -43,7 +45,8 @@ final class MailReferenceRegression {
                     MailboxRuntime.sendIfAbsent(player, "game_clock", "任务团队", "游戏时间邮件", "正文",
                             2400, true, "minecraft:clock", false, reward);
                     for (String id : List.of("treasure_read", "treasure_unread")) {
-                        MailboxRuntime.sendIfAbsent(player, id, "任务团队", id, "珍藏正文", 86400,
+                        String body = id.equals("treasure_read") ? "珍藏邮件的正文可以滚动。\n".repeat(36) : "珍藏正文";
+                        MailboxRuntime.sendIfAbsent(player, id, "任务团队", id, body, 86400,
                                 "minecraft:diamond", true, reward);
                         if (id.equals("treasure_read")) MailboxRuntime.markRead(player, id);
                         require(MailboxRuntime.claim(player, id).equals("claimed"), "Treasure claim failed");
@@ -112,6 +115,7 @@ final class MailReferenceRegression {
                 if (ClientMailbox.messages().stream().anyMatch(MailboxRuntime.View::treasureUnseen)) return false;
                 require(ClientMailbox.messages().stream().filter(MailboxRuntime.View::treasureNew).count() == 2,
                         "Opening box cleared per-mail new badge");
+                verifyKeepsakeBounds((MailboxScreen) game.screen);
                 capture(game, "mail-reference-treasure-new.png");
                 find(game.screen, "mail-treasure_read").onPress();
                 wait = 15;
@@ -119,6 +123,9 @@ final class MailReferenceRegression {
             case 5 -> {
                 if (ClientMailbox.messages().stream().anyMatch(m -> m.id().equals("treasure_read") && m.treasureNew())) return false;
                 require(ClientMailbox.messages().stream().anyMatch(m -> m.id().equals("treasure_unread") && m.treasureNew()), "Opening one treasure cleared another");
+                require((double) call(game.screen, "maxDetailScroll") > 0, "Long keepsake body did not overflow");
+                require(game.screen.mouseScrolled((int) call(game.screen, "split") + 24,
+                        (int) call(game.screen, "frameTop") + 88, 0, -3), "Keepsake body could not scroll");
                 find(game.screen, "mail-delete").onPress();
                 require((int) call(game.screen, "confirmationWidth") == game.screen.width / 2, "Dialog not half width");
                 require((int) call(game.screen, "confirmationHeight") == game.screen.height / 2, "Dialog not half height");
@@ -148,7 +155,7 @@ final class MailReferenceRegression {
                 require((boolean) field(game.screen, "confirmDelete"), "Cancel acted on press instead of release");
                 game.screen.mouseReleased(x, y, 0);
                 require(!(boolean) field(game.screen, "confirmDelete"), "Cancel release did not close delete dialog");
-                GLFW.glfwSetWindowSize(game.getWindow().getWindow(), 960, 540);
+                game.options.guiScale().set(4);
                 game.resizeDisplay();
                 wait = 20;
             }
@@ -213,6 +220,8 @@ final class MailReferenceRegression {
                 wait = 20;
             }
             case 12 -> {
+                game.options.guiScale().set(3);
+                game.resizeDisplay();
                 require(ClientMailbox.messages().stream().anyMatch(m -> m.id().equals("normal_1") && m.read()), "Opened ordinary mail not marked read");
                 var original = MailboxAnimationStore.copy(MailboxAnimationStore.get());
                 var draft = MailboxAnimationStore.copy(original);
@@ -233,11 +242,39 @@ final class MailReferenceRegression {
             case 13 -> {
                 require(find(game.screen, "mail-compose-clock") != null, "Missing expiry clock choice");
                 capture(game, "mail-reference-compose-clock.png");
+                ClientPreferences.get().journalPalette = "night";
+                game.setScreen(inbox);
+                find(inbox, "mail-favorite-box").onPress();
+                wait = 20;
+            }
+            case 14 -> {
+                capture(game, "mail-reference-treasure-night.png");
+                ClientPreferences.get().journalPalette = "forest";
+                game.options.guiScale().set(4);
+                game.resizeDisplay();
+                wait = 10;
+            }
+            case 15 -> {
+                verifyKeepsakeBounds((MailboxScreen) game.screen);
+                capture(game, "mail-reference-treasure-forest-scale4.png");
                 return true;
             }
         }
         stage++;
         return false;
+    }
+
+    private static void verifyKeepsakeBounds(MailboxScreen screen) throws Exception {
+        int left = (int) call(screen, "frameLeft"), top = (int) call(screen, "frameTop");
+        int right = (int) call(screen, "frameRight"), bottom = (int) call(screen, "frameBottom");
+        require(left >= screen.width / 8 && right <= screen.width - screen.width / 8
+                        && top >= screen.height / 8 && bottom <= screen.height - screen.height / 8,
+                "Keepsake box occupies too much of the viewport");
+        for (String id : List.of("mail-back", "mail-delete", "mail-multi-select")) {
+            var button = find(screen, id);
+            require(button.getX() >= left && button.getRight() <= right && button.getY() >= top
+                    && button.getBottom() <= bottom, id + " escaped the keepsake frame");
+        }
     }
 
     private static List<MailRowButton> rows(MailboxScreen screen) throws Exception {
@@ -269,7 +306,10 @@ final class MailReferenceRegression {
     }
     private static void capture(Minecraft game, String name) throws Exception {
         Path output = Path.of("..", "build", "verification"); Files.createDirectories(output);
-        try (var image = Screenshot.takeScreenshot(game.getMainRenderTarget())) { image.writeToFile(output.resolve(name)); }
+        try (var image = Screenshot.takeScreenshot(game.getMainRenderTarget())) {
+            require(image.getWidth() == 1920 && image.getHeight() == 1080, "Capture must use a 1920x1080 framebuffer");
+            image.writeToFile(output.resolve(name));
+        }
     }
     private static void require(boolean value, String message) { if (!value) throw new AssertionError("Mail reference stage " + stage + ": " + message); }
 }

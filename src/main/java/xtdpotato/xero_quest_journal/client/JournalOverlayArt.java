@@ -36,6 +36,8 @@ final class JournalOverlayArt {
 
     static int edgeColor() { return mix(panelColor(), accent(), .36F); }
 
+    static int mutedText() { return mix(TEXT, headerColor(), .26F); }
+
     static int listSurface(boolean selected, boolean hovered) {
         return mix(headerColor(), accent(), selected ? .25F : hovered ? .12F : 0F);
     }

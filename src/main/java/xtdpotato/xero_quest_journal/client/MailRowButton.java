@@ -13,7 +13,8 @@ public final class MailRowButton extends StyledButton {
     private final MailboxRuntime.View mail;
     private final boolean treasureBox;
     private boolean multiSelect, multiSelected;
-    private final MailboxMotion.Phase hover = new MailboxMotion.Phase();
+    private UiMotion hover = new UiMotion(false, System.nanoTime());
+    private Float previewBorder;
     private long selectedAt, badgeAt;
 
     public void multiSelection(boolean enabled, boolean selected) {
@@ -29,18 +30,23 @@ public final class MailRowButton extends StyledButton {
     @Override public void copyMotionFrom(StyledButton previous) {
         super.copyMotionFrom(previous);
         if (!(previous instanceof MailRowButton row)) return;
-        hover.copyFrom(row.hover);
+        hover = row.hover;
         if (row.isNew()) badgeAt = row.badgeAt;
         selectedAt = row.selectedAt;
         super.setSelectionHighlighted(row.selectionHighlighted());
     }
 
     @Override protected PopupAnimationProfile.Transform visualMotion(long now) {
-        var result = hover.move("row_hover", isHovered() && active, now);
+        hover.target(isHovered() && active, now, AnimatedQuestScreen.animationMillis() == 0
+                ? 0 : MailboxAnimationStore.timeline("row_hover").millis());
         double phase = MailboxMotion.progress("row_selected", selectedAt, now);
-        return !selectionHighlighted() || phase >= 1 ? result
-                : MailboxMotion.combine(result, MailboxMotion.sample("row_selected", phase));
+        return selectionHighlighted() && phase < 1
+                ? MailboxMotion.sample("row_selected", phase) : MailboxMotion.IDENTITY;
     }
+
+    void previewBorder(float opacity) { previewBorder = opacity; }
+
+    @Override protected void renderHoverOutline(GuiGraphics graphics, int color) {}
 
     public MailRowButton(int x, int y, int width, int height, MailboxRuntime.View mail,
                          OnPress action, ButtonStyleSheet styles) {
@@ -55,17 +61,22 @@ public final class MailRowButton extends StyledButton {
         this.treasureBox = treasureBox;
         defaultCss(CSS);
         extraCss(MailboxAnimationStore.rowCss());
-        hoverMotion();
     }
 
     @Override
     protected void renderSurface(GuiGraphics graphics, ButtonStyle style, int background, int border) {
         boolean subdued = !mail.claimable() && (mail.read() || !mail.attachments().isEmpty());
-        super.renderSurface(graphics, style,
-                subdued && !selectionHighlighted() ? motionColor(0xFF343841) : background, border);
-        int opacity = Math.round(hoverProgress() * 255);
-        if (opacity > 0) graphics.renderOutline(getX(), getY(), getWidth(), getHeight(),
-                motionColor(opacity << 24 | 0xFFFFFF));
+        boolean selected = selectionHighlighted();
+        int surface = subdued && !selected ? JournalOverlayArt.panelColor()
+                : JournalOverlayArt.listSurface(selected, false);
+        float borderOpacity = previewBorder != null ? previewBorder : hover.position() == 0 ? 0
+                : (float) MailboxMotion.sample("row_hover", hover.position()).opacity();
+        int edge = JournalOverlayArt.mix(selected ? JournalOverlayArt.accent() : JournalOverlayArt.edgeColor(),
+                JournalOverlayArt.titleColor(), borderOpacity);
+        JournalOverlayArt.slab(graphics, getX(), getY(), getWidth(), getHeight(), 4, motionColor(edge));
+        JournalOverlayArt.slab(graphics, getX() + 1, getY() + 1, getWidth() - 2, getHeight() - 2, 3, motionColor(surface));
+        if (selected) graphics.fill(getX() + 1, getY() + 6, getX() + 3, getBottom() - 6,
+                motionColor(JournalOverlayArt.accent()));
     }
 
     @Override
@@ -76,8 +87,8 @@ public final class MailRowButton extends StyledButton {
         int subjectWidth = Math.max(1, getRight() - rightInset - left);
         FittedText fittedSubject = fit(font, mail.subject(), subjectWidth, 1.3F, .85F);
         boolean subdued = !mail.claimable() && (mail.read() || !mail.attachments().isEmpty());
-        int subjectColor = selectionHighlighted() ? (subdued ? 0xFF777B83 : 0xFF373D47)
-                : subdued ? 0xFF9A9DA5 : 0xFFF4F3EF;
+        int subjectColor = selectionHighlighted() ? JournalOverlayArt.titleColor()
+                : subdued ? JournalOverlayArt.mutedText() : JournalOverlayArt.TEXT;
         MailDecor.text(graphics, font, fittedSubject.value(), left,
                 getY() + Math.round((21 - font.lineHeight * fittedSubject.scale()) / 2F),
                 fittedSubject.scale(), motionColor(subjectColor));
@@ -87,18 +98,19 @@ public final class MailRowButton extends StyledButton {
         int senderLeft = left + 12;
         int senderRight = getRight() - 8 - (expiry.isEmpty() ? 0 : expiryWidth + 14);
         String sender = ellipsize(font, mail.sender(), Math.max(1, senderRight - senderLeft));
-        JournalNavButton.drawIcon(graphics, "mail_sender", left, getY() + 22, 9, motionColor(0xFFADB0B8));
+        int muted = motionColor(JournalOverlayArt.mutedText());
+        JournalNavButton.drawIcon(graphics, "mail_sender", left, getY() + 22, 9, muted);
         graphics.drawString(font, sender, senderLeft, getY() + 22,
-                motionColor(selectionHighlighted() ? 0xFF777B83 : 0xFFADB0B8), false);
+                muted, false);
         graphics.drawString(font, expiry, getRight() - 8 - font.width(expiry), getY() + 22,
-                motionColor(selectionHighlighted() ? 0xFFAAA59E : 0xFFA6ABB4), false);
-        graphics.fill(getX() + 5, getY() + 5, getX() + 37, getBottom() - 5,
-                motionColor(selectionHighlighted() ? 0x30505761 : 0x4020242B));
+                muted, false);
+        JournalOverlayArt.slab(graphics, getX() + 5, getY() + 5, 32, getHeight() - 10, 4,
+                motionColor(JournalOverlayArt.scrim(0x66000000)));
         if (mail.icon().isBlank()) JournalNavButton.drawIcon(graphics, "mail_envelope",
-                getX() + 8, getY() + 8, 26, motionColor(0xFFFFFFFF));
+                getX() + 8, getY() + 8, 26, motionColor(JournalOverlayArt.accent()));
         else QuestIcons.render(graphics, mail.icon(), getX() + 8, getY() + 8, 26, 26, motionOpacity());
         if (mail.starred()) {
-            JournalNavButton.drawIcon(graphics, "mail_star", getRight() - 38, getY() + 5, 13, motionColor(0xFFFFDB00));
+            JournalNavButton.drawIcon(graphics, "mail_star", getRight() - 38, getY() + 5, 13, motionColor(JournalOverlayArt.accent()));
         }
         if (isNew()) {
             long now = System.nanoTime();
@@ -114,9 +126,9 @@ public final class MailRowButton extends StyledButton {
         }
         if (multiSelect) {
             int x = getX() + 27, y = getY() + 27;
-            graphics.fill(x, y, x + 13, y + 13, motionColor(0xFF343B48));
-            if (multiSelected) JournalNavButton.drawIcon(graphics, "choose", x + 1, y + 1, 11, motionColor(0xFFF3D48B));
-            else graphics.renderOutline(x + 2, y + 2, 9, 9, motionColor(0xFFE1E6EE));
+            graphics.fill(x, y, x + 13, y + 13, motionColor(JournalOverlayArt.headerColor()));
+            if (multiSelected) JournalNavButton.drawIcon(graphics, "choose", x + 1, y + 1, 11, motionColor(JournalOverlayArt.accent()));
+            else graphics.renderOutline(x + 2, y + 2, 9, 9, muted);
         }
     }
 

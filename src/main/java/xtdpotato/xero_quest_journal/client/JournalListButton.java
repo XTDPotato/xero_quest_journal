@@ -165,6 +165,15 @@ public final class JournalListButton extends StyledButton {
     }
 
     @Override
+    protected void renderHoverOutline(GuiGraphics graphics, int color) {
+        int left = getX(), right = getRight(), top = getY(), bottom = getBottom();
+        graphics.fill(left, top, right, top + 2, color);
+        graphics.fill(left, bottom - 2, right, bottom, color);
+        graphics.fill(left, top + 2, left + 2, bottom - 2, color);
+        graphics.fill(right - 2, top + 2, right, bottom - 2, color);
+    }
+
+    @Override
     protected void renderSurface(GuiGraphics g, ButtonStyle style, int background, int border) {
         super.renderSurface(g, style, background, border);
         if (!group && selected) {

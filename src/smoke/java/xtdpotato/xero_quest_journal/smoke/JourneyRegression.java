@@ -47,7 +47,6 @@ final class JourneyRegression {
     private static double originalScale;
     private static StyledButton card;
     private static int cardX, cardY;
-    private static long heldAt;
 
     private JourneyRegression() {}
 
@@ -156,43 +155,34 @@ final class JourneyRegression {
                 wait = 8;
             }
             case 3 -> {
-                require(((UiMotion) field(card, "lift")).position() == 1, "Card did not lift on hover");
+                require(((UiMotion) field(card, "outline")).position() == 1, "Card did not highlight on hover");
                 capture(game, "overview-card-hover");
                 overview.mouseClicked(cardX, cardY, 0);
-                heldAt = System.nanoTime();
                 require(game.screen == overview && !overview.isClosing(), "Card navigated on press");
                 wait = 5;
             }
             case 4 -> {
                 card = button(overview, "overview-main");
-                if (((UiMotion) field(card, "lift")).position() > 0 && System.nanoTime() - heldAt < 1_000_000_000L)
-                    return false;
-                require(((UiMotion) field(card, "lift")).position() == 0, "Held card did not settle: "
-                        + ((UiMotion) field(card, "lift")).position() + ", held=" + field(card, "pointerHeld")
-                        + ", focused=" + card.isFocused() + ", closing=" + overview.isClosing());
+                require((boolean) field(card, "pointerHeld"), "Card lost its held state");
                 capture(game, "overview-card-held");
                 overview.mouseReleased(0, 0, 0);
-                require(!(boolean) field(card, "activationPending") && game.screen == overview,
+                require(!overview.isClosing() && game.screen == overview,
                         "Releasing outside activated card");
                 wait = 8;
             }
             case 5 -> {
                 card = button(overview, "overview-main");
-                require(((UiMotion) field(card, "lift")).position() == 1, "Canceled card lost hover");
+                require(((UiMotion) field(card, "outline")).position() == 1, "Canceled card lost hover");
                 overview.mouseClicked(cardX, cardY, 0);
                 overview.mouseReleased(cardX, cardY, 0);
-                overview.tick();
-                require((boolean) field(card, "activationPending") && !overview.isClosing()
-                                && game.screen == overview, "Screen closed before press animation completed");
-                // A second category cannot replace the pending navigation.
+                require(overview.isClosing() && game.screen == overview, "Release did not start the exit animation");
                 var other = button(overview, "overview-anecdotes");
                 overview.mouseClicked(other.getX() + 3, other.getY() + 3, 0);
-                require(!(boolean) field(other, "activationPending"), "Duplicate category click accepted");
+                require(!(boolean) field(other, "pointerHeld"), "Duplicate category click accepted");
                 wait = 6;
             }
             case 6 -> {
                 require(overview.isClosing() && game.screen == overview, "Press/exit animation order wrong");
-                require(((UiMotion) field(card, "lift")).position() == 0, "Exit began with raised card");
                 capture(game, "overview-card-exit");
                 wait = 30;
             }

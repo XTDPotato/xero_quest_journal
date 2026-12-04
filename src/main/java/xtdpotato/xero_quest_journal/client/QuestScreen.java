@@ -232,7 +232,6 @@ public final class QuestScreen extends AnimatedQuestScreen {
     private String initialPropertyKind = "";
     private String initialPropertyId = "";
     private boolean hotEventPropertyOnly;
-    private final UiMotion overviewFeatureHover = new UiMotion(false, System.nanoTime());
     private UiMotion detailReveal = new UiMotion(false, System.nanoTime());
     private final UiCompositor detailCompositor = new UiCompositor();
     private QuestTemplate previewTemplate;
@@ -1668,11 +1667,6 @@ public final class QuestScreen extends AnimatedQuestScreen {
         closeTo(journal);
     }
 
-    private boolean overviewCardPending() {
-        return children().stream().anyMatch(child -> child instanceof OverviewCategoryCard card
-                && card.activationPending());
-    }
-
     private boolean overviewCardInteracting() {
         return children().stream().anyMatch(child -> child instanceof OverviewCategoryCard card && card.pressed());
     }
@@ -1738,13 +1732,6 @@ public final class QuestScreen extends AnimatedQuestScreen {
             StyledButton open = new StyledButton(left, top + 28, feature, featureHeight,
                     Component.empty(), ignored -> openOverviewTask(selectedId),
                     styles, "overview-feature", "toolbar-button") {
-                @Override
-                public boolean isMouseOver(double mouseX, double mouseY) {
-                    double extraX = getWidth() * .025 * overviewFeatureHover.eased();
-                    double extraY = getHeight() * .025 * overviewFeatureHover.eased();
-                    return visible && mouseX >= getX() - extraX && mouseX < getRight() + extraX
-                            && mouseY >= getY() - extraY && mouseY < getBottom() + extraY;
-                }
                 @Override
                 protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
                     renderOverviewFeature(graphics, isMouseOver(mouseX, mouseY));
@@ -1859,8 +1846,8 @@ public final class QuestScreen extends AnimatedQuestScreen {
     protected <T extends net.minecraft.client.gui.components.events.GuiEventListener
             & Renderable & net.minecraft.client.gui.narration.NarratableEntry> T addRenderableWidget(T widget) {
         if (widget instanceof StyledButton button) {
-            // Recommended cards already animate their entire image/card separately.
             if (!(button instanceof MailboxActionButton) && !(button instanceof OverviewCategoryCard)
+                    && !(button instanceof JournalListButton)
                     && !button.styleId().startsWith("overview-feature"))
                 button.actionMotion("claim_all");
             button.copyMotionFrom(previousButtons.get(button.styleId()));
@@ -5506,11 +5493,6 @@ public final class QuestScreen extends AnimatedQuestScreen {
                 animateCategories();
             }
         }
-        if (overviewMode && !isClosing()) {
-            for (var child : List.copyOf(children()))
-                if (child instanceof OverviewCategoryCard card) card.advanceActivation();
-            if (isClosing() || minecraft.screen != this) return;
-        }
         String publicationError = presentationWriter.takeError();
         if (publicationError != null) {
             error = publicationError.replace("screen.xero_quest_journal.", "");
@@ -5734,7 +5716,7 @@ public final class QuestScreen extends AnimatedQuestScreen {
             int x = (width - w) / 2;
             int panelHeight = formPanelHeight();
             int y = Math.max(2, (height - panelHeight) / 2);
-            MailDecor.frame(g, x, y, w, panelHeight, false);
+            JournalOverlayArt.panel(g, x, y, w, panelHeight);
             g.drawString(font, text(form.kind.equals("canvas") ? "layout.task_size"
                     : form.editing ? "properties" : "add_" + form.kind), x + 12, y + 12, 0xFFFFFFFF);
             renderFormLabels(g);
@@ -6002,39 +5984,26 @@ public final class QuestScreen extends AnimatedQuestScreen {
 
     private void renderOverviewFeature(GuiGraphics g, boolean hovered) {
         if (selected == null) return;
-        overviewFeatureHover.target(hovered, System.nanoTime(), animationMillis());
-        float hover = overviewFeatureHover.eased();
         int left = overviewLeft(), top = overviewTop(), feature = overviewFeatureWidth();
         int featureHeight = overviewFeatureHeight();
         String image = featuredGroup == null ? selected.icon() : featuredGroup.icon();
         int imageTop = top + 28;
         int imageHeight = Math.max(1, featureHeight - 20);
-        float cardScale = 1 + 0.05F * hover;
-        float centerX = left + feature / 2F, centerY = imageTop + featureHeight / 2F;
-        int cardLeft = Math.round(centerX + (left - centerX) * cardScale);
-        int cardTop = Math.round(centerY + (imageTop - centerY) * cardScale);
-        int cardRight = Math.round(centerX + (left + feature - centerX) * cardScale);
-        int cardBottom = Math.round(centerY + (imageTop + featureHeight - centerY) * cardScale);
-        int imageBottom = Math.round(centerY + (imageTop + imageHeight - centerY) * cardScale);
-        int cardWidth = cardRight - cardLeft;
-        int imageDrawHeight = imageBottom - cardTop;
+        int cardLeft = left, cardTop = imageTop, cardRight = left + feature;
+        int cardBottom = imageTop + featureHeight, imageBottom = imageTop + imageHeight;
+        int cardWidth = feature, imageDrawHeight = imageHeight;
         g.fill(cardLeft - 2, cardTop - 2, cardRight + 2, cardBottom + 2, 0xFFE9DDD0);
         g.fill(cardLeft, cardTop, cardRight, cardBottom, 0xFF30343B);
         g.enableScissor(cardLeft, cardTop, cardRight, imageBottom);
-        float imageScale = 1 + 0.15F * hover;
-        int coverWidth = Math.max(cardWidth, (int) Math.ceil(cardWidth * imageScale));
-        int coverHeight = Math.max(imageDrawHeight, (int) Math.ceil(imageDrawHeight * imageScale));
-        int coverX = cardLeft + (cardWidth - coverWidth) / 2;
-        int coverY = cardTop + (imageDrawHeight - coverHeight) / 2;
         if (image.isBlank()) {
             ClientMediaManager.renderImageCover(g, "minecraft:textures/gui/title/background/panorama_0.png",
-                    coverX, coverY, coverWidth, coverHeight, 1);
+                    cardLeft, cardTop, cardWidth, imageDrawHeight, 1);
             g.fill(cardLeft, cardTop, cardRight, imageBottom, 0x8820242C);
             QuestIcons.render(g, "minecraft:book",
                     cardLeft + cardWidth / 2 - 24, cardTop + imageDrawHeight / 2 - 24, 48);
         } else if (image.contains("textures/") || image.startsWith(QuestIcons.LOCAL_NAMESPACE + ":")
                 || ClientMediaManager.validImageSource(image)) {
-            ClientMediaManager.renderImageCover(g, image, coverX, coverY, coverWidth, coverHeight, 1);
+            ClientMediaManager.renderImageCover(g, image, cardLeft, cardTop, cardWidth, imageDrawHeight, 1);
         } else {
             QuestIcons.render(g, image, cardLeft + cardWidth / 2 - 24,
                     cardTop + imageDrawHeight / 2 - 24, 48);
@@ -6061,7 +6030,7 @@ public final class QuestScreen extends AnimatedQuestScreen {
         // Genshin-style round "go" button: dark brown disc with a light chevron.
         int knob = Math.max(9, Math.min(15, cardBottom - imageBottom - 6));
         int knobX = cardRight - knob - 5, knobY = imageBottom + (cardBottom - imageBottom - knob) / 2;
-        MailDecor.circle(g, knobX, knobY, knob, hovered ? 0xFF7A5A3C : 0xFF5F4530);
+        MailDecor.circle(g, knobX, knobY, knob, 0xFF5F4530);
         int chevronX = knobX + knob / 2 - 1, chevronY = knobY + knob / 2;
         for (int row = -3; row <= 3; row++)
             g.fill(chevronX + (3 - Math.abs(row)) - 1, chevronY + row, chevronX + (3 - Math.abs(row)) + 1,
@@ -8091,7 +8060,7 @@ public final class QuestScreen extends AnimatedQuestScreen {
             return clickContextMenu(x, y, button);
         }
         if (overviewMode && !editMode && form == null && iconPicker == null) {
-            if (inputBlocked() || overviewCardPending()) return true;
+            if (inputBlocked()) return true;
             return super.mouseClicked(x, y, button) || button == 1;
         }
         if (button == 0 && form == null && iconPicker == null) {
@@ -9219,7 +9188,7 @@ public final class QuestScreen extends AnimatedQuestScreen {
             cancelTaskReorder();
             return true;
         }
-        if (overviewMode && (inputBlocked() || overviewCardPending())) return true;
+        if (overviewMode && inputBlocked()) return true;
         if (coordinateEditor != null) {
             if (key == GLFW.GLFW_KEY_ESCAPE) { finishCoordinateEdit(false); return true; }
             if (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) {

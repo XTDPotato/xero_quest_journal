@@ -2,7 +2,7 @@ package xtdpotato.xero_quest_journal.client;
 
 import net.minecraft.client.gui.GuiGraphics;
 
-/** Shared frame and separators for the mailbox's reference-style dialogs. */
+/** Pixel primitives shared by journal and mailbox screens. */
 final class MailDecor {
     private MailDecor() {}
     static void text(GuiGraphics g, net.minecraft.client.gui.Font font, String value,
@@ -36,16 +36,5 @@ final class MailDecor {
         diamond(g, x + 4, y, 3, color);
         diamond(g, right - 4, y, 3, color);
         diamond(g, (x + right) / 2, y, 2, color);
-    }
-    static void frame(GuiGraphics g, int x, int y, int w, int h, boolean light) {
-        int border = light ? 0xFFFFEAD2 : JournalOverlayArt.edgeColor();
-        g.fill(x, y, x + w, y + h, light ? 0xFFFFFFFC : JournalOverlayArt.panelColor());
-        g.renderOutline(x, y, w, h, border);
-        g.renderOutline(x + 4, y + 4, w - 8, h - 8, border);
-        int accent = JournalOverlayArt.accent();
-        JournalNavButton.drawIcon(g, "mail_corner", x - 3, y - 3, 16, accent);
-        JournalNavButton.drawIcon(g, "mail_corner_tr", x + w - 13, y - 3, 16, accent);
-        JournalNavButton.drawIcon(g, "mail_corner_bl", x - 3, y + h - 13, 16, accent);
-        JournalNavButton.drawIcon(g, "mail_corner_br", x + w - 13, y + h - 13, 16, accent);
     }
 }

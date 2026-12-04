@@ -206,13 +206,18 @@ public final class AnecdoteRewardsScreen extends AnimatedQuestScreen {
         g.pose().pushPose();
         g.pose().translate(left, top, 0);
         g.pose().scale((float) scale(), (float) scale(), 1);
-        image(g, "reward_book_spread", 12, 16, 966, 536, 1800, 1000);
-        image(g, "title_note", 44, -7, 322, 75, 1024, 240);
-        centered(g, text("rewards").copy().withStyle(net.minecraft.ChatFormatting.BOLD), 216, 23, 2.1F, 0xFF815A22);
+        JournalOverlayArt.panel(g, 12, 16, 966, 536);
+        JournalOverlayArt.header(g, 12, 16, 966, 48);
+        JournalNavButton.drawIcon(g, "category_anecdotes", 42, 23, 32, JournalOverlayArt.accent());
+        centered(g, text("rewards").copy().withStyle(net.minecraft.ChatFormatting.BOLD),
+                216, 30, 2.1F, JournalOverlayArt.titleColor());
+        g.fill(575, 78, 577, 524, JournalOverlayArt.edgeColor());
         drawStickers(g, now);
         drawRecordPanel(g, mx, my);
-        image(g, "close_tab", 955, 20, 44, 44, 96, 96);
-        if (hasFocus(FOCUS_CLOSE)) g.renderOutline(958, 24, 36, 36, 0xFFEED7A1);
+        boolean closeFocused = hasFocus(FOCUS_CLOSE);
+        JournalOverlayArt.slab(g, 958, 24, 36, 36, 6, JournalOverlayArt.actionSurface(false, closeFocused, false));
+        JournalNavButton.drawIcon(g, "close", 965, 31, 22, JournalOverlayArt.titleColor());
+        if (closeFocused) g.renderOutline(958, 24, 36, 36, JournalOverlayArt.accent());
         g.pose().popPose();
         super.renderContents(g, mx, my, delta);
     }
@@ -245,7 +250,7 @@ public final class AnecdoteRewardsScreen extends AnimatedQuestScreen {
                 float progress = index == stamps.entering() ? stamps.stamp(now) : 1;
                 float grow = 1.5F - .5F * (1 - (float) Math.pow(1 - progress, 3));
                 g.pose().pushPose(); g.pose().translate(48, 48, 210); g.pose().scale(grow, grow, 1);
-                if (icon.isBlank()) JournalNavButton.drawIcon(g, "category_anecdotes", -36, -36, 72, 0xFFB58C41);
+                if (icon.isBlank()) JournalNavButton.drawIcon(g, "category_anecdotes", -36, -36, 72, JournalOverlayArt.accent());
                 else QuestIcons.render(g, icon, -36, -36, 72, 72, (1 - clear) * progress);
                 g.flush(); g.pose().popPose();
             }
@@ -257,17 +262,18 @@ public final class AnecdoteRewardsScreen extends AnimatedQuestScreen {
             drawLayoutProperties(g);
         } else {
             centered(g, text("rewards.record_heading").copy().withStyle(net.minecraft.ChatFormatting.BOLD),
-                    770, 73, 1.9F, 0xFF55586A);
-            image(g, "seal", 632, 119, 276, 138, 512, 256);
+                    770, 73, 1.9F, JournalOverlayArt.titleColor());
+            JournalOverlayArt.slab(g, 632, 119, 276, 138, 18, JournalOverlayArt.edgeColor());
+            JournalOverlayArt.slab(g, 635, 122, 270, 132, 16, JournalOverlayArt.headerColor());
             centered(g, Component.literal(stamps.countOnPage() + "/10").withStyle(net.minecraft.ChatFormatting.BOLD),
-                    770, 160, 2.8F, 0xFF875A17);
+                    770, 176, 2.8F, JournalOverlayArt.titleColor());
             int lineY = 284;
             int bottom = Math.min(416, (int) Math.floor(activeLayout().ticket().y()) - 10);
             g.enableScissor(screenX(600), screenY(lineY), screenX(953), screenY(Math.max(lineY, bottom)));
             for (var line : font.split(text("rewards.progress_description", stamps.countOnPage()).copy()
                     .withStyle(net.minecraft.ChatFormatting.BOLD), 217)) {
                 g.pose().pushPose(); g.pose().translate(600, lineY, 0); g.pose().scale(1.5F, 1.5F, 1);
-                g.drawString(font, line, 0, 0, 0xFF646272, false); g.pose().popPose(); lineY += 19;
+                g.drawString(font, line, 0, 0, JournalOverlayArt.TEXT, false); g.pose().popPose(); lineY += 19;
             }
             g.disableScissor();
             drawEditEntry(g, hasFocus(FOCUS_EDIT));
@@ -279,13 +285,15 @@ public final class AnecdoteRewardsScreen extends AnimatedQuestScreen {
         boolean available = !claimable().isBlank() && !waitingClaim;
         var claim = claimBounds(controls, ticket);
         int claimX = claim.left(), claimY = claim.top(), claimSize = claim.right() - claimX;
-        MailDecor.circle(g, claimX, claimY, claimSize,
-                available ? rewardPressed ? 0xFFEF9E82 : 0xFFBF5448 : 0xFFDDD0AE);
+        int claimSurface = available ? JournalOverlayArt.actionSurface(true, hasFocus(FOCUS_CLAIM), rewardPressed)
+                : JournalOverlayArt.panelColor();
+        JournalOverlayArt.slab(g, claimX, claimY, claimSize, claimSize, claimSize / 5, claimSurface);
         if (available && hasFocus(FOCUS_CLAIM))
-            g.renderOutline(claimX - 1, claimY - 1, claimSize + 2, claimSize + 2, 0xFFB37833);
+            g.renderOutline(claimX - 1, claimY - 1, claimSize + 2, claimSize + 2, JournalOverlayArt.accent());
         int iconSize = Math.round(claimSize * (33F / 49F));
         int iconInset = (claimSize - iconSize) / 2;
-        JournalNavButton.drawIcon(g, "gift", claimX + iconInset, claimY + iconInset, iconSize, 0xFFFFF9E9);
+        JournalNavButton.drawIcon(g, "gift", claimX + iconInset, claimY + iconInset, iconSize,
+                available ? JournalOverlayArt.actionText(true, claimSurface) : JournalOverlayArt.mutedText());
         if (layoutEditing) drawLayoutEditor(g, ticket, claim);
     }
     private int screenX(int x) { return left + (int) Math.round(x * scale()); }
@@ -366,16 +374,11 @@ public final class AnecdoteRewardsScreen extends AnimatedQuestScreen {
         return viewport(x, y, x + size, y + size);
     }
     private static void drawRewardTicket(GuiGraphics g, TicketGeometry ticket) {
-        g.flush();
-        com.mojang.blaze3d.systems.RenderSystem.enableBlend();
-        com.mojang.blaze3d.systems.RenderSystem.defaultBlendFunc();
-        ResourceLocation texture = ResourceLocation.fromNamespaceAndPath(
-                "xero_quest_journal", "textures/gui/anecdote/reward_ticket.png");
-        int rightSource = TICKET_LEFT_SLICE + TICKET_CROP;
-        g.blit(texture, ticket.x(), ticket.y(), ticket.leftWidth(), ticket.height(),
-                0, 0, TICKET_LEFT_SLICE, 160, TICKET_SOURCE_WIDTH, 160);
-        g.blit(texture, ticket.x() + ticket.leftWidth(), ticket.y(), ticket.rightWidth(), ticket.height(), rightSource, 0,
-                TICKET_SOURCE_WIDTH - rightSource, 160, TICKET_SOURCE_WIDTH, 160);
+        JournalOverlayArt.slab(g, ticket.x(), ticket.y(), ticket.width(), ticket.height(), 12, JournalOverlayArt.edgeColor());
+        JournalOverlayArt.slab(g, ticket.x() + 2, ticket.y() + 2, ticket.width() - 4, ticket.height() - 4,
+                10, JournalOverlayArt.headerColor());
+        g.fill(ticket.divider(), ticket.y() + 6, ticket.divider() + 2, ticket.y() + ticket.height() - 6,
+                JournalOverlayArt.edgeColor());
     }
     private void drawLayoutEditor(GuiGraphics g, TicketGeometry ticket, Viewport claim) {
         drawEditChip(g, 600, 78, 70, text("reward_layout.ticket"), "ticket", selectedControl);

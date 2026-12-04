@@ -4,14 +4,11 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 
-/** Category rows keep their input bounds fixed while the painted surface springs. */
+/** Category rows fade the border in place. */
 final class OverviewCategoryCard extends JournalNavButton {
     private final String icon;
     private UiMotion outline = new UiMotion(false, System.nanoTime());
-    private DampedSpring.State lift = new DampedSpring.State(0, 0);
-    private long motionNanos = System.nanoTime();
     private boolean pointerHeld;
-    private boolean activationPending;
 
     OverviewCategoryCard(int x, int y, int width, int height, Component title, OnPress action,
                          ButtonStyleSheet styles, String id, String icon) {
@@ -19,34 +16,21 @@ final class OverviewCategoryCard extends JournalNavButton {
         this.icon = icon;
     }
 
-    boolean activationPending() { return activationPending; }
-    @Override protected boolean pressed() { return pointerHeld || activationPending || super.pressed(); }
+    @Override protected boolean pressed() { return pointerHeld || super.pressed(); }
 
     private void updateMotion(boolean highlighted, long now) {
         boolean animate = AnimatedQuestScreen.animationMillis() != 0;
         outline.target(highlighted, now, animate ? 200 : 0);
-        double target = animate && highlighted && !pressed() ? 1 : 0;
-        if (!animate || now - motionNanos > 250_000_000L) lift = new DampedSpring.State(target, 0);
-        else lift = DampedSpring.advance(lift.position(), lift.velocity(), target,
-                (now - motionNanos) / 1_000_000_000.0, pressed() ? 56 : 33);
-        motionNanos = now;
     }
 
     @Override protected void renderWidget(GuiGraphics g, int x, int y, float delta) {
         boolean keyboardFocus = isFocused() && Minecraft.getInstance().getLastInputType().isKeyboard();
         updateMotion(active && (isMouseOver(x, y) || keyboardFocus), System.nanoTime());
-        float raised = (float) Math.clamp(lift.position(), 0, 1.12);
-        float centerX = getX() + getWidth() / 2F, centerY = getY() + getHeight() / 2F;
-        g.pose().pushPose();
-        g.pose().translate(centerX, centerY - raised, 0);
-        g.pose().scale(1 + .038F * raised, 1 + .038F * raised, 1);
-        g.pose().translate(-centerX, -centerY, 0);
         super.renderWidget(g, x, y, delta);
-        g.pose().popPose();
     }
 
     @Override public boolean mouseClicked(double x, double y, int button) {
-        if (button != 0 || !active || !visible || activationPending || !isMouseOver(x, y)) return false;
+        if (button != 0 || !active || !visible || !isMouseOver(x, y)) return false;
         updateMotion(true, System.nanoTime());
         pointerHeld = true;
         playDownSound(Minecraft.getInstance().getSoundManager());
@@ -65,29 +49,9 @@ final class OverviewCategoryCard extends JournalNavButton {
         if (!value) pointerHeld = false;
     }
 
-    @Override public void onPress() {
-        if (!active || !visible || activationPending) return;
-        activationPending = true;
-        advanceActivation();
-    }
-
-    void advanceActivation() {
-        if (!activationPending) return;
-        updateMotion(true, System.nanoTime());
-        if (lift.position() > .025) return;
-        activationPending = false;
-        super.onPress();
-    }
-
     @Override public void copyMotionFrom(StyledButton previous) {
         super.copyMotionFrom(previous);
-        if (previous instanceof OverviewCategoryCard card) {
-            long now = System.nanoTime();
-            outline = card.outline;
-            lift = card.lift;
-            motionNanos = now;
-            activationPending = card.activationPending;
-        }
+        if (previous instanceof OverviewCategoryCard card) outline = card.outline;
     }
 
     @Override protected void renderHoverOutline(GuiGraphics g, int color) {}
@@ -106,12 +70,11 @@ final class OverviewCategoryCard extends JournalNavButton {
         int accent = JournalOverlayArt.accent();
         float hover = outline.eased();
         int surface = JournalOverlayArt.mix(JournalOverlayArt.headerColor(), accent,
-                pressed() ? .06F : .04F + .13F * hover);
+                pressed() ? .06F : .04F);
         JournalOverlayArt.slab(g, x, y + 3, w, h, 6, 0x66000000);
         int edge = JournalOverlayArt.mix(JournalOverlayArt.edgeColor(), accent, hover);
         JournalOverlayArt.slab(g, x, y, w, h, 6, edge);
-        int inset = 1 + Math.round(hover);
-        JournalOverlayArt.slab(g, x + inset, y + inset, w - inset * 2, h - inset * 2, 4, surface);
+        JournalOverlayArt.slab(g, x + 1, y + 1, w - 2, h - 2, 4, surface);
         g.fill(x + 6, y + 4, x + 8, y + h - 4, JournalOverlayArt.mix(surface, accent, .54F));
         g.fill(x + 9, y + h - 4, x + w - 6, y + h - 3, JournalOverlayArt.mix(surface, accent, .2F));
     }

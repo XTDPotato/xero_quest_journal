@@ -90,7 +90,9 @@ public final class MailboxAnimationEditorScreen extends AnimationTimelineScreen 
         }
         sample.setX(cx - sample.getWidth() / 2);
         sample.setY(cy - sample.getHeight() / 2);
-        sample.previewMotion(transform);
+        if (event.equals("row_hover") && sample instanceof MailRowButton row)
+            row.previewBorder((float) transform.opacity());
+        else sample.previewMotion(transform);
         if (sample instanceof MailFavoriteButton star) star.previewEvent(event, progress);
         if (event.endsWith("_click")) sample.previewClick(progress);
         boolean hovered = event.equals("hover") || event.endsWith("_hover");

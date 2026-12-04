@@ -22,7 +22,7 @@ final class HalfScreenDialog {
 
     static void drawBody(GuiGraphics graphics, Font font, List<Component> paragraphs,
                          int centerX, int top, int width, int height, int color) {
-        float scale = 1.3F;
+        float scale = width < 225 ? 1.15F : 1.3F;
         List<List<FormattedCharSequence>> wrapped;
         int lineHeight;
         int gap;

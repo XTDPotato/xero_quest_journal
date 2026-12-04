@@ -520,6 +520,7 @@ abstract class AnimationTimelineScreen extends AnimatedQuestScreen {
     @Override public boolean mouseClicked(double x, double y, int button) {
         if (inputBlocked()) return true;
         if (button != 0 || hasChoicePopup()) return super.mouseClicked(x, y, button);
+        if (handleOutsidePress(x, y, button)) return true;
         if (x >= contentX() && x < previewRight() && y >= previewTop() && y < previewBottom()) {
             if (!commitFields()) return true;
             pausePreview();

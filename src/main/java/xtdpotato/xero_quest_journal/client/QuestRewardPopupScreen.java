@@ -330,10 +330,10 @@ public final class QuestRewardPopupScreen extends AnimatedQuestScreen {
 
     private void renderAnecdoteDetail(GuiGraphics g, int x, int y, int w, int h,
                                      int mouseX, int mouseY, float delta) {
-        JournalOverlayArt.panel(g, x, y, w, h, 0xFFF0E5CF);
+        JournalOverlayArt.panel(g, x, y, w, h);
         JournalOverlayArt.header(g, x, y, w, 28);
         g.drawString(font, font.plainSubstrByWidth(rewardName(selectedReward).getString(), w - 43),
-                x + 12, y + 10, 0xFFFFFFFF, false);
+                x + 12, y + 10, JournalOverlayArt.titleColor(), false);
         renderItemDetails(g, x, y, w, h, mouseX, mouseY);
         super.renderContents(g, mouseX, mouseY, delta);
     }
@@ -358,13 +358,13 @@ public final class QuestRewardPopupScreen extends AnimatedQuestScreen {
         g.pose().scale(1.5f, 1.5f, 1);
         centered(g, text("received"), 0, 0, JournalOverlayArt.titleColor());
         g.pose().popPose();
-        g.fill(left() + 12, y + 36, left() + w - 12, y + 37, 0x887E7668);
-        g.fill(left() + 12, y + panelHeight() - 30, left() + w - 12, y + panelHeight() - 29, 0x887E7668);
+        JournalOverlayArt.rail(g, left() + 12, y + 36, left() + w - 12);
+        JournalOverlayArt.rail(g, left() + 12, y + panelHeight() - 30, left() + w - 12);
         if (rewards.size() == 1) {
             centered(g, Component.literal(font.plainSubstrByWidth(
-                    rewardName(rewards.getFirst()).getString(), viewportWidth())), width / 2, y + 50, 0xFFF0EEE8);
+                    rewardName(rewards.getFirst()).getString(), viewportWidth())), width / 2, y + 50, JournalOverlayArt.TEXT);
         }
-        if (rewards.isEmpty()) centered(g, text("empty"), width / 2, y + 104, 0xFFABB8C3);
+        if (rewards.isEmpty()) centered(g, text("empty"), width / 2, y + 104, JournalOverlayArt.mutedText());
         float cardScale = CARD_WIDTH / (float) RewardCardRenderer.WIDTH;
         int renderedCardHeight = RewardCardRenderer.scaledHeight(cardScale);
         g.enableScissor(viewportLeft(), cardTop() - 1, viewportRight(), cardTop() + renderedCardHeight + 24);
@@ -379,16 +379,16 @@ public final class QuestRewardPopupScreen extends AnimatedQuestScreen {
             for (int line = 0; line < Math.min(2, lines.size()); line++) {
                 var label = lines.get(line);
                 g.drawString(font, label, cardX + (CARD_WIDTH - font.width(label)) / 2,
-                        cardY + renderedCardHeight + 3 + line * 9, 0xFFF0EEE8, false);
+                        cardY + renderedCardHeight + 3 + line * 9, JournalOverlayArt.TEXT, false);
             }
         }
         g.disableScissor();
         if (maxScroll() > 0) {
-            g.fill(viewportLeft(), trackY(), viewportRight(), trackY() + 3, 0x66424750);
+            g.fill(viewportLeft(), trackY(), viewportRight(), trackY() + 3, JournalOverlayArt.edgeColor());
             int thumbX = viewportLeft() + (int) ((viewportWidth() - thumbWidth()) * scroll / maxScroll());
-            g.fill(thumbX, trackY(), thumbX + thumbWidth(), trackY() + 3, 0xFFD9C99E);
+            g.fill(thumbX, trackY(), thumbX + thumbWidth(), trackY() + 3, JournalOverlayArt.accent());
         }
-        centered(g, text("popup_continue"), width / 2, y + panelHeight() - 15, 0xFFBCBCC0);
+        centered(g, text("popup_continue"), width / 2, y + panelHeight() - 15, JournalOverlayArt.mutedText());
     }
 
     private void centered(GuiGraphics graphics, Component text, int center, int y, int color) {
@@ -414,38 +414,38 @@ public final class QuestRewardPopupScreen extends AnimatedQuestScreen {
 
     private void renderItemDetails(GuiGraphics g, int x, int y, int w, int h, int mouseX, int mouseY) {
         ItemStack stack = inspectedStack;
-        boolean paper = anecdoteDetail();
-        int body = paper ? 0xFF534B48 : 0xFFE5EAF1;
-        if (paper) {
+        boolean showQuality = anecdoteDetail();
+        int body = JournalOverlayArt.TEXT;
+        if (showQuality) {
             String icon = QuestRewardsScreen.icon(selectedReward.type(), selectedReward.item());
             int[] palette = RewardCardRenderer.palette(icon, selectedReward.quality(), selectedReward.background());
-            g.fillGradient(x, y + 28, x + w, y + 86, palette[0], palette[1]);
+            g.fillGradient(x + 3, y + 29, x + w - 3, y + 86, palette[0], palette[1]);
             g.drawString(font, font.plainSubstrByWidth(Component.translatable(
                             "screen.xero_quest_journal.reward_type." + selectedReward.type()).getString(), w - 80),
                     x + 13, y + 38, 0xFFFFFFFF, false);
             int rank = RewardCardRenderer.rarity(icon, selectedReward.quality());
             for (int i = 0; i < rank; i++)
                 MailDecor.diamond(g, x + 16 + i * 8, y + 73, 3, 0xFFFFDE93);
-        } else g.fill(x, y + 28, x + w, y + 86, 0xFF343B47);
+        } else g.fill(x + 3, y + 29, x + w - 3, y + 86, JournalOverlayArt.headerColor());
         if (!stack.isEmpty()) {
             g.pose().pushPose();
             g.pose().translate(x + w - 52, y + 36, 0);
             g.pose().scale(2.5F, 2.5F, 1);
             g.renderItem(stack, 0, 0);
             g.pose().popPose();
-            if (!paper) {
+            if (!showQuality) {
                 int nameY = y + 38;
                 for (var line : font.split(stack.getHoverName(), w - 76)) {
                     if (nameY > y + 72) break;
-                    g.drawString(font, line, x + 13, nameY, 0xFFFFFFFF, false);
+                    g.drawString(font, line, x + 13, nameY, JournalOverlayArt.titleColor(), false);
                     nameY += font.lineHeight + 2;
                 }
             }
         } else {
             QuestIcons.render(g, QuestRewardsScreen.icon(selectedReward.type(), selectedReward.item()),
                     x + w - 52, y + 37, 36);
-            if (!paper) g.drawWordWrap(font, Component.translatable("screen.xero_quest_journal.reward_type."
-                    + selectedReward.type()), x + 13, y + 42, w - 76, 0xFFB8C7D9);
+            if (!showQuality) g.drawWordWrap(font, Component.translatable("screen.xero_quest_journal.reward_type."
+                    + selectedReward.type()), x + 13, y + 42, w - 76, body);
         }
         var viewport = detailViewport();
         g.enableScissor(viewport.left(), viewport.top(), viewport.right(), viewport.bottom());
@@ -458,7 +458,7 @@ public final class QuestRewardPopupScreen extends AnimatedQuestScreen {
             g.disableScissor();
             return;
         }
-        g.drawString(font, text("source"), x + 16, lineY + 3, paper ? 0xFF815A22 : 0xFFF5D99A, false);
+        g.drawString(font, text("source"), x + 16, lineY + 3, JournalOverlayArt.titleColor(), false);
         lineY += sourceGap();
         if (recipeOpenFailed) {
             for (var line : font.split(text("source_unavailable"), w - 32)) {
@@ -477,24 +477,26 @@ public final class QuestRewardPopupScreen extends AnimatedQuestScreen {
             }
             boolean hovered = viewport.contains(mouseX, mouseY) && mouseX >= x + 16
                     && mouseX < x + w - 16 && mouseY >= lineY && mouseY < lineY + rowHeight;
-            g.renderOutline(x + 16, lineY, w - 32, rowHeight,
-                    hovered ? ButtonStyle.FRAME_COLOR : 0xFF626C7B);
+            JournalOverlayArt.slab(g, x + 16, lineY, w - 32, rowHeight, 4,
+                    hovered ? JournalOverlayArt.accent() : JournalOverlayArt.edgeColor());
+            JournalOverlayArt.slab(g, x + 17, lineY + 1, w - 34, rowHeight - 2, 4,
+                    JournalOverlayArt.listSurface(false, hovered));
             for (int i = 0; i < lines.size(); i++) {
-                g.drawString(font, lines.get(i), x + 22, lineY + 4 + i * 11, paper ? body : 0xFFD4DAE3, false);
+                g.drawString(font, lines.get(i), x + 22, lineY + 4 + i * 11, body, false);
             }
             if (!row.questId().isEmpty()) g.drawString(font, "\u203a", x + w - 27,
                     lineY + (rowHeight - font.lineHeight) / 2, body, false);
             lineY += rowHeight + 4;
         }
         if (sources.isEmpty()) g.drawWordWrap(font, text("no_source"), x + 16, lineY + 5,
-                w - 32, paper ? body : 0xFFABB8C3);
+                w - 32, JournalOverlayArt.mutedText());
         g.disableScissor();
         int viewHeight = viewport.bottom() - viewport.top();
         if (detailContentHeight() > viewHeight) {
             int thumb = Math.max(12, viewHeight * viewHeight / detailContentHeight());
             int thumbY = viewport.top() + (viewHeight - thumb) * detailScroll / (detailContentHeight() - viewHeight);
-            g.fill(x + w - 7, viewport.top(), x + w - 4, viewport.bottom(), 0xFF20242C);
-            g.fill(x + w - 7, thumbY, x + w - 4, thumbY + thumb, ButtonStyle.FRAME_COLOR);
+            g.fill(x + w - 7, viewport.top(), x + w - 4, viewport.bottom(), JournalOverlayArt.headerColor());
+            g.fill(x + w - 7, thumbY, x + w - 4, thumbY + thumb, JournalOverlayArt.accent());
         }
     }
 

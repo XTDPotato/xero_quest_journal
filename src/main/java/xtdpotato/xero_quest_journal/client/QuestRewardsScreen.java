@@ -1051,7 +1051,7 @@ public final class QuestRewardsScreen extends AnimatedQuestScreen {
         g.disableScissor();
         if (maxScroll() > 0) {
             int track = viewportHeight();
-            g.fill(left + w + 3, ROWS_TOP, left + w + 6, ROWS_TOP + track, 0xFF39343E);
+            g.fill(left + w + 3, ROWS_TOP, left + w + 6, ROWS_TOP + track, JournalOverlayArt.edgeColor());
             g.fill(left + w + 3, thumbTop(), left + w + 6, thumbTop() + thumbHeight(), accent);
         }
         if (error != null) g.drawString(font, font.plainSubstrByWidth(text(error).getString(), w),
@@ -1065,23 +1065,22 @@ public final class QuestRewardsScreen extends AnimatedQuestScreen {
 
     @Override
     public void renderBackground(GuiGraphics g, int x, int y, float tick) {
-        backdrop(g, 0xF0211F25);
+        backdrop(g, JournalOverlayArt.panelColor());
         int left = left(), width = panelWidth();
         var viewport = rowsViewport();
-        int band = QuestConfigScreen.themeColor("header", 0xEC2D2A31);
+        int band = JournalOverlayArt.headerColor();
+        int edge = JournalOverlayArt.edgeColor();
         g.fill(0, 0, this.width, 33, band);
-        g.fill(0, 32, this.width, 33, 0xFF554B53);
+        g.fill(0, 32, this.width, 33, edge);
         g.fill(0, height - 39, this.width, height, band);
-        g.fill(0, height - 39, this.width, height - 38, 0xFF554B53);
-        g.fill(left, ROWS_TOP, left + width, viewport.bottom(),
-                QuestConfigScreen.themeColor("panel", 0xFF25232A));
+        g.fill(0, height - 39, this.width, height - 38, edge);
         if (!tableMode) {
             g.enableScissor(viewport.left(), viewport.top(), viewport.right(), viewport.bottom());
             for (int row = 0; row < rewards.size(); row++) {
                 if (!visibleRow(row)) continue;
                 int top = rowY(row), bottom = rowY(row + 1);
-                g.fill(left + 1, top, left + width - 1, bottom - 2, row == dragReward ? 0xFF443A40 : 0xFF2B282F);
-                g.fill(left + 1, bottom - 2, left + width - 1, bottom - 1, 0xFF554B53);
+                g.fill(left + 1, top, left + width - 1, bottom - 2, JournalOverlayArt.listSurface(row == dragReward, false));
+                g.fill(left + 1, bottom - 2, left + width - 1, bottom - 1, edge);
             }
             g.disableScissor();
         }
@@ -1108,12 +1107,11 @@ public final class QuestRewardsScreen extends AnimatedQuestScreen {
     }
 
     private void renderRewardDialog(GuiGraphics g, int mouseX, int mouseY, float delta) {
-        g.fill(dialogLeft(), dialogTop(), dialogLeft() + dialogWidth(), dialogTop() + dialogHeight(), 0xFF2C292F);
-        g.fill(dialogLeft(), dialogTop(), dialogLeft() + dialogWidth(), dialogTop() + 2, QuestConfigScreen.accent());
-        g.renderOutline(dialogLeft(), dialogTop(), dialogWidth(), dialogHeight(), 0xFF62555A);
+        JournalOverlayArt.panel(g, dialogLeft(), dialogTop(), dialogWidth(), dialogHeight());
+        JournalOverlayArt.header(g, dialogLeft(), dialogTop(), dialogWidth(), 26);
         g.drawString(font, text(editingReward == rewards.size() ? "add_rewards" : "rewards.edit_item"),
                 dialogLeft() + 18, dialogTop() + 14,
-                QuestConfigScreen.accent());
+                JournalOverlayArt.titleColor());
         dialogWidgets.forEach(widget -> widget.render(g, mouseX, mouseY, delta));
     }
 

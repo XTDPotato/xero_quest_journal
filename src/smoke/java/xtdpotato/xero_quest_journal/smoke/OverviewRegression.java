@@ -173,7 +173,7 @@ final class OverviewRegression {
                 moveCursor(game, rowLeft + rowWidth / 2F, rowTop + rowHeight / 2F);
             }
             case 14 -> {
-                require(lift(journey) > .95 && outline(journey).position() == 1, "Hover did not settle");
+                require(outline(journey).position() == 1, "Hover border did not settle");
                 require(journey.getX() == rowLeft && journey.getY() == rowTop
                         && journey.getWidth() == rowWidth && journey.getHeight() == rowHeight,
                         "Hover changed the logical row bounds");
@@ -183,15 +183,14 @@ final class OverviewRegression {
                 require(game.screen == screen && !screen.isClosing(), "Mouse press navigated before release");
             }
             case 15 -> {
-                require(lift(journey) < .02 && outline(journey).position() == 1,
-                        "Held row did not return to base size with its outline");
+                require(outline(journey).position() == 1, "Held row lost its outline");
                 capture(game, "overview-category-pressed");
                 moveCursor(game, 0, 0);
                 screen.mouseReleased(0, 0, 0);
                 require(game.screen == screen && !screen.isClosing(), "Release outside opened the category");
             }
             case 16 -> {
-                require(lift(journey) < .02 && outline(journey).position() == 0,
+                require(outline(journey).position() == 0,
                         "Exited row did not clear its hover state");
                 game.setLastInputType(InputType.KEYBOARD_TAB);
                 screen.setFocused(journey);
@@ -339,12 +338,6 @@ final class OverviewRegression {
         var method = button.getClass().getDeclaredMethod(name);
         method.setAccessible(true);
         return (int) method.invoke(button);
-    }
-    private static double lift(StyledButton button) throws Exception {
-        Object lift = field(button, "lift");
-        var position = lift.getClass().getDeclaredMethod("position");
-        position.setAccessible(true);
-        return (double) position.invoke(lift);
     }
     private static UiMotion outline(StyledButton button) throws Exception {
         return (UiMotion) field(button, "outline");

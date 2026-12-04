@@ -25,7 +25,6 @@ import java.util.concurrent.CompletableFuture;
 /** Mail drafts share the task reward editor; delivery remains server-authoritative. */
 public final class MailComposeScreen extends AnimatedQuestScreen {
     private static final int HEADER_HEIGHT = 38, FOOTER_HEIGHT = 36;
-    private static final int DIVIDER = 0xFF48454A, LABEL = 0xFFF1EDE5, MUTED = 0xFFC7C2CD;
     private static final String PRIMARY_CSS = """
             button { color: #241e21; background-color: #f2d29a; border-color: #ffe5b8; border-width: 1px; }
             button:hover { color: #241e21; background-color: #ffe5b8; border-color: #fff5e1; }
@@ -624,12 +623,13 @@ public final class MailComposeScreen extends AnimatedQuestScreen {
         int accent = QuestConfigScreen.accent();
         int header = QuestConfigScreen.themeColor("header", JOURNAL_HEADER);
         int left = layout.left(), sideX = layout.sideX(), right = layout.right();
-        backdrop(graphics, 0xFF252329);
+        int divider = JournalOverlayArt.edgeColor();
+        backdrop(graphics, JournalOverlayArt.panelColor());
         graphics.fill(0, 0, width, HEADER_HEIGHT, header);
-        graphics.fill(0, HEADER_HEIGHT - 1, width, HEADER_HEIGHT, DIVIDER);
+        graphics.fill(0, HEADER_HEIGHT - 1, width, HEADER_HEIGHT, divider);
         graphics.fill(0, layout.footer(), width, height, header);
-        graphics.fill(0, layout.footer(), width, layout.footer() + 1, DIVIDER);
-        graphics.fill(sideX - 12, 48, sideX - 11, layout.bodyBottom(), DIVIDER);
+        graphics.fill(0, layout.footer(), width, layout.footer() + 1, divider);
+        graphics.fill(sideX - 12, 48, sideX - 11, layout.bodyBottom(), divider);
         JournalNavButton.drawIcon(graphics, "mail", left, 11, 16, accent);
         var heading = editingMail != null ? text("edit_mail") : resendSource != null ? text("resend_mail") : title;
         int titleWidth = right - left - 64 - 2 * templateWidth(layout);
@@ -640,11 +640,11 @@ public final class MailComposeScreen extends AnimatedQuestScreen {
                 subject, "subject_label", icon, "icon_label", expiry, "compose.expiry").entrySet())
             fieldLabel(graphics, entry.getKey(), entry.getValue());
         fieldLabel(graphics, clock, "clock");
-        graphics.drawString(font, text("body_label"), body.getX(), body.getY() - 16, MUTED, false);
+        graphics.drawString(font, text("body_label"), body.getX(), body.getY() - 16, JournalOverlayArt.mutedText(), false);
         if (pending != null || feedback != null) {
             Component status = pending != null ? text("compose.waiting") : feedback;
             graphics.drawString(font, fit(status, right - left), left, layout.footer() - 15,
-                    invalidWidget == null ? LABEL : 0xFFFFB4A8, false);
+                    invalidWidget == null ? JournalOverlayArt.TEXT : 0xFFFFB4A8, false);
         }
         super.renderContents(graphics, x, y, delta);
         if (invalidWidget != null) {
@@ -664,7 +664,7 @@ public final class MailComposeScreen extends AnimatedQuestScreen {
             JournalOverlayArt.rail(graphics, dialog.left() + 12, dialog.top() + dialog.height() - 40,
                     dialogRight - 12);
             HalfScreenDialog.drawBody(graphics, font, List.of(text("save_draft_question")), width / 2,
-                    dialog.top() + 14, dialog.width() - 24, dialog.height() - 52, LABEL);
+                    dialog.top() + 14, dialog.width() - 24, dialog.height() - 52, JournalOverlayArt.TEXT);
             String[] keys = {"save_draft_yes", "save_draft_no", "cancel"};
             for (int i = 0; i < 3; i++) {
                 int bx = dialog.buttonX(i), by = dialog.buttonY(), part = dialog.buttonWidth();
@@ -681,7 +681,8 @@ public final class MailComposeScreen extends AnimatedQuestScreen {
     }
 
     private void fieldLabel(GuiGraphics graphics, AbstractWidget field, String key) {
-        graphics.drawString(font, fit(text(key), field.getWidth()), field.getX(), field.getY() - 12, MUTED, false);
+        graphics.drawString(font, fit(text(key), field.getWidth()), field.getX(), field.getY() - 12,
+                JournalOverlayArt.mutedText(), false);
     }
 
     private DraftDialog draftDialog() {

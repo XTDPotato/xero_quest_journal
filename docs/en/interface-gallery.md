@@ -86,6 +86,10 @@ Claim/delete rules preserve protected unclaimed attachments and favorites where 
 
 ![Mailbox](../images/mailbox-current-en-1920.png)
 
+The keepsake box and its deletion confirmation use the active journal theme. This native 1080p capture shows Forest at GUI scale 4.
+
+![Forest theme in the mail keepsake box](../images/neoforge-0.2.8/mail-reference-treasure-forest-scale4.png)
+
 The compose editor sets recipients, sender, subject, body, expiry and attachments.
 Send/save/export actions have different effects; inspect the action label before committing.
 

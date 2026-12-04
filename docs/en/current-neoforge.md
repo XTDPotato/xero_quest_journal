@@ -30,7 +30,7 @@ Open the popup timeline from Motion. The mailbox toolbar in edit mode and the se
 4. Drag a key horizontally in the main lane to retime it. Each clip has fixed start and end times and accepts up to 16 keys. Use the toolbar to add, remove, undo, redo or reset.
 5. Use play, pause and loop to check the animation. Editors opened from Settings apply their changes to the parent draft. Save the parent settings to commit them.
 
-Mail notice display time is separate from enter/exit duration. Existing mailbox style configuration is preserved.
+Mail notice display time is separate from enter/exit duration. The mail keepsake box, deletion confirmations, anecdote rewards and item details follow the theme selected under Appearance. Reward rarity, item icons and custom reward backgrounds retain their own colors.
 
 ## Quest Books and Guide Notes
 

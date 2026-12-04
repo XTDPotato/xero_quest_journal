@@ -58,11 +58,14 @@
 /xero_quest open settings [targets]
 /xero_quest open templates [targets]
 /xero_quest open task <id> [targets]
+/xero_quest open dialog <id> [keepOpenOnOutsideClick] [targets]
 ```
 
 不填写目标时打开自己的界面，不要求管理员。填写目标时要求权限 2。
 `task` 要求任务存在。打开作者界面不等于取得修改权限，服务器仍校验具体编辑请求。
 个人设置不应因为没有开启作者模式而无法进入；服务器分页和作者主题操作仍有限制。
+
+`open dialog` 以弹窗打开任务详情。省略 `keepOpenOnOutsideClick` 或传 `false` 时，点击遮罩会淡出并关闭。传 `true` 时，仍可按 Esc 或右上角关闭按钮。指定玩家时必须先填写这个布尔值，并且需要权限 2。
 
 任务完成消息会在下一行显示金色 `[打开任务]`，点击执行
 `/xero_quest open task <该任务ID>`，普通玩家可以打开自己的任务。
@@ -72,6 +75,8 @@
 
 ```text
 /xero_quest open task welcome
+/xero_quest open dialog example_intro
+/xero_quest open dialog example_intro true @s
 /xero_quest open anecdotes
 /xero_quest open mailbox @a
 /xero_quest open settings @s
