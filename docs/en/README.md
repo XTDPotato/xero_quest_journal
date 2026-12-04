@@ -2,7 +2,7 @@
 
 [简体中文](../README.md) | **English** · [Project home](../../README.en.md)
 
-For Minecraft 1.21.1 NeoForge `0.2.8-neoforge.1`, start with the [update guide](current-neoforge.md) and [new 1080p gallery](../current-gallery.md). The following links include shared `0.2.7` references and detailed configuration topics.
+For Minecraft 1.21.1 NeoForge `0.3.0`, see the [update guide](current-neoforge.md) and the [Chinese 1080p gallery](../current-gallery.md). The links below include shared `0.2.7` references and detailed configuration topics.
 
 ## Start Here
 
@@ -11,7 +11,7 @@ For Minecraft 1.21.1 NeoForge `0.2.8-neoforge.1`, start with the [update guide](
 | Pick a loader, Java version and JAR | [Compatibility and verification](testing-and-compatibility.md) |
 | First-time player or author workflow | [User guide](guide.md) |
 | Find a control by its appearance | [English 1080p interface gallery](interface-gallery.md) |
-| Review prerelease changes and verification | [0.2.8-neoforge.1 notes](../releases/0.2.8-neoforge.1.md) |
+| Review the current release | [0.3.0 notes (Chinese)](../releases/0.3.0.md) |
 | Review stable multi-loader verification | [0.2.7 verification](../release-verification-0.2.7.md) |
 | Position notices and avoid minimaps | [Notification settings and HUD notices](interface-gallery.md#settings-and-animation) |
 | Look up syntax and permissions | [All commands](commands.md) |

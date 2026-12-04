@@ -346,6 +346,11 @@ public final class QuestRuntime {
         boolean focusMode = !QuestFocus.group(player).isBlank();
         boolean wasTracked = data.tracked(player.getUUID()).contains(quest.id());
         if (!data.complete(player.getUUID(), quest, rewards)) return false;
+        AdventureProfiles.get(player.server).refresh(player, false);
+        if (QuestRankData.get(player.server).record(player.getUUID(), player.getGameProfile().getName(),
+                xtdpotato.xero_quest_journal.core.io.QuestBooks.activeId(), quest.progressKey()))
+            xtdpotato.xero_quest_journal.core.network.QuestRankNetwork.changed(player.server);
+        shareTeamCompletion(data, player, quest);
         AnecdoteRuntime.completeGeneratedQuest(player, quest.id());
         data.removeTracked(player.getUUID(), quest.id());
         applyCompletionActions(player, quest.triggers());
@@ -356,6 +361,18 @@ public final class QuestRuntime {
         }
         player.sendSystemMessage(completionMessage(quest, player.registryAccess()));
         return true;
+    }
+
+    private static void shareTeamCompletion(QuestProgressData data, ServerPlayer author, QuestDefinition quest) {
+        for (var id : QuestTeamMembers.of(author)) {
+            if (id.equals(author.getUUID())) continue;
+            // Shared progress unlocks successors without granting the author's rewards or firing their actions.
+            if (data.complete(id, quest, List.of())) {
+                data.removeTracked(id, quest.id());
+                var teammate = author.server.getPlayerList().getPlayer(id);
+                if (teammate != null) AdventureProfiles.get(author.server).refresh(teammate, false);
+            }
+        }
     }
 
     public static Component completionMessage(QuestDefinition quest, net.minecraft.core.HolderLookup.Provider registries) {
@@ -407,12 +424,19 @@ public final class QuestRuntime {
         }
     }
     public static boolean unlocked(QuestProgressData data, ServerPlayer player, QuestDefinition quest) {
-        return baseUnlocked(data, player, quest) && QuestDaily.available(data, player.getUUID(), quest);
+        return unlocked(data, player.getUUID(), quest);
+    }
+
+    public static boolean unlocked(QuestProgressData data, UUID player, QuestDefinition quest) {
+        return baseUnlocked(data, player, quest) && QuestDaily.available(data, player, quest);
     }
 
     /** Prerequisite/lock state without the daily-commission roll. */
     static boolean baseUnlocked(QuestProgressData data, ServerPlayer player, QuestDefinition quest) {
-        UUID id = player.getUUID();
+        return baseUnlocked(data, player.getUUID(), quest);
+    }
+
+    private static boolean baseUnlocked(QuestProgressData data, UUID id, QuestDefinition quest) {
         String groupId = QuestRepository.groupOf(quest.id());
         if (!groupId.isBlank()) {
             var group = QuestRepository.groups().stream().filter(value -> value.id().equals(groupId)).findFirst().orElse(null);

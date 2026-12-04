@@ -19,11 +19,13 @@ public final class XeroQuestJournalNeoForge {
         PlatformServices.install(new NeoForgePlatform());
         xtdpotato.xero_quest_journal.core.runtime.QuestSceneBlocks.register(modBus);
         QuestBooks.enable();
+        QuestRankSelector.register();
         QuestConfig.ensureDefaults();
         QuestRepository.reload();
         modBus.addListener(QuestNetwork::register);
         NeoForge.EVENT_BUS.addListener(this::registerCommands);
         NeoForge.EVENT_BUS.addListener(this::startQuestBook);
+        NeoForge.EVENT_BUS.addListener(this::profileDisplayName);
     }
 
     private void registerCommands(RegisterCommandsEvent event) {
@@ -32,5 +34,13 @@ public final class XeroQuestJournalNeoForge {
 
     private void startQuestBook(ServerStartedEvent event) {
         QuestBooks.worldStarted(event.getServer());
+    }
+
+    private void profileDisplayName(net.neoforged.neoforge.event.entity.player.PlayerEvent.NameFormat event) {
+        if (!(event.getEntity() instanceof net.minecraft.server.level.ServerPlayer player)) return;
+        String nickname = xtdpotato.xero_quest_journal.core.runtime.AdventureProfiles.get(player.server)
+                .nickname(player.getUUID());
+        if (!nickname.isBlank()) event.setDisplayname(net.minecraft.network.chat.Component.literal(nickname)
+                .withStyle(net.minecraft.ChatFormatting.GREEN));
     }
 }

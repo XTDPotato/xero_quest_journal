@@ -7,6 +7,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import xtdpotato.xero_quest_journal.platform.PlatformServices;
 import xtdpotato.xero_quest_journal.XeroQuestJournal;
+import xtdpotato.xero_quest_journal.client.media.MediaDecoders;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -148,6 +149,10 @@ public final class QuestMediaPickerScreen extends AnimatedQuestScreen {
         Path path = selected;
         if (importing || path == null || !entries.contains(path)
                 || !Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) return;
+        if (QuestMediaPicker.needsFfmpeg(path, video) && !MediaDecoders.ffmpegAvailable()) {
+            FfmpegSetupScreen.open(this, this::importSelected);
+            return;
+        }
         importing = true;
         init();
         Thread.ofVirtual().name("xero-media-import").start(() -> {

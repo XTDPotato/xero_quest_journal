@@ -1,0 +1,10 @@
+modLoader="lowcodefml"
+loaderVersion="[4,)"
+license="MPL-2.0 AND MIT"
+
+[[mods]]
+modId="xero_quest_journal_libraries"
+version="${version}"
+displayName="Xero Quest Journal Libraries"
+authors="xtdpotato"
+description="Rhino scripting and Jsoup document parsing for Xero Quest Journal."

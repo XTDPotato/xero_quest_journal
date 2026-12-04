@@ -34,7 +34,9 @@ final class ToolIconRenderer {
     /** Light glyph for dark toolbars; disabled tools are dimmed. */
     static void darkIcon(GuiGraphics g, String icon, int x, int y, int width, int height, float alpha, boolean active) {
         int size = Math.min(24, Math.min(width, height));
-        int inset = Math.max(3, size / 4), glyph = Math.max(1, size - inset * 2);
+        int inset = Math.max(3, size / 4);
+        int glyph = icon != null && icon.startsWith("photo_") ? Math.min(size, PhotoIcons.SIZE)
+                : Math.max(1, size - inset * 2);
         JournalNavButton.drawIcon(g, icon, x + (width - glyph) / 2, y + (height - glyph) / 2,
                 glyph, Math.clamp(Math.round(alpha * 255), 0, 255) << 24 | (active ? 0xE8E8EC : 0x6E6E76));
     }

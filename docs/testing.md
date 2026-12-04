@@ -27,9 +27,8 @@ Linux/macOS 可把 `.\gradlew.bat` 换为 `./gradlew`。不同系统的 GUI、�
 | `compileJava` | 核心源码编译 |
 | `compileSmokeJava` | 客户端回归源码编译 |
 | `build` | 核心编译、打包及 `check` |
-| `verifyModSize` | 核心 JAR 不超过 5,000,000 字节 |
-| `verifyMediaPackaging` | 核心不混入可选原生媒体库、检查拆包问题 |
-| `verifyMediaAddonPackaging` | 可选媒体包平台资源与包装检查 |
+| `verifyModSize` | NeoForge 1.21.1 主模组和运行库各不超过 3,000,000 字节 |
+| `verifyMediaPackaging` | 检查原生媒体库、重复 Java 包和 GUI 贴图尺寸 |
 
 **`build` 不会自动运行客户端 smoke 回归。** 项目当前没有把普通 JUnit `test` 的空结果当作功能验证。
 

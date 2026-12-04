@@ -226,7 +226,7 @@ public final class AnecdoteRewardsScreen extends AnimatedQuestScreen {
         float clear = stamps.clear(now);
         g.setColor(1, 1, 1, .4F);
         image(g, "exploration_imprint", WATERMARK_X, WATERMARK_Y,
-                WATERMARK_WIDTH, WATERMARK_HEIGHT, 790, 505);
+                WATERMARK_WIDTH, WATERMARK_HEIGHT, 64, 40);
         g.setColor(1, 1, 1, 1);
         for (int i = 0; i < 10; i++) {
             int x = 57 + (i % 4) * 122, y = 100 + (i / 4) * 137;
@@ -236,7 +236,7 @@ public final class AnecdoteRewardsScreen extends AnimatedQuestScreen {
             g.pose().scale(clearScale, clearScale, 1);
             g.pose().translate(-48, -48, 0);
             g.setColor(1, 1, 1, 1 - clear);
-            image(g, "sticker_empty", 0, 0, 96, 96, 192, 192);
+            image(g, "sticker_empty", 0, 0, 96, 96, 48, 48);
             g.setColor(1, 1, 1, 1);
             int index = pageStart + i;
             boolean occupied = index < stamps.displayed() || index == stamps.entering();

@@ -19,7 +19,7 @@ final class QuestSettingsDraft {
                     "itemPickupToastYPercent", "itemPickupToastScalePercent", "itemPickupToastTextScalePercent",
                     "minimapAvoidWidthPercent", "minimapAvoidHeightPercent", "minimapAvoidXPercent",
                     "minimapAvoidYPercent", "hudAutoAvoidMinimap", "minimapCorner",
-                    "guideNotificationSound", "mailNotificationSound"),
+                    "guideNotificationSound", "mailNotificationSound", "timeTickSound", "timeTickVolume"),
             "appearance", List.of("journalPalette", "journeyTabUnderlineHeight", "trackingMarkerScalePercent", "legendaryBackground",
                     "legendaryBackgroundType", "legendaryBackgroundMode", "legendaryBackgroundScale",
                     "legendaryBackgroundOffsetX", "legendaryBackgroundOffsetY", "legendaryBackgroundMusic"),
@@ -27,7 +27,8 @@ final class QuestSettingsDraft {
                     "questContextMenuXPercent", "questContextMenuYPercent"),
             "tools", List.of("collapsedJournalGroups"));
     static final List<KeyMapping> KEYS = List.of(QuestKeyMappings.OPEN, QuestKeyMappings.OPEN_MAILBOX,
-            QuestKeyMappings.OPEN_NEW_MAIL, QuestKeyMappings.TRACK_TASK, QuestKeyMappings.DISMISS_NEW_TASK);
+            QuestKeyMappings.OPEN_NEW_MAIL, QuestKeyMappings.TRACK_TASK, QuestKeyMappings.DISMISS_NEW_TASK,
+            QuestKeyMappings.OPEN_CHAT);
     static final List<String> REI = List.of("task", "mail");
 
     private JsonObject original = ClientPreferences.snapshot(ClientPreferences.get());

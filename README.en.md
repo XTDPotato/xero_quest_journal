@@ -5,16 +5,16 @@
 A native Minecraft quest journal with visual authoring, chapter timelines, rewards,
 mail, anecdote records, and reusable structure previews.
 
-**New prerelease `0.2.8-neoforge.1`** targets Minecraft 1.21.1 NeoForge on Java 21.
+**Version `0.3.0`** targets Minecraft 1.21.1 NeoForge on Java 21 and was tested with NeoForge 21.1.268. Install both the core and libraries JAR from the release.
 Press `J` for the quest journal and `F8` for mail. The update guide covers quest books, Guide Notes, settings and animation timelines.
 
-[Download the prerelease](https://github.com/XTDPotato/xero_quest_journal/releases/tag/v0.2.8-neoforge.1) · [Update guide](docs/en/current-neoforge.md) · [New 1920×1080 gallery](docs/current-gallery.md)
+[Download 0.3.0](https://github.com/XTDPotato/xero_quest_journal/releases/tag/v0.3.0) · [Update guide](docs/en/current-neoforge.md) · [Chinese 1920×1080 gallery](docs/current-gallery.md)
 
 The multi-loader release history and earlier screenshots below describe `0.2.7`.
 
-![New quest overview and Guide Notes entry, native 1920×1080](docs/images/neoforge-0.2.8/guide-notes-overview-1080.png)
+![Quest journal in 0.3.0](docs/images/neoforge-0.3.0/journal-current-zh-1920.png)
 
-## Stable Downloads And Compatibility
+## Historical Multi-Loader Downloads
 
 Choose the JAR that matches both your Minecraft version and loader.
 

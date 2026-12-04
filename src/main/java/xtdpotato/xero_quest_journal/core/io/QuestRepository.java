@@ -127,12 +127,7 @@ public final class QuestRepository {
             scan.problems().forEach(problem -> XeroQuestJournal.LOGGER.warn("Quest definition error: {}", problem));
             return false; // Broken reloads do not replace a previously valid snapshot.
         }
-        List<QuestDefinition> nextQuests = new ArrayList<>(scan.quests());
-        if (nextQuests.isEmpty() && QuestBooks.activeId().equals(QuestBooks.DEFAULT)) {
-            nextQuests.add(new QuestDefinition("example_intro", "example_intro", "", "normal", "",
-                    true, false, 0, null, "quest.xero_quest_journal.welcome",
-                    "quest.xero_quest_journal.welcome_description", ""));
-        }
+        List<QuestDefinition> nextQuests = scan.quests();
         QuestVariableStore.setTasks(nextQuests);
         journalOrder = scan.journalOrder();
         quests = List.copyOf(nextQuests);

@@ -16,6 +16,9 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.minecraft.server.level.ServerLevel;
 import java.util.*;
 import xtdpotato.xero_quest_journal.XeroQuestJournal;
+import xtdpotato.xero_quest_journal.core.network.QuestRankNetwork;
+import xtdpotato.xero_quest_journal.core.network.QuestModTransfer;
+import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 
 @EventBusSubscriber(modid = XeroQuestJournal.MOD_ID)
 public final class QuestGraphEvents {
@@ -24,15 +27,25 @@ public final class QuestGraphEvents {
     private QuestGraphEvents() {}
     @SubscribeEvent public static void serverTick(ServerTickEvent.Post event) {
         QuestEventGraphs.tick(event.getServer());
+        QuestRankNetwork.tick(event.getServer());
+        QuestModTransfer.tick(event.getServer());
+    }
+    @SubscribeEvent public static void serverStopping(ServerStoppingEvent event) {
+        QuestModTransfer.stopped(event.getServer());
     }
     @SubscribeEvent public static void jump(LivingEvent.LivingJumpEvent e) {
         if (e.getEntity() instanceof ServerPlayer p) QuestEventGraphs.fire(p, "jump", "");
     }
     @SubscribeEvent public static void join(PlayerEvent.PlayerLoggedInEvent e) {
         if (e.getEntity() instanceof ServerPlayer p) {
+            QuestProgressData.global(p.server).rememberPlayer(p.getUUID(), p.getGameProfile().getName());
+            QuestRankData.get(p.server).remember(p.getUUID(), p.getGameProfile().getName());
+            QuestRankNetwork.changed(p.server);
             QuestInventoryAcquisition.start(p);
             xtdpotato.xero_quest_journal.core.network.NotificationSoundNetwork.send(p);
             xtdpotato.xero_quest_journal.core.network.QuestBookNetwork.joined(p);
+            xtdpotato.xero_quest_journal.core.network.QuestChatNetwork.joined(p);
+            QuestModTransfer.joined(p);
             QuestEventGraphs.fire(p, "join", "");
         }
     }
@@ -40,6 +53,8 @@ public final class QuestGraphEvents {
         if (e.getEntity() instanceof ServerPlayer p) {
             QuestInventoryAcquisition.stop(p);
             QuestEventGraphs.fire(p, "leave", "");
+            QuestRankNetwork.left(p);
+            QuestModTransfer.left(p);
         }
     }
     @SubscribeEvent public static void dimension(PlayerEvent.PlayerChangedDimensionEvent e) {

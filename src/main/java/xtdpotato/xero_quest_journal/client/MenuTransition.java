@@ -12,9 +12,10 @@ final class MenuTransition implements AutoCloseable {
     private AnimatedQuestScreen.Viewport lastBounds;
     private int surfaceWidth, surfaceHeight;
     private int scrim;
+    private boolean fadeOnly;
 
     void render(GuiGraphics graphics, int width, int height, Object key,
-                AnimatedQuestScreen.Viewport bounds, int scrimColor, Runnable draw) {
+                AnimatedQuestScreen.Viewport bounds, int scrimColor, boolean fadeOnly, Runnable draw) {
         long now = System.nanoTime();
         var preferences = ClientPreferences.get();
         int duration = AnimatedQuestScreen.popupAnimationMillis();
@@ -29,6 +30,7 @@ final class MenuTransition implements AutoCloseable {
             surfaceWidth = width;
             surfaceHeight = height;
             scrim = scrimColor;
+            this.fadeOnly = fadeOnly;
             compositor.capture(graphics, draw);
         }
         if (motion.position() == 0) {
@@ -41,6 +43,7 @@ final class MenuTransition implements AutoCloseable {
             return;
         }
         var transform = motion.position() >= 1 ? MailboxMotion.IDENTITY
+                : this.fadeOnly ? new PopupAnimationProfile.Transform(1, 0, 0, 0, motion.eased())
                 : preferences.popupAnimation.sample(motion.position());
         if ((scrim >>> 24) != 0) {
             graphics.flush();

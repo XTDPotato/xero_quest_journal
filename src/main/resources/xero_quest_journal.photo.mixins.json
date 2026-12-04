@@ -1,0 +1,8 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "xtdpotato.xero_quest_journal.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": ["PhotoCameraMixin", "PhotoModelMixin", "ChatEmoteFontMixin"],
+  "injectors": { "defaultRequire": 1 }
+}

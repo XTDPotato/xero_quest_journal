@@ -132,7 +132,7 @@ public final class QuestConfigScreen extends AnimatedQuestScreen {
             case "motion" -> canAuthor() ? 4 : 3;
             case "notifications" -> 4;
             case "appearance" -> 6;
-            case "tools" -> QuestReiShortcuts.available() ? 4 : 3;
+            case "tools" -> QuestReiShortcuts.available() ? 7 : 6;
             case "tasks" -> 4 + (draft.local.fixedQuestContextMenuPosition ? 2 : 0);
             default -> 2;
         };
@@ -163,6 +163,15 @@ public final class QuestConfigScreen extends AnimatedQuestScreen {
             case "notifications" -> {
                 notificationSound(true, config.guideNotificationSound, value -> config.guideNotificationSound = value);
                 notificationSound(false, config.mailNotificationSound, value -> config.mailNotificationSound = value);
+                var timeSound = row("time_tick_sound");
+                body(new StyledChoiceButton<>(timeSound.x(), timeSound.y(), timeSound.width(), 24,
+                        text("time_tick_sound"), List.of("click", "note", "off"), config.timeTickSound,
+                        value -> text("time_tick_sound." + value), value -> {
+                            config.timeTickSound = value;
+                            saveLocal();
+                        }, styles, "time-tick-sound"));
+                number("time_tick_volume", config.timeTickVolume, 5, 0, 100,
+                        value -> config.timeTickVolume = value, "time-tick-volume");
                 number("task_toast_icon_scale_label", config.taskToastIconScalePercent, 5, 10, 200,
                         value -> config.taskToastIconScalePercent = value, "task-toast-icon-scale");
                 toggle("hud_auto_avoid_minimap", config.hudAutoAvoidMinimap,
@@ -240,6 +249,10 @@ public final class QuestConfigScreen extends AnimatedQuestScreen {
                 action("keys", "keys", () -> minecraft.setScreen(new QuestSettingsKeysScreen(this)));
                 action("script_guide", "script-guide", () -> minecraft.setScreen(new ScriptGuideScreen(this, null)));
                 action("folder", "folder", () -> Util.getPlatform().openFile(QuestConfig.root().toFile()));
+                action("ffmpeg", "ffmpeg-settings", () ->
+                        FfmpegSetupScreen.open(this, ClientMediaManager::retryMissingFfmpeg));
+                action("quest_lang", "quest-lang-editor", () -> minecraft.setScreen(new QuestLanguageScreen(this)))
+                        .active = ClientQuestLanguage.supported(minecraft);
                 action("collapsed_reset", "collapsed-reset", () -> {
                     config.collapsedJournalGroups = List.of();
                     saveLocal();

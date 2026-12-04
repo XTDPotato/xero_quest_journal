@@ -9,7 +9,6 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.UUID;
 
 public final class QuestConfig {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
@@ -37,7 +36,8 @@ public final class QuestConfig {
             Files.createDirectories(ROOT.resolve("cache"));
             QuestTemplateStore.ensureDefaults();
             QuestTypeStore.ensureDefaults();
-            ensureStarterDefinitions();
+            xtdpotato.xero_quest_journal.core.io.QuestLanguages.initialize();
+            retireStarter();
             if (!Files.exists(CONFIG)) {
                 var defaults = new Defaults();
                 Files.writeString(CONFIG, GSON.toJson(defaults), StandardCharsets.UTF_8);
@@ -48,49 +48,48 @@ public final class QuestConfig {
         }
     }
 
-    private static void ensureStarterDefinitions() throws IOException {
+    private static void retireStarter() throws IOException {
         Path marker = ROOT.resolve("runtime/definitions_initialized");
-        if (Files.exists(marker)) return;
-        Path groups = xtdpotato.xero_quest_journal.core.io.QuestBooks.groups();
-        try (var entries = Files.walk(groups)) {
-            if (entries.anyMatch(path -> Files.isRegularFile(path)
-                    && !path.getFileName().toString().endsWith(".tmp"))) {
-                AtomicFiles.write(marker, "existing\n", false);
-                return;
-            }
+        if (!Files.isRegularFile(marker) || !Files.readString(marker).strip().equals("starter")) return;
+        Path group = xtdpotato.xero_quest_journal.core.io.QuestBooks.groups().resolve("01_main");
+        if (!Files.isDirectory(group, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return;
+        try (var entries = Files.list(group)) {
+            if (entries.count() != 3) return;
         }
-        Path group = groups.resolve("01_main");
-        Files.createDirectories(group);
-        String groupUid = UUID.randomUUID().toString();
-        String chapterUid = UUID.randomUUID().toString();
-        String taskUid = UUID.randomUUID().toString();
-        AtomicFiles.write(group.resolve("group_manifest.json"), """
+        if (!matchesStarter(group.resolve("group_manifest.json"), """
                 {
                   "id": "main",
-                  "uid": "%s",
+                  "uid": "@uid@",
                   "name": "Main",
                   "description": "",
                   "type": "active"
                 }
-                """.formatted(groupUid), false);
-        AtomicFiles.write(group.resolve("intro.chapter.json"), """
+                """) || !matchesStarter(group.resolve("intro.chapter.json"), """
                 {
                   "id": "intro",
-                  "uid": "%s",
+                  "uid": "@uid@",
                   "name": "Introduction",
                   "description": "",
                   "group": "main",
                   "quests": ["example_intro"]
                 }
-                """.formatted(chapterUid), false);
-        AtomicFiles.write(group.resolve("quest_example_intro.html"), """
-                <quest id="example_intro" uid="%s" name="Welcome" type="normal"
+                """) || !matchesStarter(group.resolve("quest_example_intro.html"), """
+                <quest id="example_intro" uid="@uid@" name="Welcome" type="normal"
                        title-key="quest.xero_quest_journal.welcome"
                        description-key="quest.xero_quest_journal.welcome_description">
                     <content><p>Welcome to Xero Quest Journal.</p></content>
                 </quest>
-                """.formatted(taskUid), false);
-        AtomicFiles.write(marker, "starter\n", false);
+                """)) return;
+        Path backup = Files.createTempDirectory(ROOT.resolve("history"), "retired-starter-");
+        Files.move(group, backup.resolve(group.getFileName()));
+        AtomicFiles.write(marker, "retired\n", true);
+    }
+
+    private static boolean matchesStarter(Path path, String expected) throws IOException {
+        if (!Files.isRegularFile(path, java.nio.file.LinkOption.NOFOLLOW_LINKS) || Files.size(path) > 4096) return false;
+        String source = Files.readString(path).replace("\r\n", "\n").strip()
+                .replaceFirst("(?<=\")([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?=\")", "@uid@");
+        return source.equals(expected.strip());
     }
 
     public static boolean reload() {

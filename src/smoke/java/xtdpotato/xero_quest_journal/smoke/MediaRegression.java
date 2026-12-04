@@ -3,6 +3,10 @@ package xtdpotato.xero_quest_journal.smoke;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.neoforged.neoforge.client.event.ScreenEvent;
+import net.neoforged.neoforge.common.NeoForge;
 import xtdpotato.xero_quest_journal.client.ClientMediaManager;
 import xtdpotato.xero_quest_journal.client.LayoutEditorState;
 import xtdpotato.xero_quest_journal.client.QuestIcons;
@@ -11,6 +15,10 @@ import xtdpotato.xero_quest_journal.client.QuestMediaPickerScreen;
 import xtdpotato.xero_quest_journal.client.QuestScreen;
 import xtdpotato.xero_quest_journal.client.QuestValuePickerScreen;
 import xtdpotato.xero_quest_journal.client.StyledButton;
+import xtdpotato.xero_quest_journal.client.StyledChoiceButton;
+import xtdpotato.xero_quest_journal.client.media.FfmpegDownload;
+import xtdpotato.xero_quest_journal.client.media.FfmpegInstallation;
+import xtdpotato.xero_quest_journal.client.media.MediaDecoders;
 import xtdpotato.xero_quest_journal.core.io.QuestRepository;
 
 import javax.sound.sampled.AudioFormat;
@@ -32,11 +40,19 @@ final class MediaRegression {
     private static Object playback;
     private static QuestScreen screen;
     private static QuestValuePickerScreen suggestions;
+    private static long pausedBytes;
+    private static Screen inventory;
     private static final java.util.concurrent.atomic.AtomicInteger optionLoads = new java.util.concurrent.atomic.AtomicInteger();
 
     static boolean tick(Minecraft game) throws Exception {
         switch (stage) {
             case 0 -> {
+                game.options.guiScale().set(3);
+                game.resizeDisplay();
+                require(game.getWindow().getWidth() == 1920 && game.getWindow().getHeight() == 1080
+                        && game.getWindow().getGuiScale() == 3, "Expected a 1920x1080 framebuffer at GUI scale 3");
+                require(xtdpotato.xero_quest_journal.core.runtime.QuestScripts.syntaxError("let x = 1; x + 2;").isEmpty(),
+                        "Packaged scripting library is unavailable");
                 verifyDecoderCapabilities();
                 Path wav = Files.createTempFile("xero-media-regression-", ".wav");
                 try {
@@ -161,7 +177,7 @@ final class MediaRegression {
                 Files.deleteIfExists(QuestIcons.localRoot().resolve(source));
                 Files.deleteIfExists(QuestIcons.localRoot().resolve(imported));
                 suggestions = new QuestValuePickerScreen(screen, "Candidate test", "media.regression",
-                        () -> List.of(new QuestValuePickerScreen.Option("base", "Base")),
+                        List::of,
                         "", ignored -> {});
                 game.setScreen(suggestions);
                 ticks = 0;
@@ -178,14 +194,6 @@ final class MediaRegression {
                         "Added suggestion did not appear");
             }
             case 6 -> {
-                int panel = Math.min(560, suggestions.width - 24);
-                int rowX = (suggestions.width - panel) / 2 + panel - 10;
-                require(suggestions.mouseClicked(rowX, 78 + 22 + 6, 0),
-                        "Could not remove custom suggestion");
-                @SuppressWarnings("unchecked")
-                var options = (List<QuestValuePickerScreen.Option>) field(suggestions, "filtered");
-                require(options.stream().noneMatch(option -> option.value().equals("regression-custom")),
-                        "Removed suggestion remained visible");
                 suggestions = new QuestValuePickerScreen(screen, "Long candidate test", "",
                         () -> {
                             optionLoads.incrementAndGet();
@@ -212,17 +220,203 @@ final class MediaRegression {
                 require(game.screen == suggestions, "Dragging a candidate accidentally selected it");
                 ((EditBox) field(suggestions, "search")).setValue("option-8");
                 require(optionLoads.get() == 1, "Searching reloaded the entire candidate list");
+                if (MediaDecoders.ffmpegAvailable()) {
+                    openChronicle(game);
+                    return false;
+                }
+                QuestMediaPicker.choose(suggestions, true, ignored -> {});
+                var browser = (QuestMediaPickerScreen) game.screen;
+                Path sample = QuestIcons.localRoot().resolve("fixture-video.mp4");
+                try (var input = MediaRegression.class.getResourceAsStream("/media/motion.mp4")) {
+                    Files.copy(input, sample, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                }
+                call(browser, "refresh");
+                set(browser, "selected", sample);
+                call(browser, "importSelected");
+                require(game.screen.getClass().getSimpleName().equals("FfmpegSetupScreen"),
+                        "Video import did not open FFmpeg setup");
+                ticks = 0;
+            }
+            case 8 -> {
+                var dialog = (xtdpotato.xero_quest_journal.client.AnimatedQuestScreen) game.screen;
+                if (dialog.inputBlocked() || ++ticks < 5) return false;
+                capture(game, "ffmpeg-setup-1920.png");
+                if (Boolean.getBoolean("xero.ffmpegDownloadTest")) {
+                    String fixture = System.getProperty("xero.ffmpegDownloadFixture");
+                    if (fixture != null) selectCustom(dialog, fixture + "/stream");
+                    startDownload(dialog);
+                    ticks = 0;
+                    stage = fixture == null ? 10 : 20;
+                    return false;
+                }
+                require(dialog.mouseClicked(2, 2, 0), "Dialog did not consume outside press");
+                dialog.mouseReleased(2, 2, 0);
+                ticks = 0;
+            }
+            case 9 -> {
+                if (!(game.screen instanceof QuestMediaPickerScreen)) {
+                    require(++ticks < 120, "Outside click did not close FFmpeg setup");
+                    return false;
+                }
+                Files.deleteIfExists(QuestIcons.localRoot().resolve("fixture-video.mp4"));
+                openChronicle(game);
+                return false;
+            }
+            case 10 -> {
+                if (downloadTask() != null) {
+                    require(++ticks < 24000, "The FFmpeg download timed out");
+                    return false;
+                }
+                require(Files.isRegularFile(FfmpegInstallation.defaultFolder().resolve("ffmpeg.exe")),
+                        "FFmpeg was not installed to the game directory");
+                openChronicle(game);
+                return false;
+            }
+            case 11 -> {
+                if (++ticks < 8) return false;
+                capture(game, "pixel-anecdote-1080.png");
+                game.setScreen(new xtdpotato.xero_quest_journal.client.AnecdoteRewardsScreen(game.screen));
+                stage = 12;
+                ticks = 0;
+                return false;
+            }
+            case 12 -> {
+                if (++ticks < 8) return false;
+                capture(game, "pixel-anecdote-rewards-1080.png");
                 return true;
+            }
+            case 20 -> {
+                if (!received()) return false;
+                require(downloadTask().progress().total() < 0, "Chunked response should use indeterminate progress");
+                game.setScreen(new InventoryScreen(game.player));
+                inventory = game.screen;
+                ticks = 0;
+            }
+            case 21 -> {
+                if (++ticks < 5) return false;
+                capture(game, "ffmpeg-download-badge-1080.png");
+                pointer(game.screen, 620, 19);
+                ticks = 0;
+            }
+            case 22 -> {
+                if (++ticks < 5) return false;
+                capture(game, "ffmpeg-download-overlay-1080.png");
+                pointer(game.screen, 525, 110);
+                ticks = 0;
+            }
+            case 23 -> {
+                if (downloadTask() != null) {
+                    require(++ticks < 100, "Cancellation did not finish");
+                    return false;
+                }
+                try (var files = Files.list(FfmpegInstallation.defaultFolder())) {
+                    require(files.findAny().isEmpty(), "Cancellation left an archive or executable");
+                }
+                var setup = overlayClass("FfmpegSetupScreen")
+                        .getDeclaredMethod("open", Screen.class, Runnable.class);
+                setup.setAccessible(true);
+                setup.invoke(null, game.screen, (Runnable) () -> {});
+                selectCustom(game.screen, System.getProperty("xero.ffmpegDownloadFixture") + "/range");
+                startDownload(game.screen);
+                ticks = 0;
+            }
+            case 24 -> {
+                if (!received()) return false;
+                require(downloadTask().progress().total() > 0, "Missing determinate download total");
+                pointer(game.screen, 455, 110);
+                var progress = downloadTask().progress();
+                require(progress.phase() == FfmpegDownload.Phase.PAUSED, "Pause did not activate");
+                pausedBytes = progress.received();
+                ticks = 0;
+            }
+            case 25 -> {
+                if (++ticks < 15) return false;
+                var progress = downloadTask().progress();
+                require(progress.phase() == FfmpegDownload.Phase.PAUSED && progress.received() == pausedBytes,
+                        "Download advanced while paused");
+                capture(game, "ffmpeg-download-paused-1080.png");
+                pointer(game.screen, 455, 110);
+                require(downloadTask().progress().phase() == FfmpegDownload.Phase.DOWNLOADING, "Resume did not activate");
+                pointer(game.screen, 588, 110);
+                require(game.screen == inventory, "The overlay replaced the inventory screen");
+                ticks = 0;
+            }
+            case 26 -> {
+                if (downloadTask() != null) {
+                    require(++ticks < 800, "The background download timed out");
+                    return false;
+                }
+                require(Files.isRegularFile(FfmpegInstallation.defaultFolder().resolve("ffmpeg.exe")),
+                        "The background download did not install FFmpeg");
+                require(!NeoForge.EVENT_BUS.post(new ScreenEvent.MouseButtonPressed.Pre(game.screen, 620, 19, 0))
+                        .isCanceled(), "The download badge was still clickable after installation");
+                capture(game, "ffmpeg-download-finished-1080.png");
+                openChronicle(game);
+                return false;
             }
         }
         stage++;
         return false;
     }
 
+    private static void openChronicle(Minecraft game) {
+        game.setScreen(new xtdpotato.xero_quest_journal.client.AnecdoteScreen(game.screen));
+        stage = 11;
+        ticks = 0;
+    }
+
+    private static Class<?> overlayClass(String name) throws ClassNotFoundException {
+        return Class.forName("xtdpotato.xero_quest_journal.client." + name);
+    }
+
+    private static FfmpegDownload downloadTask() throws Exception {
+        var field = overlayClass("FfmpegDownloadOverlay").getDeclaredField("download");
+        field.setAccessible(true);
+        return (FfmpegDownload) field.get(null);
+    }
+
+    private static boolean received() throws Exception {
+        var download = downloadTask();
+        require(download != null, "The download stopped unexpectedly");
+        require(++ticks < 200, "No download progress");
+        return download.progress().received() >= 256 * 1024;
+    }
+
+    private static void pointer(Screen screen, int x, int y) {
+        require(NeoForge.EVENT_BUS.post(new ScreenEvent.MouseButtonPressed.Pre(screen, x, y, 0)).isCanceled(),
+                "Overlay did not capture press");
+        require(NeoForge.EVENT_BUS.post(new ScreenEvent.MouseButtonReleased.Pre(screen, x, y, 0)).isCanceled(),
+                "Overlay did not capture release");
+    }
+
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    private static void selectCustom(Screen screen, String link) {
+        var choice = (StyledChoiceButton) screen.children().stream()
+                .filter(StyledChoiceButton.class::isInstance).findFirst().orElseThrow();
+        try {
+            var source = overlayClass("FfmpegSetupScreen$Source").getEnumConstants()[2];
+            choice.select(source);
+        } catch (ReflectiveOperationException failure) {
+            throw new AssertionError(failure);
+        }
+        var url = (EditBox) screen.children().stream().filter(EditBox.class::isInstance).findFirst().orElseThrow();
+        url.setValue(link);
+    }
+
+    private static void startDownload(Screen screen) {
+        screen.children().stream().filter(StyledButton.class::isInstance).map(StyledButton.class::cast)
+                .filter(button -> button.styleId().equals("ffmpeg-start_download")).findFirst().orElseThrow().onPress();
+    }
+
     private static void verifyDecoderCapabilities() throws Exception {
-        boolean addon = Boolean.getBoolean("xero.mediaAddonExpected");
-        require(xtdpotato.xero_quest_journal.client.media.MediaDecoders.addonAvailable() == addon,
-                "Optional media backend discovery mismatch");
+        boolean addon = Boolean.getBoolean("xero.ffmpegExpected");
+        require(MediaDecoders.ffmpegAvailable() == addon, "FFmpeg discovery mismatch");
+        if (addon) {
+            Path found = FfmpegInstallation.find();
+            require(found.startsWith(FfmpegInstallation.defaultFolder()), "Default FFmpeg folder was not used");
+            FfmpegInstallation.select(found.getParent());
+            require(found.equals(FfmpegInstallation.find()), "Selected directory was not persisted");
+        }
         for (String name : List.of("tone.ogg", "motion.mp4")) {
             boolean video = name.endsWith(".mp4");
             Path file = Files.createTempFile("xero-decoder-", video ? ".mp4" : ".ogg");
@@ -232,7 +426,7 @@ final class MediaRegression {
                     require(input != null, "Missing test media " + name);
                     Files.copy(input, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
                 }
-                try (var decoder = xtdpotato.xero_quest_journal.client.media.MediaDecoders.open(file.toString(), false, video)) {
+                try (var decoder = MediaDecoders.open(file.toString(), false, video)) {
                     require(!video || addon, "Video unexpectedly decoded without optional backend");
                     int images = 0, samples = 0, frames = 0;
                     int firstPixel = 0;
@@ -254,7 +448,7 @@ final class MediaRegression {
                     }
                     require(video ? images > 1 : samples > 1, "No decoded content: " + name);
                     require(!video || color && motion, "Video frames were blank or static: " + name);
-                } catch (xtdpotato.xero_quest_journal.client.media.MediaDecoders.MissingAddonException expected) {
+                } catch (MediaDecoders.MissingFfmpegException expected) {
                     require(video && !addon, "Built-in audio failed or installed decoder unavailable");
                 }
             } catch (Exception | Error failure) {
@@ -268,8 +462,7 @@ final class MediaRegression {
                 }
             }
         }
-        require(xtdpotato.xero_quest_journal.client.media.MediaDecoders.extensions(true).contains("mp4") == addon,
-                "Video picker capability disagrees with decoder");
+        require(MediaDecoders.extensions(true).contains("mp4"), "Video should be listed before FFmpeg is installed");
     }
 
     private static void capture(Minecraft game) throws Exception {

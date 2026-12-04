@@ -379,7 +379,7 @@ public final class QuestRewardsScreen extends AnimatedQuestScreen {
             item.setHint(text("rewards.target"));
             if (!draft.type.equals("loot")) item.setResponder(value -> draft.item = value);
             item.setEditable(pending == null && !sourceReward(draft.type) && !draft.type.equals("loot"));
-            addRenderableWidget(item);
+            if (!draft.type.equals("adventure_xp")) addRenderableWidget(item);
             EditBox count = new SuggestedEditBox(this, font, countX, y + 36, countWidth, 22,
                     text("create.reward_count"), "count");
             count.setMaxLength(7);
@@ -1217,6 +1217,7 @@ public final class QuestRewardsScreen extends AnimatedQuestScreen {
             case "loot_choice" -> QuestRewards.choiceDisplayIcon(target);
             case "mail" -> "minecraft:written_book";
             case "experience", "levels" -> "minecraft:experience_bottle";
+            case "adventure_xp" -> "minecraft:compass";
             case "command", "function", "script" -> "minecraft:command_block";
             case "effect" -> "minecraft:potion";
             case "remove_effect" -> "minecraft:milk_bucket";

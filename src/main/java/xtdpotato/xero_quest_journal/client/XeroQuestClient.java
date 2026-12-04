@@ -3,11 +3,10 @@ package xtdpotato.xero_quest_journal.client;
 import net.minecraft.client.Minecraft;
 import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.client.gui.screens.PauseScreen;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.minecraft.network.chat.Component;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -18,7 +17,6 @@ import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.client.event.RenderGuiEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
 import xtdpotato.xero_quest_journal.XeroQuestJournal;
-import xtdpotato.xero_quest_journal.platform.PlatformServices;
 import org.lwjgl.glfw.GLFW;
 
 @EventBusSubscriber(modid = XeroQuestJournal.MOD_ID, value = Dist.CLIENT)
@@ -27,11 +25,35 @@ public final class XeroQuestClient {
     }
 
     @SubscribeEvent
+    public static void photoVisibility(net.neoforged.neoforge.client.event.RenderPlayerEvent.Pre event) {
+        var camera = AdventureCameraScreen.current();
+        if (camera != null && camera.hidesPlayer() && event.getEntity() == Minecraft.getInstance().player)
+            event.setCanceled(true);
+    }
+
+    @SubscribeEvent
+    public static void timeCameraHands(net.neoforged.neoforge.client.event.RenderHandEvent event) {
+        if (AdventureTimeScreen.hidesHands()) event.setCanceled(true);
+    }
+
+    @SubscribeEvent
+    public static void photoNames(net.neoforged.neoforge.client.event.RenderNameTagEvent event) {
+        var camera = AdventureCameraScreen.current();
+        if (camera != null && camera.hidesName())
+            event.setCanRender(net.neoforged.neoforge.common.util.TriState.FALSE);
+    }
+
+    @SubscribeEvent
     public static void clientTick(ClientTickEvent.Post event) {
         Minecraft minecraft = Minecraft.getInstance();
+        ClientModTransfer.tick(minecraft);
+        FfmpegDownloadOverlay.tick(minecraft);
         QuestHudToastQueue.setHudActive(minecraft.player != null && minecraft.screen == null);
         if (minecraft.screen instanceof AnimatedQuestScreen animated) animated.advanceTransition();
         ClientQuestProgress.tick();
+        ClientQuestLanguage.tick(minecraft);
+        ClientQuestChat.tick(minecraft);
+        AdventureTimeScreen.receive(minecraft);
         NotificationSounds.tick();
         CoordinateGuidance.tick(minecraft);
         ItemPickupToast.tick();
@@ -83,6 +105,12 @@ public final class XeroQuestClient {
                 }
                 default -> {
                 }
+            }
+        }
+        while (QuestKeyMappings.OPEN_CHAT.consumeClick()) {
+            if (minecraft.screen == null && minecraft.player != null) {
+                if (ClientQuestChat.supported(minecraft)) minecraft.setScreen(new QuestChatScreen());
+                else minecraft.setScreen(new net.minecraft.client.gui.screens.ChatScreen(""));
             }
         }
         while (QuestKeyMappings.OPEN.consumeClick()) {
@@ -142,6 +170,7 @@ public final class XeroQuestClient {
 
     @SubscribeEvent
     public static void renderHud(RenderGuiEvent.Post event) {
+        if (AdventureCameraScreen.current() != null) return;
         Minecraft game = Minecraft.getInstance();
         QuestHudToastQueue.setHudActive(game.screen == null);
         if (game.screen == null) {
@@ -152,13 +181,24 @@ public final class XeroQuestClient {
                 || !animated.showsTrackingHudBehind())
             QuestHudRenderer.render(event.getGuiGraphics());
         if (Minecraft.getInstance().screen == null) {
+            QuestChatHud.render(event.getGuiGraphics());
             renderNotifications(event.getGuiGraphics());
+            FfmpegDownloadOverlay.render(event.getGuiGraphics(), null, -1, -1);
         }
+    }
+
+    @SubscribeEvent
+    public static void hideChatBehindPreview(net.neoforged.neoforge.client.event.RenderGuiLayerEvent.Pre event) {
+        if (Minecraft.getInstance().screen == null && QuestChatHud.visible()
+                && event.getName().equals(net.neoforged.neoforge.client.gui.VanillaGuiLayers.CHAT))
+            event.setCanceled(true);
     }
 
     @SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.LOWEST)
     public static void renderMailOverScreen(ScreenEvent.Render.Post event) {
+        OptionalMapBridge.afterMapRender(event.getScreen());
         renderNotifications(event.getGuiGraphics());
+        FfmpegDownloadOverlay.render(event.getGuiGraphics(), event.getScreen(), event.getMouseX(), event.getMouseY());
     }
 
     /** Draw once, after the HUD/screen, and above their item and text depth. */
@@ -172,6 +212,11 @@ public final class XeroQuestClient {
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
         try {
+            if (minecraft.screen instanceof QuestChatScreen) {
+                XeroTips.render(graphics);
+                graphics.flush();
+                return;
+            }
             if (minecraft.screen instanceof QuestFocusScreen) {
                 GuideNoteToast.render(graphics);
                 graphics.flush();
@@ -194,8 +239,12 @@ public final class XeroQuestClient {
         }
     }
 
-    @SubscribeEvent
+    @SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.HIGHEST)
     public static void clickMailOnScreen(ScreenEvent.MouseButtonPressed.Pre event) {
+        if (FfmpegDownloadOverlay.press(event.getScreen(), event.getMouseX(), event.getMouseY(), event.getButton())) {
+            event.setCanceled(true);
+            return;
+        }
         if (event.getButton() == 0 && GuideNoteToast.press(event.getMouseX(), event.getMouseY())) {
             event.setCanceled(true);
             return;
@@ -205,8 +254,12 @@ public final class XeroQuestClient {
             event.setCanceled(true);
     }
 
-    @SubscribeEvent
+    @SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.HIGHEST)
     public static void releaseMailOnScreen(ScreenEvent.MouseButtonReleased.Pre event) {
+        if (FfmpegDownloadOverlay.release(event.getScreen(), event.getMouseX(), event.getMouseY(), event.getButton())) {
+            event.setCanceled(true);
+            return;
+        }
         if (event.getButton() == 0 && GuideNoteToast.release(event.getMouseX(), event.getMouseY())) {
             event.setCanceled(true);
             return;
@@ -231,44 +284,38 @@ public final class XeroQuestClient {
 
     @SubscribeEvent
     public static void openScenePause(ScreenEvent.Opening event) {
-        if (event.getCurrentScreen() == null && ClientStructures.inScene()
-                && event.getNewScreen() instanceof net.minecraft.client.gui.screens.PauseScreen menu)
+        var game = Minecraft.getInstance();
+        if (event.getCurrentScreen() != null || !(event.getNewScreen() instanceof PauseScreen menu)
+                || game.player == null || game.level == null
+                || GLFW.glfwGetKey(game.getWindow().getWindow(), GLFW.GLFW_KEY_F3) == GLFW.GLFW_PRESS) return;
+        if (ClientStructures.inScene())
             event.setNewScreen(new QuestScenePauseScreen(menu));
+        else event.setNewScreen(AdventureProfileScreen.mainMenu(game, null));
     }
 
     @SubscribeEvent
     public static void addInventoryEntry(ScreenEvent.Init.Post event) {
         var screen = event.getScreen();
         var preferences = ClientPreferences.get();
-        if ((! (screen instanceof InventoryScreen) && !(screen instanceof CreativeModeInventoryScreen))) {
-            return;
-        }
-        String recipeViewer = RecipeViewerBridge.availableViewer();
-        if (PlatformServices.isModLoaded("roughlyenoughitems")) return;
-        ButtonStyleSheet styles = ButtonStyleSheet.load();
-        boolean itemButtons = recipeViewer.isBlank();
-        int[] taskPosition = preferences.taskInventoryPosition.resolve(screen.width, screen.height);
-        int x = taskPosition[0], y = taskPosition[1];
-        StyledButton button = new StyledButton(x, y, 20, 20,
-                Component.translatable("screen.xero_quest_journal.inventory_tooltip"),
-                ignored -> Minecraft.getInstance().setScreen(ClientPreferences.openDefault(screen)),
-                styles, "inventory-entry", "toolbar-button");
-        if (itemButtons) button.icon(new ItemStack(Items.BOOK));
-        else button.textureIcon("xero_quest_journal:textures/gui/navigation/task_shortcut.png");
-        button.setTooltip(Tooltip.create(Component.translatable("screen.xero_quest_journal.inventory_tooltip")));
-        if (preferences.inventoryButton) event.addListener(button);
-        int[] mailPosition = preferences.mailInventoryPosition.resolve(screen.width, screen.height);
-        StyledButton mailbox = new StyledButton(mailPosition[0], mailPosition[1], 20, 20,
-                Component.translatable("screen.xero_quest_journal.mailbox.inventory_tooltip"),
-                ignored -> {
-                    ClientMailbox.request();
-                    Minecraft.getInstance().setScreen(new MailboxScreen(screen));
-                }, styles, "mailbox-inventory-entry", "toolbar-button");
-        if (itemButtons) mailbox.icon(new ItemStack(Items.PAPER));
-        else mailbox.textureIcon("xero_quest_journal:textures/gui/navigation/mail_shortcut.png");
-        mailbox.setTooltip(Tooltip.create(
-                Component.translatable("screen.xero_quest_journal.mailbox.inventory_tooltip")));
-        if (preferences.mailboxInventoryButton) event.addListener(mailbox);
+        if (!(screen instanceof InventoryScreen) && !(screen instanceof CreativeModeInventoryScreen)) return;
+        var game = Minecraft.getInstance();
+        if (game.player == null) return;
+        var styles = ButtonStyleSheet.load();
+        var container = (AbstractContainerScreen<?>) screen;
+        event.addListener(AdventureMenuButton.inventory(container, 0, null, AdventureProfileScreen.text("main_menu"),
+                () -> game.setScreen(AdventureProfileScreen.mainMenu(game, screen)), styles,
+                "adventure-main-menu", AdventureMenuButton.Icon.MENU));
+        if (preferences.inventoryButton)
+            event.addListener(AdventureMenuButton.inventory(container, 1, preferences.taskInventoryPosition,
+                    Component.translatable("screen.xero_quest_journal.inventory_tooltip"),
+                    () -> game.setScreen(ClientPreferences.openDefault(screen)), styles,
+                    "inventory-entry", AdventureMenuButton.Icon.QUEST));
+        if (preferences.mailboxInventoryButton)
+            event.addListener(AdventureMenuButton.inventory(container, 2, preferences.mailInventoryPosition,
+                    Component.translatable("screen.xero_quest_journal.mailbox.inventory_tooltip"), () -> {
+                        ClientMailbox.request();
+                        game.setScreen(new MailboxScreen(screen));
+                    }, styles, "mailbox-inventory-entry", AdventureMenuButton.Icon.MAIL));
     }
 
     private static boolean blocked(ScreenEvent event) {
@@ -291,7 +338,8 @@ public final class XeroQuestClient {
 
     @SubscribeEvent
     public static void mouseDrag(ScreenEvent.MouseDragged.Pre event) {
-        if (blocked(event)) event.setCanceled(true);
+        if (blocked(event) || FfmpegDownloadOverlay.blocksPointer(
+                event.getScreen(), event.getMouseX(), event.getMouseY())) event.setCanceled(true);
         else if (event.getScreen() instanceof AnimatedQuestScreen screen
                 && screen.dragChoicePopup(event.getMouseX(), event.getMouseY(), event.getMouseButton(),
                         event.getDragX(), event.getDragY())) event.setCanceled(true);
@@ -299,7 +347,8 @@ public final class XeroQuestClient {
 
     @SubscribeEvent
     public static void scroll(ScreenEvent.MouseScrolled.Pre event) {
-        if (blocked(event)) event.setCanceled(true);
+        if (blocked(event) || FfmpegDownloadOverlay.blocksPointer(
+                event.getScreen(), event.getMouseX(), event.getMouseY())) event.setCanceled(true);
         else if (event.getScreen() instanceof AnimatedQuestScreen screen
                 && screen.scrollChoicePopup(event.getMouseX(), event.getMouseY(),
                         event.getScrollDeltaX(), event.getScrollDeltaY())) event.setCanceled(true);
@@ -317,6 +366,10 @@ public final class XeroQuestClient {
 
     @SubscribeEvent
     public static void keyDown(ScreenEvent.KeyPressed.Pre event) {
+        if (FfmpegDownloadOverlay.key(event.getScreen(), event.getKeyCode(), event.getModifiers())) {
+            event.setCanceled(true);
+            return;
+        }
         if (!(event.getScreen() instanceof AnimatedQuestScreen screen) || !screen.inputBlocked()) return;
         boolean toggle = screen instanceof QuestScreen && QuestKeyMappings.OPEN.matches(event.getKeyCode(), event.getScanCode())
                 || screen instanceof MailboxScreen && QuestKeyMappings.OPEN_MAILBOX.matches(event.getKeyCode(), event.getScanCode());

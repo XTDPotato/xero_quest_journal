@@ -1,0 +1,5 @@
+{
+  "providers": [
+    { "type": "reference", "id": "xero_quest_journal:chat_emotes" }
+  ]
+}

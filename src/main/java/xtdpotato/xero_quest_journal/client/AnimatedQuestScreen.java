@@ -50,6 +50,9 @@ public abstract class AnimatedQuestScreen extends Screen {
     private int screenAnimationMillis() {
         return isModalScreen() || popupKey() != null ? popupAnimationMillis() : animationMillis();
     }
+    protected int exitAnimationMillis() { return screenAnimationMillis(); }
+
+    private int transitionMillis() { return closing && !closingBook ? exitAnimationMillis() : screenAnimationMillis(); }
 
     public final boolean isClosing() { return closing; }
     protected final boolean isClosingBook() { return closingBook; }
@@ -79,9 +82,14 @@ public abstract class AnimatedQuestScreen extends Screen {
 
     protected final void renderAnimatedMenu(GuiGraphics graphics, String slot, Object key,
                                             Viewport bounds, int scrim, Runnable draw) {
+        renderAnimatedMenu(graphics, slot, key, bounds, scrim, false, draw);
+    }
+
+    protected final void renderAnimatedMenu(GuiGraphics graphics, String slot, Object key,
+                                            Viewport bounds, int scrim, boolean fadeOnly, Runnable draw) {
         renderedMenuSlots.add(slot);
         menuTransitions.computeIfAbsent(slot, ignored -> new MenuTransition())
-                .render(graphics, width, height, key, bounds, scrim, draw);
+                .render(graphics, width, height, key, bounds, scrim, fadeOnly, draw);
     }
 
     public final void reopen() {
@@ -94,13 +102,13 @@ public abstract class AnimatedQuestScreen extends Screen {
     protected final void closeTo(Screen next) {
         if (closing) return;
         closingBook = false;
-        if (screenAnimationMillis() == 0 || !entered) {
+        if (exitAnimationMillis() == 0 || !entered) {
             minecraft.setScreen(next);
             return;
         }
         closing = true;
         destination = next;
-        motion.target(false, System.nanoTime(), screenAnimationMillis());
+        motion.target(false, System.nanoTime(), exitAnimationMillis());
         resetInteraction();
     }
 
@@ -127,7 +135,7 @@ public abstract class AnimatedQuestScreen extends Screen {
     public final void advanceTransition() {
         if (!entered) return;
         if (closing) resetInteraction();
-        motion.advance(System.nanoTime(), screenAnimationMillis());
+        motion.advance(System.nanoTime(), transitionMillis());
         if (closing && motion.settled() && minecraft.screen == this) {
             Screen next = destination;
             closing = false;
@@ -197,7 +205,7 @@ public abstract class AnimatedQuestScreen extends Screen {
             entered = true;
             motion.target(true, System.nanoTime(), screenAnimationMillis());
         }
-        motion.advance(System.nanoTime(), screenAnimationMillis());
+        motion.advance(System.nanoTime(), transitionMillis());
         if (isModalScreen()) {
             renderModal(graphics, x, y, delta);
             return;
@@ -226,6 +234,12 @@ public abstract class AnimatedQuestScreen extends Screen {
             compositor.bookClose(graphics, width, height, 1 - alpha);
             return;
         }
+        Viewport slideBounds = closing ? slideOutBounds() : null;
+        if (slideBounds != null) {
+            compositor.transformed(graphics, width, height, slideBounds.left(), slideBounds.top(),
+                    slideBounds.right(), slideBounds.bottom(), 1, -slideBounds.right() * (1 - alpha), 0, 0, alpha);
+            return;
+        }
         int color = (backdrop & 0xFFFFFF) | Math.round((backdrop >>> 24) * alpha) << 24;
         graphics.fill(0, 0, width, height, color);
         if (popupKey() != null) {
@@ -245,9 +259,11 @@ public abstract class AnimatedQuestScreen extends Screen {
     }
 
     protected final float screenEntranceOffset(double centerY) {
-        return motion.settled() || modalFadeOnly() ? 0
+        return motion.settled() || modalFadeOnly() || closing && slideOutBounds() != null ? 0
                 : controlEntranceOffset(height, centerY, motion.eased());
     }
+
+    protected Viewport slideOutBounds() { return null; }
 
     private void renderModal(GuiGraphics graphics, int x, int y, float delta) {
         renderModalBackground(graphics, delta);
@@ -278,12 +294,17 @@ public abstract class AnimatedQuestScreen extends Screen {
         }
         Viewport bounds = popupBounds();
         boolean slide = modalSlidesVertically();
-        if (modalFadeOnly() || slide || motion.position() >= 1) {
+        int travel = modalHorizontalTravel();
+        if (travel != 0 && !motion.settled()) {
+            compositor.transformed(graphics, width, height, bounds.left(), bounds.top(), bounds.right(),
+                    bounds.bottom(), 1, travel * (1 - alpha), 0, 0, alpha);
+        } else if (modalFadeOnly() || slide || motion.position() >= 1) {
             compositor.centered(graphics, width, height, bounds.left(), bounds.top(), bounds.right(), bounds.bottom(), 1F, alpha);
         } else drawPopupTransform(compositor, graphics, bounds, motion.position());
     }
 
     protected boolean modalSlidesVertically() { return false; }
+    protected int modalHorizontalTravel() { return 0; }
 
     private void renderPopupLayer(GuiGraphics graphics, int x, int y, float delta) {
         Object currentPopup = popupKey();
@@ -351,7 +372,7 @@ public abstract class AnimatedQuestScreen extends Screen {
         // A screen may return early when a menu action opens a property form.
         // Still advance and draw the previous menu's exit in that case.
         for (var entry : menuTransitions.entrySet()) if (!renderedMenuSlots.contains(entry.getKey()))
-            entry.getValue().render(graphics, width, height, null, viewport(0, 0, 0, 0), 0, () -> {});
+            entry.getValue().render(graphics, width, height, null, viewport(0, 0, 0, 0), 0, false, () -> {});
     }
 
     protected record Viewport(int left, int top, int right, int bottom) {

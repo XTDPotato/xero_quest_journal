@@ -235,8 +235,9 @@ public final class AnecdoteScreen extends AnimatedQuestScreen {
         g.disableScissor();
         cardBounds = List.copyOf(bounds);
         if (visibleEntries.isEmpty()) {
-            centered(g, text(ClientEditMode.enabled() ? "empty_author" : "empty"), bookLeft + leftWidth / 2,
-                    bookTop + bookHeight / 2, 0xFF81775F);
+            centeredMessage(g, text(ClientEditMode.enabled() ? "empty_author" : "empty"),
+                    bookLeft + leftWidth / 2, bookTop + bookHeight / 2,
+                    leftWidth - 2 * cardPageInset(), 0xFF81775F);
         }
     }
 
@@ -280,8 +281,8 @@ public final class AnecdoteScreen extends AnimatedQuestScreen {
     private void drawRecords(GuiGraphics g, int mouseX, int mouseY) {
         AnecdoteDefinition entry = selected();
         if (entry == null || !canRead(entry)) {
-            centered(g, text("undiscovered"), rightLeft + rightWidth / 2, bookTop + bookHeight / 2,
-                    0xFF9A907C);
+            centeredMessage(g, text("undiscovered"), rightLeft + rightWidth / 2, bookTop + bookHeight / 2,
+                    rightWidth - 2 * recordInset(), 0xFF9A907C);
             recordRows = List.of();
             return;
         }
@@ -295,11 +296,11 @@ public final class AnecdoteScreen extends AnimatedQuestScreen {
         g.enableScissor(x, recordsTop, x + rowWidth, recordsBottom);
         for (var record : entry.records()) {
             boolean open = !closedRecords.contains(record.id());
-            var titleLines = font.split(Component.literal(record.title()).withStyle(ChatFormatting.BOLD),
+            var titleLines = font.split(ClientQuestLanguage.text(record.title()).withStyle(ChatFormatting.BOLD),
                     Math.max(1, rowWidth - 36));
             int titleHeight = Math.max(25, titleLines.size() * (font.lineHeight + 2) + 12);
             var bodyLines = open && !record.body().isBlank()
-                    ? font.split(Component.literal(record.body()), Math.max(1, rowWidth - 24))
+                    ? font.split(ClientQuestLanguage.text(record.body()), Math.max(1, rowWidth - 24))
                     : List.<FormattedCharSequence>of();
             int bodyHeight = bodyLines.isEmpty() ? 0 : bodyLines.size() * (font.lineHeight + 4) + 14;
             int totalHeight = titleHeight + bodyHeight;
@@ -325,13 +326,13 @@ public final class AnecdoteScreen extends AnimatedQuestScreen {
         recordScroll.limit(Math.max(0, y + recordScroll.pixels() - recordsBottom - 8));
         recordRows = List.copyOf(rows);
         if (entry.records().isEmpty())
-            centered(g, text(ClientEditMode.enabled() ? "records_empty_author" : "records_empty"),
-                    rightLeft + rightWidth / 2, recordsTop + 18, 0xFF9A907C);
+            centeredMessage(g, text(ClientEditMode.enabled() ? "records_empty_author" : "records_empty"),
+                    rightLeft + rightWidth / 2, recordsTop + 18, rowWidth, 0xFF9A907C);
     }
 
     private void drawRecordHeading(GuiGraphics g, AnecdoteDefinition entry, int x, int rowWidth) {
         String value = entry.heading().isBlank() ? entry.title() : entry.heading();
-        var heading = Component.literal(value).withStyle(ChatFormatting.BOLD);
+        var heading = ClientQuestLanguage.text(value).withStyle(ChatFormatting.BOLD);
         float scale = bookHeight < 210 ? 1.35F : 1.7F;
         int lineWidth = Math.max(1, (int) ((rowWidth - 6) / scale));
         int lineHeight = Math.round((font.lineHeight + 2) * scale);
@@ -428,6 +429,14 @@ public final class AnecdoteScreen extends AnimatedQuestScreen {
     }
     private void centered(GuiGraphics g, Component value, int center, int y, int color) {
         g.drawString(font, value, center - font.width(value) / 2, y, color, false);
+    }
+
+    private void centeredMessage(GuiGraphics graphics, Component message, int center, int y,
+                                 int maxWidth, int color) {
+        for (var line : font.split(message, Math.max(1, maxWidth))) {
+            graphics.drawString(font, line, center - font.width(line) / 2, y, color, false);
+            y += font.lineHeight + 2;
+        }
     }
     private boolean overGrid(double x, double y) {
         return x >= bookLeft && x < bookLeft + leftWidth && y >= gridTop && y < gridBottom;

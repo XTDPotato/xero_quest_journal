@@ -55,7 +55,7 @@ public final class MailRowButton extends StyledButton {
 
     public MailRowButton(int x, int y, int width, int height, MailboxRuntime.View mail, boolean treasureBox,
                          OnPress action, ButtonStyleSheet styles) {
-        super(x, y, width, height, Component.literal(mail.subject()), action,
+        super(x, y, width, height, ClientQuestLanguage.text(mail.subject()), action,
                 styles, "mail-" + mail.id(), "mail-row");
         this.mail = mail;
         this.treasureBox = treasureBox;
@@ -85,7 +85,7 @@ public final class MailRowButton extends StyledButton {
         int left = getX() + 46;
         int rightInset = mail.starred() ? 42 : isNew() ? 30 : mail.claimable() ? 24 : 12;
         int subjectWidth = Math.max(1, getRight() - rightInset - left);
-        FittedText fittedSubject = fit(font, mail.subject(), subjectWidth, 1.3F, .85F);
+        FittedText fittedSubject = fit(font, ClientQuestLanguage.resolve(mail.subject()), subjectWidth, 1.3F, .85F);
         boolean subdued = !mail.claimable() && (mail.read() || !mail.attachments().isEmpty());
         int subjectColor = selectionHighlighted() ? JournalOverlayArt.titleColor()
                 : subdued ? JournalOverlayArt.mutedText() : JournalOverlayArt.TEXT;

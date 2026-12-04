@@ -148,7 +148,7 @@ public final class AnecdoteToast {
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
         try {
-            g.blit(texture, -44, -44, 88, 88, 0, 0, 512, 512, 512, 512);
+            g.blit(texture, -44, -44, 88, 88, 0, 0, 128, 128, 128, 128);
         } finally {
             g.setColor(1, 1, 1, 1);
         }

@@ -74,7 +74,7 @@ final class GuideNotesScreen extends AnimatedQuestScreen {
     static Component display(String value) {
         String key = value.startsWith("@") ? value.substring(1) : "";
         return key.startsWith("screen.xero_quest_journal.guide.") ? Component.translatable(key)
-                : Component.literal(value);
+                : ClientQuestLanguage.text(value);
     }
 
     boolean canEdit() {

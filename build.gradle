@@ -56,44 +56,13 @@ repositories {
     }
 }
 
-def mediaPlatform = providers.gradleProperty("media_platform").orElse(provider {
-    def os = System.getProperty("os.name").toLowerCase(Locale.ROOT)
-    def arch = System.getProperty("os.arch").toLowerCase(Locale.ROOT)
-    def cpu = arch.contains("aarch64") || arch.contains("arm64") ? "arm64" : "x86_64"
-    if (os.contains("win")) return "windows-${cpu}"
-    if (os.contains("mac")) return "macosx-${cpu}"
-    return "linux-${cpu}"
-}).get()
-
-// The core never embeds media codecs. Basic audio uses Minecraft/Java Sound;
-// optional codecs and their native binaries belong exclusively to xero_quest_media.
-def maxModJarBytes = 5_000_000L
-def withMediaMod = project.hasProperty('withMediaMod')
-def javaCppVersion = '1.5.14'
-def ffmpegVersion = '8.1.2-1.5.14'
-
+def maxModJarBytes = 3_000_000L
+def journalLibraries = [
+        [group: 'org.jsoup', artifact: 'jsoup', version: '1.18.3'],
+        [group: 'org.mozilla', artifact: 'rhino', version: '1.7.15']
+]
 configurations {
-    mediaNative {
-        transitive = false
-    }
-    javaCvSource {
-        transitive = false
-    }
-    mediaApi {
-        transitive = false
-    }
-}
-
-def sanitizedJavaCv = tasks.register("sanitizedJavaCv", Jar) {
-    archiveFileName = "javacv-1.5.14-nomod.jar"
-    destinationDirectory = layout.buildDirectory.dir("sanitized")
-    from({
-        configurations.javaCvSource.collect { zipTree(it) }
-    }) {
-        exclude "META-INF/MANIFEST.MF"
-        exclude "META-INF/versions/**/module-info.class"
-        exclude "module-info.class"
-    }
+    journalLibrary { transitive = false }
 }
 
 sourceSets {
@@ -110,13 +79,12 @@ sourceSets {
         java.srcDir("platforms/forge/1.20.1/java")
         resources.srcDir("platforms/forge/1.20.1/resources")
     }
-    media {
-        compileClasspath += sourceSets.main.output
-        runtimeClasspath += sourceSets.main.output
-    }
     smoke {
         compileClasspath += sourceSets.main.output
         runtimeClasspath += sourceSets.main.output
+    }
+    journalLibrariesMod {
+        resources.srcDir("platforms/neoforge/1.21.1/libraries")
     }
 }
 
@@ -127,7 +95,7 @@ def clientRegression = [
         'hotEventsTest', 'runtimeTest', 'structureSceneTest', 'buttonImageTest',
         'unlockGraphTest', 'journeyTest', 'overviewTest', 'guideNotesTest', 'journalFocusTest', 'mailReferenceTest',
         'lootTableTest', 'trackingHudTest', 'mailBodyEditorTest', 'mailAdminTest', 'journeyEditingTest',
-        'journeyEntrySoundTest', 'journalOrderTest',
+        'journeyEntrySoundTest', 'journalOrderTest', 'questPlayersTest', 'questRankTest',
         'overviewAuthoringTest', 'generateTasksTest', 'tacticalCompatibilityTest', 'generatedDeletionTest',
         'claimReceiptTest', 'spotlightUiTest', 'rewardQualityTest', 'authoringDocsTest', 'scriptCompletionTest', 'scriptGuideTest', 'candidatePickerTest',
         'interfaceDocsTest', 'rewardInspectionTest', 'carriedInventoryTest', 'anecdoteAuthoringTest', 'taskWorkflowTest', 'generationTest'
@@ -138,6 +106,16 @@ neoForge {
     addModdingDependenciesTo sourceSets.smoke
     runs {
         client {
+            if (project.hasProperty('questRankTest')) {
+                systemProperty 'xero.questRankTest', 'true'
+                programArguments.addAll('--width', '1920', '--height', '1080')
+                gameDirectory = file('run-quest-rank')
+            }
+            if (project.hasProperty('questPlayersTest')) {
+                systemProperty 'xero.questPlayersTest', 'true'
+                programArguments.addAll('--width', '1920', '--height', '1080')
+                gameDirectory = file('run-quest-players')
+            }
             client()
             if (project.hasProperty('generationTest')) {
                 systemProperty 'xero.generationTest', 'true'
@@ -288,12 +266,9 @@ neoForge {
             }
             if (project.hasProperty('mediaTest')) {
                 systemProperty 'xero.mediaTest', 'true'
-                systemProperty 'xero.mediaAddonExpected', Boolean.toString(withMediaMod || project.hasProperty('packagedMediaTest'))
-                gameDirectory = file(withMediaMod || project.hasProperty('packagedMediaTest') ? 'run-media-addon' : 'run-media')
-                if (project.hasProperty('mediaPlayerTest') || project.hasProperty('localFfmpegTest')) {
-                    systemProperty 'xero.mediaAddonExpected', 'true'
-                    gameDirectory = file(project.hasProperty('mediaPlayerTest') ? 'run-media-player' : 'run-media-ffmpeg')
-                }
+                systemProperty 'xero.ffmpegExpected', project.hasProperty('localFfmpegTest').toString()
+                programArguments.addAll('--width', '1920', '--height', '1080')
+                gameDirectory = file(project.hasProperty('localFfmpegTest') ? 'run-media-ffmpeg' : 'run-media')
             }
             if (project.hasProperty('hotEventsTest')) {
                 systemProperty 'xero.hotEventsTest', 'true'
@@ -366,15 +341,13 @@ neoForge {
         }
     }
     mods {
+        xero_quest_journal_libraries {
+            sourceSet sourceSets.journalLibrariesMod
+        }
         xero_quest_journal {
             sourceSet sourceSets.main
             if (clientRegression) {
                 sourceSet sourceSets.smoke
-            }
-        }
-        if (withMediaMod) {
-            xero_quest_media {
-                sourceSet sourceSets.media
             }
         }
     }
@@ -425,26 +398,12 @@ dependencies {
         compileOnly("info.journeymap:journeymap-api-common:2.0.0-1.21.1") { transitive = false }
     }
     implementation "net.neoforged:neoforge:${project.neoforge_version}"
-    implementation 'org.jsoup:jsoup:1.18.3'
-    smokeImplementation 'org.jsoup:jsoup:1.18.3'
-    jarJar 'org.jsoup:jsoup:1.18.3'
-    additionalRuntimeClasspath 'org.jsoup:jsoup:1.18.3'
-    implementation 'org.mozilla:rhino:1.7.15'
-    jarJar 'org.mozilla:rhino:1.7.15'
-    additionalRuntimeClasspath 'org.mozilla:rhino:1.7.15'
-
-    mediaImplementation "org.bytedeco:javacpp:${javaCppVersion}"
-    mediaImplementation "org.bytedeco:ffmpeg:${ffmpegVersion}"
-    javaCvSource "org.bytedeco:javacv:${javaCppVersion}"
-    mediaImplementation files(sanitizedJavaCv)
-    mediaApi "org.bytedeco:javacpp:${javaCppVersion}"
-    mediaApi "org.bytedeco:ffmpeg:${ffmpegVersion}"
-    mediaNative "org.bytedeco:javacpp:${javaCppVersion}:${mediaPlatform}"
-    mediaNative "org.bytedeco:ffmpeg:${ffmpegVersion}:${mediaPlatform}"
-    if (withMediaMod) {
-        additionalRuntimeClasspath files(configurations.mediaApi)
-        additionalRuntimeClasspath files(sanitizedJavaCv)
-        additionalRuntimeClasspath files(configurations.mediaNative)
+    journalLibraries.each { library ->
+        def coordinate = "${library.group}:${library.artifact}:${library.version}"
+        implementation coordinate
+        smokeImplementation coordinate
+        additionalRuntimeClasspath coordinate
+        journalLibrary coordinate
     }
 }
 
@@ -454,13 +413,9 @@ processResources {
         expand(version: project.version)
     }
 }
-
-tasks.named('processMediaResources', ProcessResources) {
-    inputs.property('version', project.version)
-    inputs.property('mediaPlatform', mediaPlatform)
-    filesMatching('META-INF/neoforge.mods.toml') {
-        expand(version: project.version, mediaPlatform: mediaPlatform)
-    }
+tasks.named('processJournalLibrariesModResources', ProcessResources) {
+    inputs.property("version", project.version)
+    filesMatching("META-INF/neoforge.mods.toml") { expand(version: project.version) }
 }
 
 def javaVersion = JavaLanguageVersion.of(21)
@@ -474,6 +429,11 @@ tasks.withType(JavaCompile).configureEach {
     options.release = 21
 }
 
+tasks.named('compileJava', JavaCompile) {
+    // Keep source names while leaving room for new features under the release archive cap.
+    options.debugOptions.debugLevel = 'source'
+}
+
 jar {
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     from("LICENSE") {
@@ -481,98 +441,43 @@ jar {
     }
 }
 
-def mediaMetadataFile = layout.buildDirectory.file('media-jarjar/metadata.json')
-// Keep native resources beside their Java API: the loader's library layer cannot
-// resolve resources stored only in the child mod layer.
-def mediaLibraryJars = [javacpp: javaCppVersion, ffmpeg: ffmpegVersion].collectEntries { artifact, libraryVersion ->
-    [(artifact): tasks.register("${artifact}MediaRuntime", Jar) {
-        archiveFileName = "${artifact}-${libraryVersion}.jar"
-        destinationDirectory = layout.buildDirectory.dir('media-runtime')
-        duplicatesStrategy = DuplicatesStrategy.EXCLUDE
-        from({ configurations.mediaApi.findAll { it.name == "${artifact}-${libraryVersion}.jar" }.collect { zipTree(it) } })
-        from({ configurations.mediaNative.findAll { it.name.startsWith("${artifact}-") }.collect { zipTree(it) } })
-        exclude 'META-INF/MANIFEST.MF', '**/module-info.class', 'module-info.class'
-        manifest.attributes('Automatic-Module-Name': "org.bytedeco.${artifact}")
-    }]
-}
-def mediaMetadata = tasks.register('generateMediaJarJarMetadata') {
-    outputs.file(mediaMetadataFile)
-    inputs.property('javacppVersion', javaCppVersion)
-    inputs.property('ffmpegVersion', ffmpegVersion)
+def libraryMetadata = layout.buildDirectory.file('journal-library/metadata.json')
+def generateJournalLibraryMetadata = tasks.register('generateJournalLibraryMetadata') {
+    inputs.property('libraries', journalLibraries.toString())
+    outputs.file(libraryMetadata)
     doLast {
-        def output = mediaMetadataFile.get().asFile
+        def output = libraryMetadata.get().asFile
         output.parentFile.mkdirs()
-        def jars = [javacpp: javaCppVersion, ffmpeg: ffmpegVersion].collect { artifact, version ->
-            [identifier: [group: 'org.bytedeco', artifact: artifact],
-             version: [range: "[${version}]", artifactVersion: version],
-             path: "META-INF/jarjar/${artifact}-${version}.jar", isObfuscated: false]
-        }
-        output.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson([jars: jars]))
+        output.text = groovy.json.JsonOutput.toJson([jars: journalLibraries.collect { library ->
+            [identifier: [group: library.group, artifact: library.artifact],
+             version: [range: "[${library.version}]", artifactVersion: library.version],
+             path: "META-INF/jarjar/${library.artifact}-${library.version}.jar", isObfuscated: false]
+        }])
     }
 }
 
-// Optional client-side mod. The core has no static references to any codec classes.
-def mediaNativeMod = tasks.register("mediaNativeMod", Jar) {
-    dependsOn sanitizedJavaCv, mediaMetadata, mediaLibraryJars.values()
-    archiveBaseName = "xero_quest_media"
-    archiveVersion = project.version.toString()
-    archiveClassifier = mediaPlatform
-    destinationDirectory = layout.buildDirectory.dir("libs")
-    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
-    from(sourceSets.media.output)
-    from({ zipTree(sanitizedJavaCv.get().archiveFile.get().asFile) }) {
-        exclude 'META-INF/MANIFEST.MF', 'META-INF/maven/**', '**/module-info.class', 'module-info.class'
+def journalLibraryJar = tasks.register('journalLibraryJar', Jar) {
+    archiveBaseName = 'xero_quest_journal_libraries'
+    destinationDirectory = layout.buildDirectory.dir('libs')
+    from('platforms/neoforge/1.21.1/libraries') {
+        filesMatching('META-INF/neoforge.mods.toml') { expand(version: project.version) }
     }
-    from(mediaLibraryJars.values().collect { it.flatMap { task -> task.archiveFile } }) { into 'META-INF/jarjar' }
-    from(mediaMetadataFile) { into 'META-INF/jarjar' }
-    from("docs/媒体模组安装.md")
-    from("docs/MEDIA-NOTICES.txt")
+    from(configurations.journalLibrary) { into 'META-INF/jarjar' }
+    from(generateJournalLibraryMetadata) { into 'META-INF/jarjar' }
 }
-
-tasks.register("verifyMediaAddonPackaging") {
-    dependsOn mediaNativeMod
-    inputs.file(mediaNativeMod.flatMap { it.archiveFile })
-    doLast {
-        new java.util.zip.ZipFile(mediaNativeMod.get().archiveFile.get().asFile).withCloseable { zip ->
-            if (zip.entries().any { it.name.startsWith('org/bytedeco/javacpp/') && it.name.endsWith('.class')
-                    || it.name.startsWith('org/bytedeco/ffmpeg/') && it.name.endsWith('.class') }) {
-                throw new GradleException("Media native classifiers must not duplicate nested Java API classes")
-            }
-            for (path in ['xtdpotato/xero_quest_media/FfmpegMediaDecoder.class',
-                          'org/bytedeco/javacv/FFmpegFrameGrabber.class', 'META-INF/jarjar/metadata.json']) {
-                if (zip.getEntry(path) == null) throw new GradleException("Missing media companion entry: ${path}")
-            }
-            for (library in ["javacpp", "ffmpeg"]) {
-                def libraryVersion = library == 'javacpp' ? javaCppVersion : ffmpegVersion
-                def entry = zip.getEntry("META-INF/jarjar/${library}-${libraryVersion}.jar")
-                if (entry == null) throw new GradleException("Missing media API: ${library}")
-                boolean found = false
-                new java.util.jar.JarInputStream(zip.getInputStream(entry)).withCloseable { nested ->
-                    def child
-                    while ((child = nested.nextJarEntry) != null) {
-                        if (!child.directory && child.name.startsWith("org/bytedeco/${library}/${mediaPlatform}/")
-                                && (child.name ==~ /(?i).*\.(dll|so(\..*)?|dylib|jnilib)$/)) found = true
-                    }
-                }
-                if (!found) throw new GradleException("Missing ${library} natives beside its Java API")
-            }
-            if (zip.getEntry("META-INF/neoforge.mods.toml") == null) {
-                throw new GradleException("Missing media companion mod descriptor")
-            }
-            logger.lifecycle("Media companion verified for ${mediaPlatform}; audio/video runtime retained")
-        }
-    }
-}
+tasks.named('assemble') { dependsOn journalLibraryJar }
 
 tasks.register("verifyModSize") {
-    dependsOn tasks.named("jar")
-    inputs.file(tasks.named("jar").flatMap { it.archiveFile })
+    dependsOn tasks.named("jar"), journalLibraryJar
+    inputs.files(tasks.named("jar").flatMap { it.archiveFile }, journalLibraryJar.flatMap { it.archiveFile })
     doLast {
-        def packaged = tasks.named("jar").get().archiveFile.get().asFile
-        if (packaged.length() > maxModJarBytes) {
-            throw new GradleException("Mod JAR is ${packaged.length()} bytes; limit is ${maxModJarBytes} bytes")
+        for (def task : [tasks.named("jar"), journalLibraryJar]) {
+            def packaged = task.get().archiveFile.get().asFile
+            if (packaged.length() > maxModJarBytes) {
+                throw new GradleException("${packaged.name} is ${packaged.length()} bytes; limit is ${maxModJarBytes} bytes")
+            }
+            logger.lifecycle("Mod JAR: ${packaged.name}, ${packaged.length()} bytes (3 MB limit verified)")
         }
-        logger.lifecycle("Mod JAR: ${packaged.name}, ${packaged.length()} bytes (5 MB limit verified)")
     }
 }
 
@@ -609,6 +514,14 @@ tasks.register("verifyMediaPackaging") {
             if (zip.entries().any {
                 !it.directory && (it.name ==~ /(?i).*\.(dll|so(\..*)?|dylib|jnilib|exe)$/)
             }) throw new GradleException("Native binaries must not be embedded in the core JAR")
+            zip.entries().findAll { it.name.startsWith("assets/xero_quest_journal/textures/gui/") && it.name.endsWith(".png") }
+                    .each { entry ->
+                        zip.getInputStream(entry).withCloseable { input ->
+                            def image = javax.imageio.ImageIO.read(input)
+                            if (image == null || image.width > 256 || image.height > 256)
+                                throw new GradleException("Invalid or oversized GUI texture: ${entry.name}")
+                        }
+                    }
             logger.lifecycle("Core packaging verified: no split packages or optional media libraries")
         }
     }
@@ -620,24 +533,11 @@ tasks.named("check") {
 
 if (clientRegression) {
     tasks.named('runClient').configure {
-        if (project.hasProperty('packagedMediaTest')) dependsOn mediaNativeMod
         doFirst {
             delete(layout.buildDirectory.file('verification/result.txt'))
             if (project.hasProperty('generateTasksTest') || project.hasProperty('tacticalCompatibilityTest')) {
                 delete(layout.buildDirectory.file('verification/generated-task-documents.txt'))
                 delete(layout.buildDirectory.file('verification/generated-spotlight-result.txt'))
-            }
-            if (project.hasProperty('packagedMediaTest')) {
-                copy {
-                    from(mediaNativeMod.get().archiveFile)
-                    into('run-media-addon/mods')
-                }
-            }
-            if (project.hasProperty('mediaPlayerTest')) {
-                copy {
-                    from('build/optional-mods/MediaPlayer-1.0.1.jar')
-                    into('run-media-player/mods')
-                }
             }
             if (project.hasProperty('localFfmpegTest')) {
                 if (!project.hasProperty('local_ffmpeg')) throw new GradleException('Pass -Plocal_ffmpeg=<executable>')

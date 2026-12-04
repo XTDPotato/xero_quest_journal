@@ -79,7 +79,7 @@ final class GuideNoteEditorScreen extends AnimatedQuestScreen {
         var bodyField = new MultiLineEditBox(font, detail, 143, detailWidth, Math.max(36, height - 190),
                 Component.empty(), text("body"));
         bodyField.setCharacterLimit(12000);
-        bodyField.setValue(GuideNotesScreen.display(body).getString());
+        bodyField.setValue(body.contains("{lang.") ? body : GuideNotesScreen.display(body).getString());
         String initialBody = bodyField.getValue(), storedBody = body;
         bodyField.setValueListener(value -> body = value.equals(initialBody) ? storedBody : value);
         addRenderableWidget(bodyField);
@@ -97,7 +97,7 @@ final class GuideNoteEditorScreen extends AnimatedQuestScreen {
         captions.add(new Caption(x, y, label));
         var field = new EditBox(font, x, y + 12, w, 20, label);
         field.setMaxLength(limit);
-        String initial = GuideNotesScreen.display(value).getString();
+        String initial = value.contains("{lang.") ? value : GuideNotesScreen.display(value).getString();
         field.setValue(initial);
         field.setResponder(next -> change.accept(next.equals(initial) ? value : next));
         return addRenderableWidget(field);

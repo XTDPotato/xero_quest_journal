@@ -15,11 +15,19 @@ import xtdpotato.xero_quest_journal.XeroQuestJournal;
         bus = EventBusSubscriber.Bus.MOD
 )
 public final class XeroQuestClientModBus {
+    @SubscribeEvent
+    public static void photoExpressions(net.neoforged.neoforge.client.event.EntityRenderersEvent.AddLayers event) {
+        for (var skin : event.getSkins()) {
+            if (event.getSkin(skin) instanceof net.minecraft.client.renderer.entity.player.PlayerRenderer renderer)
+                renderer.addLayer(new PhotoExpressionLayer(renderer));
+        }
+    }
     private XeroQuestClientModBus() {
     }
 
     @SubscribeEvent
     public static void registerKeys(RegisterKeyMappingsEvent event) {
+        event.register(QuestKeyMappings.OPEN_CHAT);
         event.register(QuestKeyMappings.OPEN);
         event.register(QuestKeyMappings.OPEN_MAILBOX);
         event.register(QuestKeyMappings.OPEN_NEW_MAIL);

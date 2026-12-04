@@ -5,6 +5,8 @@ import net.minecraft.client.KeyMapping;
 import org.lwjgl.glfw.GLFW;
 
 public final class QuestKeyMappings {
+    public static final KeyMapping OPEN_CHAT = new KeyMapping("key.xero_quest_journal.open_chat",
+            InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_ENTER, "key.categories.xero_quest_journal");
     public static final KeyMapping OPEN = new KeyMapping(
             "key.xero_quest_journal.open",
             InputConstants.Type.KEYSYM,

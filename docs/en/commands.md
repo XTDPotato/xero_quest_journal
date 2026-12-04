@@ -24,6 +24,47 @@ Use `/` in chat. Server consoles normally omit it.
 Quote sender/subject strings containing spaces. A final body/content argument consumes the remaining
 text. A command returning or printing a status is not by itself proof that an item was delivered.
 
+## Adventure Rank
+
+These commands are available on 1.21.1 NeoForge. All but `redeem` require permission level 2.
+
+| Command | Use |
+| --- | --- |
+| `/xero_quest adventure xp add @s 375` | Add 375 Adventure XP |
+| `/xero_quest adventure xp set @s 9025` | Set cumulative XP and retain unlocked breakthroughs |
+| `/xero_quest adventure rank @s 25` | Set rank 25 and clear earlier breakthrough gates |
+| `/xero_quest adventure bind 1 my_first_quest` | Bind a quest from the active book to the first breakthrough |
+| `/xero_quest adventure overflow generated_tier_6` | Choose the overflow loot table |
+| `/xero_quest adventure redeem` | Redeem reward units for items as inventory space permits |
+
+Select **Adventure XP** in the quest reward editor and enter an amount. The default overflow pool is tier 6 of the generated quest loot tables. A custom table should contain an eligible item entry with positive weight.
+
+## Avatars And Frames
+
+| Command | Use |
+| --- | --- |
+| `/xero_quest adventure avatar add emerald minecraft:emerald "Emerald"` | Add an avatar, locked by default |
+| `/xero_quest adventure frame add gold minecraft:gold_ingot "Gold Border" true` | Add a frame available to all players by default |
+| `/xero_quest adventure avatar unlock @s emerald` | Unlock an avatar for the selected player |
+| `/xero_quest adventure frame lock @a gold` | Lock a frame for the selected players |
+
+Both `avatar` and `frame` accept `add`, `unlock`, and `lock` and require permission level 2. The optional final `true` or `false` sets the default unlock state on `add`. Open the camera from the inventory main menu and press Enter to take a photo. You can also use the photo as your avatar.
+
+## Friend Quest Rankings
+
+On NeoForge 1.21.1, open rankings from the quest overview or from a quest's player progress window. The lower-left corner shows your personal total for this world. The lower-right switch adds you to the public ranking. Shared team progress credits only the player who completed the quest. Each quest in a book counts once per player.
+
+The top three medals show the sun, a full moon, and a five-point star. Other ranks have circular medals. The rank numbers on the top five medals are red, gold, purple, blue, and green in that order.
+
+| Selector | Public ranking |
+| --- | --- |
+| `@a[quest_rank=1]` | First place |
+| `@a[quest_rank=1..6]` | First through sixth place |
+| `@a[quest_rank=n]` | Last place, using the letter `n` |
+| `@a[quest_rank=7]` | Seventh place |
+
+Use `/execute if entity @a[quest_rank=1]` to check whether the first-place player is online. The leaderboard keeps offline players' public ranks. `@a` selects online players only. Ties are sorted by UUID. Existing worlds begin counting at the first completion after installing this version.
+
 ## Open Screens
 
 ```text

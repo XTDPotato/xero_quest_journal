@@ -2,7 +2,7 @@
 
 **简体中文** | [English](en/README.md) · [项目首页](../README.md) · [英文首页](../README.en.md)
 
-Minecraft 1.21.1 NeoForge `0.2.8-neoforge.1` 的任务书、设置、动画、向导笔记与生成器见[新版操作指南](current-neoforge.md)和[新版 1080p 图鉴](current-gallery.md)。下方保留 `0.2.7` 多平台通用资料和专项参考。
+当前发布为 `0.3.0`，适用于 Minecraft 1.21.1 NeoForge。任务书、设置、聊天、玩家资料和模组分发集中在[中文操作指南](current-neoforge.md)与[中文 1080p 图鉴](current-gallery.md)。
 
 ## 安装与开始
 
@@ -11,15 +11,13 @@ Minecraft 1.21.1 NeoForge `0.2.8-neoforge.1` 的任务书、设置、动画、�
 | 选择游戏版本、加载器和 Java | [版本矩阵](porting-matrix.md) |
 | 安装后第一次使用 | [玩家与作者指南](guide.md) |
 | 按界面找功能 | [中文 1080p 界面图鉴](interface-gallery.md) |
-| 查新版更新与验证范围 | [0.2.8-neoforge.1 发布说明](releases/0.2.8-neoforge.1.md) |
+| 查新版更新与验证范围 | [0.3.0 发布说明](releases/0.3.0.md) |
 | 调整拾取提示位置与避让小地图 | [通知设置与拾取提示](interface-gallery.md#14-设置与动画) |
 | 找命令、参数、权限 | [全部命令](commands.md) |
 | 查稳定版多平台验证 | [0.2.7 验证记录](release-verification-0.2.7.md) |
 | 检查生成任务、背包容量与条件弹窗 | [2026-10-19 修复验证](generator-and-objective-verification-2026-10-18.md) |
 
-已提供 Forge/Fabric 1.20.1、NeoForge/Fabric 1.21.1 四种安装包。
-每个实例选择与游戏和加载器匹配的一个 JAR；Fabric 另装匹配的 Fabric API。
-1.20.1 使用 Java 17，1.21.1 使用 Java 21。26.1–26.3 的完整移植仍未完成。
+`0.3.0` 使用 Java 21，需同时安装发布页的核心包和依赖包。Forge/Fabric 1.20.1、Fabric 1.21.1 等历史发布见[版本矩阵](porting-matrix.md)。
 
 ## 按工作流程查找
 
@@ -66,14 +64,9 @@ Minecraft 1.21.1 NeoForge `0.2.8-neoforge.1` 的任务书、设置、动画、�
 需要多语言时使用已支持的翻译键或为内容准备对应文本。
 切换客户端语言不会自动翻译作者写入的任意字符串。
 
-新版中英文图鉴使用同一组演示任务分别进入 `zh_cn`、`en_us` 客户端截取。
-图片保持原生 **1920×1080**，不以放大小图、裁剪图或修改图片文字冒充对应语言界面。
-截图清单记录场景、语言、实际窗口尺寸、时间和 SHA256；
-查看 [截图来源与索引](images/README.md)。
+0.3.0 图鉴来自简体中文客户端，原生 **1920×1080、界面尺寸 3**。双语界面参考与早期截图的来源见[截图来源与索引](images/README.md)。
 
-![当前任务日志](images/journal-current-zh-1920.png)
-
-![当前旅行历程](images/journey-current-zh-1920.png)
+![0.3.0 旅行历程](images/neoforge-0.3.0/journey-current-zh-1920.png)
 
 ## 配置与安全保存
 

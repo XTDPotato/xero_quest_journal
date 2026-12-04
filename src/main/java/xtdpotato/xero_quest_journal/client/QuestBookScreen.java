@@ -164,7 +164,7 @@ public final class QuestBookScreen extends AnimatedQuestScreen {
         } else if (library != null) {
             for (var book : library.books()) {
                 if (matches(bookQuery, book.id() + " " + book.name()))
-                    rows.add(new Row(book.id(), Component.literal(book.name()), book.id(), null,
+                    rows.add(new Row(book.id(), ClientQuestLanguage.text(book.name()), book.id(), null,
                             book.id().equals(library.active())));
             }
         }
@@ -246,16 +246,16 @@ public final class QuestBookScreen extends AnimatedQuestScreen {
         next = drawLines(g, row.label.copy().withStyle(net.minecraft.ChatFormatting.BOLD),
                 x + 10, next, textWidth, JournalOverlayArt.titleColor()) + 4;
         var description = row.task.descriptionKey() == null || row.task.descriptionKey().isBlank()
-                ? Component.literal(row.task.description())
+                ? ClientQuestLanguage.text(row.task.description())
                 : Component.translatableWithFallback(row.task.descriptionKey(), row.task.description());
         next = drawLines(g, description, x + 10, next, textWidth, JournalOverlayArt.TEXT);
         if (!row.task.objective().isBlank())
-            next = drawLines(g, Component.literal(row.task.objective()), x + 10, next + 8,
+            next = drawLines(g, ClientQuestLanguage.text(row.task.objective()), x + 10, next + 8,
                     textWidth, JournalOverlayArt.titleColor());
         for (var step : row.task.steps()) {
-            next = drawLines(g, Component.literal(step.title()), x + 10, next + 6,
+            next = drawLines(g, ClientQuestLanguage.text(step.title()), x + 10, next + 6,
                     textWidth, JournalOverlayArt.titleColor());
-            next = drawLines(g, Component.literal(step.description()), x + 10, next,
+            next = drawLines(g, ClientQuestLanguage.text(step.description()), x + 10, next,
                     textWidth, JournalOverlayArt.TEXT);
         }
         if (!row.task.rewards().isEmpty()) {

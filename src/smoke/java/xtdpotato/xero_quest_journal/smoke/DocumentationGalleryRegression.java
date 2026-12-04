@@ -23,6 +23,7 @@ final class DocumentationGalleryRegression {
     private static final String LANGUAGE = System.getProperty("xero.docsLanguage", "zh_cn");
     private static final boolean ENGLISH = LANGUAGE.equals("en_us");
     private static final boolean STANDALONE = Boolean.getBoolean("xero.docsGalleryOnly");
+    private static final int GUI_SCALE = Integer.getInteger("xero.docsGuiScale", 3);
     private static final Path OUTPUT = STANDALONE
             ? Path.of("..", "build", "verification", "documentation", LANGUAGE)
             : Path.of("..", "build", "verification");
@@ -55,7 +56,7 @@ final class DocumentationGalleryRegression {
         if (--wait > 0) return false;
         if (setup == null) {
             game.options.pauseOnLostFocus = false;
-            game.options.guiScale().set(2);
+            game.options.guiScale().set(GUI_SCALE);
             game.getWindow().setWindowed(1920, 1080);
             game.getWindow().setWidth(1920); game.getWindow().setHeight(1080); game.resizeDisplay();
             org.lwjgl.glfw.GLFW.glfwSetCursorPos(game.getWindow().getWindow(), 0, 0);
@@ -164,14 +165,14 @@ final class DocumentationGalleryRegression {
         Files.createDirectories(OUTPUT);
         String file = scenes.get(index).name() + (ENGLISH ? "-en-1920.png" : "-zh-1920.png");
         try (var image = Screenshot.takeScreenshot(game.getMainRenderTarget())) {
-            if (image.getWidth() != 1920 || image.getHeight() != 1080)
-                throw new AssertionError("Gallery is not native 1920x1080");
+            if (image.getWidth() != 1920 || image.getHeight() != 1080 || game.getWindow().getGuiScale() != GUI_SCALE)
+                throw new AssertionError("Gallery resolution or GUI scale mismatch");
             if (STANDALONE && scenes.get(index).name().startsWith("journey-current"))
                 verifyUnderlinePixels(game, image);
             image.writeToFile(OUTPUT.resolve(file));
         }
         photographs.add(Map.of("scene", scenes.get(index).name(), "file", file, "locale", LANGUAGE,
-                "width", 1920, "height", 1080, "screen",
+                "width", 1920, "height", 1080, "guiScale", GUI_SCALE, "screen",
                 game.screen == null ? "InGameHud" : game.screen.getClass().getSimpleName(),
                 "capturedAt", java.time.Instant.now().toString(), "sha256", HexFormat.of().formatHex(
                         java.security.MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(OUTPUT.resolve(file))))));
@@ -221,11 +222,8 @@ final class DocumentationGalleryRegression {
                         new Class[]{Screen.class, String.class, String.class, QuestVariable.class, BiConsumer.class},
                         journal, TASK, "globe", new QuestVariable("globe.expedition_count", "4", 1, "number", "team"),
                         (BiConsumer<String, String>) (a, b) -> {})),
-                new Scene("animation-editor-current", () -> {
-                    Screen screen = construct("PopupAnimationEditorScreen", new Class[]{Screen.class}, journal);
-                    set(screen, "playhead", .75);
-                    return screen;
-                }),
+                new Scene("animation-editor-current", () ->
+                        construct("PopupAnimationEditorScreen", new Class[]{Screen.class}, journal)),
                 new Scene("unlock-graph-current", () -> new QuestUnlockGraphScreen(journal)),
                 new Scene("task-templates", () -> new QuestTemplateScreen(journal, "")),
                 new Scene("location-editor", () -> new QuestLocationScreen(journal,
@@ -293,22 +291,31 @@ final class DocumentationGalleryRegression {
     }
     private static String tr(String zh, String en) { return ENGLISH ? en : zh; }
     private static void verifyUnderlineSetting(Minecraft game) throws Exception {
-        button(game.screen, "journey-tab-underline-more").onPress();
-        if (ClientPreferences.get().journeyTabUnderlineHeight != 4) throw new AssertionError("Underline stepper did not apply");
-        var input = game.screen.children().stream().filter(net.minecraft.client.gui.components.EditBox.class::isInstance)
+        Screen settings = game.screen;
+        var local = (ClientPreferences) get(get(settings, "draft"), "local");
+        button(settings, "journey-tab-underline-more").onPress();
+        if (local.journeyTabUnderlineHeight != 4) throw new AssertionError("Underline stepper did not apply to draft");
+        var input = settings.children().stream().filter(net.minecraft.client.gui.components.EditBox.class::isInstance)
                 .map(net.minecraft.client.gui.components.EditBox.class::cast)
                 .filter(box -> box.getMessage().getString().equals(net.minecraft.network.chat.Component.translatable(
                         "screen.xero_quest_journal.config.journey_tab_underline").getString())).findFirst().orElseThrow();
+        settings.setFocused(input);
+        input.setFocused(true);
         input.setValue("2");
-        if (ClientPreferences.get().journeyTabUnderlineHeight != 2) throw new AssertionError("Underline numeric input did not apply");
-        ClientPreferences.get().journeyTabUnderlineHeight = 3;
-        if (!ClientPreferences.get().save()) throw new AssertionError("Preference save failed");
+        input.keyPressed(org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER, 0, 0);
+        if (local.journeyTabUnderlineHeight != 2 || ClientPreferences.get().journeyTabUnderlineHeight != 3)
+            throw new AssertionError("Underline numeric input did not stay in the draft");
+        button(settings, "config-save").onPress();
         Path file = xtdpotato.xero_quest_journal.platform.PlatformServices.configDir().resolve("xero_quest/ui/client.json");
         var saved = new Gson().fromJson(Files.readString(file), ClientPreferences.class);
-        if (saved.journeyTabUnderlineHeight != 3) throw new AssertionError("Underline setting was not persisted");
+        if (saved.journeyTabUnderlineHeight != 2) throw new AssertionError("Underline setting was not persisted");
         var legacy = new Gson().fromJson("{}", ClientPreferences.class);
         if (legacy.journeyTabUnderlineHeight != 3) throw new AssertionError("Old preferences did not inherit 3px");
-        invoke(game.screen, "init", new Class[0]);
+        ClientPreferences.get().journeyTabUnderlineHeight = 3;
+        if (!ClientPreferences.get().save()) throw new AssertionError("Could not restore the default underline");
+        var appearance = new QuestConfigScreen(journal);
+        set(appearance, "tab", "appearance");
+        game.setScreen(appearance);
     }
     private static void verifyUnderlinePixels(Minecraft game, com.mojang.blaze3d.platform.NativeImage image) throws Exception {
         var bounds = (int[]) call(game.screen, "timelineProgressBounds");

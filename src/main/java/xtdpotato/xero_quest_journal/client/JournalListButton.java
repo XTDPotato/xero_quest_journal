@@ -4,6 +4,9 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import xtdpotato.xero_quest_journal.core.model.ListIconConfig;
+import xtdpotato.xero_quest_journal.core.network.QuestPlayerNetwork.Player;
+
+import java.util.List;
 
 /** Left-aligned journal row; leaves a dedicated area for status or disclosure icons. */
 public final class JournalListButton extends StyledButton {
@@ -39,6 +42,14 @@ public final class JournalListButton extends StyledButton {
     private boolean newTask;
     private boolean focusedTask;
     private java.util.function.Supplier<String> subtitle;
+    private ClientQuestPlayers questPlayers;
+    private String questId;
+
+    JournalListButton trackers(ClientQuestPlayers source, String id) {
+        questPlayers = source;
+        questId = id;
+        return this;
+    }
 
     public JournalListButton locked(boolean value) { locked = value; return this; }
     public boolean locked() { return locked; }
@@ -231,7 +242,9 @@ public final class JournalListButton extends StyledButton {
     protected void renderContent(GuiGraphics graphics, ButtonStyle style, int text) {
         if ((text >>> 24) < 4) return;
         var font = Minecraft.getInstance().font;
-        int inset = Math.min(Math.max(6, style.padding()), Math.max(0, (getWidth() - 24) / 2));
+        int inset = rowInset(style);
+        var players = trackers();
+        int trackerWidth = trackerWidth(players);
         int left = getX() + inset;
         if (accent.equals("gold") || accent.equals("blue")) left = Math.max(left, getX() + (group ? 9 : 16));
         if (leadingAction != null) {
@@ -254,7 +267,7 @@ public final class JournalListButton extends StyledButton {
                 ? trailingIcon.width() + Math.abs(trailingIcon.offsetX()) + 8 : 4;
         if (locked) trailingSpace = Math.max(trailingSpace, 24);
         if (focusedTask) trailingSpace += 16;
-        int textRight = getRight() - inset - trailingSpace;
+        int textRight = getRight() - inset - trailingSpace - trackerWidth;
         int available = Math.max(1, textRight - left);
         int top = getY() + (getHeight() - font.lineHeight) / 2;
         if (group && !description.isBlank()) top = getY() + 7;
@@ -276,15 +289,52 @@ public final class JournalListButton extends StyledButton {
                         top + font.lineHeight + 4, muted, style.textShadow());
             }
         }
-        renderTrailing(graphics, text, inset);
+        renderTrailing(graphics, text, inset + trackerWidth);
         if (focusedTask) QuestFocusButton.badge(graphics, textRight + 2,
                 getY() + (getHeight() - 13) / 2);
         if (notificationBadge() && !group) {
-            int right = getRight() - 9, badgeTop = getY() + 3;
+            int right = getRight() - 9 - trackerWidth, badgeTop = getY() + 3;
             MailDecor.circle(graphics, right - 1, badgeTop - 1, 8, 0xFFF7F4EE);
             MailDecor.circle(graphics, right, badgeTop, 6, 0xFFEF4052);
             MailDecor.circle(graphics, right + 1, badgeTop + 1, 2, 0xFFFFB4BC);
         }
+        if (!players.isEmpty()) renderTrackers(graphics, players, text);
+    }
+
+    private int rowInset(ButtonStyle style) {
+        return Math.min(Math.max(6, style.padding()), Math.max(0, (getWidth() - 24) / 2));
+    }
+
+    private List<Player> trackers() {
+        return questPlayers == null ? List.of() : questPlayers.tracked(questId);
+    }
+
+    private int trackerWidth(List<Player> players) {
+        return players.isEmpty() ? 0 : players.size() == 1 ? 19 : 23 + Minecraft.getInstance().font.width(overflow(players));
+    }
+
+    private static String overflow(List<Player> players) { return "+" + (players.size() - 1); }
+
+    private int trackerLeft(List<Player> players) { return getRight() - 3 - trackerWidth(players); }
+
+    private void renderTrackers(GuiGraphics g, List<Player> players, int color) {
+        int x = trackerLeft(players);
+        int y = getY() + (getHeight() - 14) / 2;
+        g.renderOutline(x, y - 1, 16, 16, JournalOverlayArt.edgeColor());
+        questPlayers.drawFace(g, players.getFirst(), x + 1, y, 14, alpha);
+        if (players.size() > 1)
+            g.drawString(Minecraft.getInstance().font, overflow(players), x + 19, y + 3, color, false);
+    }
+
+    Component trackingTooltip(int x, int y) {
+        var players = trackers();
+        int faceTop = getY() + (getHeight() - 14) / 2 - 1;
+        if (players.isEmpty() || !isMouseOver(x, y) || x < trackerLeft(players)
+                || x >= getRight() - 3 || y < faceTop || y >= faceTop + 16) return null;
+        var result = QuestPlayersScreen.label("tracked_by").copy();
+        for (var player : players.stream().limit(16).toList()) result.append("\n").append(player.name());
+        if (players.size() > 16) result.append("\n").append(QuestPlayersScreen.label("more", players.size() - 16));
+        return result;
     }
 
     private void renderTrailing(GuiGraphics graphics, int text, int inset) {

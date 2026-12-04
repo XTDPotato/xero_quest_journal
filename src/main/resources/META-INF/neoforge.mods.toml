@@ -8,7 +8,17 @@ version="${version}"
 displayName="Xero Quest Journal"
 logoFile="assets/xero_quest_journal/textures/gui/anecdote_emblem.png"
 authors="xtdpotato"
-description="A configurable quest journal with lightweight native GUI foundations. Basic audio is built in; MediaPlayer and a local FFmpeg installation are optional."
+description="A configurable quest journal. Images and basic audio are built in. Extended formats use an external FFmpeg installation."
+
+[[mixins]]
+config="xero_quest_journal.photo.mixins.json"
+
+[[dependencies.xero_quest_journal]]
+modId="xero_quest_journal_libraries"
+type="required"
+versionRange="[${version}]"
+ordering="NONE"
+side="BOTH"
 
 [[dependencies.xero_quest_journal]]
 modId="neoforge"
@@ -16,13 +26,6 @@ type="required"
 versionRange="[21.1,)"
 ordering="NONE"
 side="BOTH"
-
-[[dependencies.xero_quest_journal]]
-modId="mediaplayer"
-type="optional"
-versionRange="[1.0.1,1.1)"
-ordering="AFTER"
-side="CLIENT"
 
 [[dependencies.xero_quest_journal]]
 modId="roughlyenoughitems"
@@ -34,7 +37,7 @@ side="CLIENT"
 [[dependencies.xero_quest_journal]]
 modId="journeymap"
 type="optional"
-versionRange="[5,)"
+versionRange="[0,)"
 ordering="AFTER"
 side="CLIENT"
 

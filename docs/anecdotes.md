@@ -88,8 +88,8 @@
 
 - [书册与贴纸素材目录](../src/main/resources/assets/xero_quest_journal/textures/gui/anecdote)
 - [分类、刷新、全屏和排序图标目录](../src/main/resources/assets/xero_quest_journal/textures/gui/navigation)
-- [PNG 绘制脚本](../tools/Generate-AnecdoteAssets.ps1)
-- [参考图地图水印提取脚本](../tools/Extract-AnecdoteWatermark.ps1)
+- [像素书页、地图底纹、印章绘制脚本](../tools/Generate-AnecdotePixelArt.ps1)
+- [分层动画徽章绘制脚本](../tools/Generate-AnecdoteEmblem.ps1)
 
 客户端复验入口（Java 21）：`./gradlew.bat runClient -PanecdoteAuthoringTest`。
 包含拖动/数值调整、保存/网络回读、关闭按钮、翻译、贴纸清页与奖励回执；

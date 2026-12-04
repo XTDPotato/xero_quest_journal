@@ -26,6 +26,47 @@
 通常不需要再包引号。资源 ID 使用 `minecraft:diamond` 这类命名空间形式。
 成功返回值依具体分支而定；0 通常表示未成功或未发生更改，不应仅凭消息出现就认定奖励到账。
 
+## 冒险等阶
+
+以下命令适用于 1.21.1 NeoForge。除 `redeem` 外，需权限等级 2。
+
+| 命令 | 用途 |
+| --- | --- |
+| `/xero_quest adventure xp add @s 375` | 增加 375 点冒险阅历 |
+| `/xero_quest adventure xp set @s 9025` | 设置累计阅历，保留已解锁的突破 |
+| `/xero_quest adventure rank @s 25` | 设为 25 级并补齐更早的突破 |
+| `/xero_quest adventure bind 1 my_first_quest` | 将当前任务书的 `my_first_quest` 绑定为第一次突破 |
+| `/xero_quest adventure overflow generated_tier_6` | 设置溢出奖励表，默认使用自动生成任务的第六档战利品表 |
+| `/xero_quest adventure redeem` | 从溢出余额领取物品，受背包空间限制 |
+
+在任务奖励编辑器选择**冒险阅历**并填写数量。自定义溢出表应包含至少一个有权重、可用的物品条目。
+
+## 头像与头像框
+
+| 命令 | 用途 |
+| --- | --- |
+| `/xero_quest adventure avatar add emerald minecraft:emerald "绿宝石"` | 添加头像，默认锁定 |
+| `/xero_quest adventure frame add gold minecraft:gold_ingot "金边" true` | 添加头像框，默认对所有玩家开放 |
+| `/xero_quest adventure avatar unlock @s emerald` | 为指定玩家解锁头像 |
+| `/xero_quest adventure frame lock @a gold` | 为指定玩家锁定头像框 |
+
+`avatar` 和 `frame` 均支持 `add`、`unlock`、`lock`，需权限等级 2。`add` 最后可加 `true` 或 `false` 设置默认解锁状态。背包左上角的主页可打开相机，按回车拍照，也可将照片设为头像。
+
+## 好友任务排名
+
+在 1.21.1 NeoForge 中，从任务总览或单条任务的好友进度窗口点排行榜图标。左下角显示自己在当前世界完成的任务数。开启右下角的公开开关即可加入榜单。队友同步的任务进度只给实际完成者计数。同一任务书中的同一任务每人只计一次。
+
+前三名使用太阳、满月和五角星勋章，从第四名起使用圆形勋章。前五名的右下角名次数字依次为红、金、紫、蓝、绿。
+
+| 选择器 | 选择范围 |
+| --- | --- |
+| `@a[quest_rank=1]` | 公开榜单第 1 名 |
+| `@a[quest_rank=1..6]` | 公开榜单第 1 到第 6 名 |
+| `@a[quest_rank=n]` | 公开榜单末名，`n` 是字母 |
+| `@a[quest_rank=7]` | 公开榜单第 7 名 |
+
+用 `/execute if entity @a[quest_rank=1]` 检查第一名是否在线。榜单保留已公开的离线玩家名次，`@a` 只选在线玩家。同分按玩家 UUID 排序。旧世界从安装这个版本后的完成事件开始累计。
+
 ## 加载与查看
 
 | 命令 | 权限 | 行为 |

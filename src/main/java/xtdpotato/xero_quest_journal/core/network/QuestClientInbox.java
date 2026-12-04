@@ -33,17 +33,123 @@ public final class QuestClientInbox {
     private static final Map<Long, GuideNoteNetwork.State> guideResults = new LinkedHashMap<>();
     private static final java.util.ArrayDeque<GuideNoteNetwork.Notice> guideNotices = new java.util.ArrayDeque<>();
     private static NotificationSoundNetwork.State notificationSounds;
+    private static final java.util.ArrayDeque<QuestLanguageNetwork.State> questLanguages = new java.util.ArrayDeque<>();
+    private static final java.util.ArrayDeque<QuestChatNetwork.State> chats = new java.util.ArrayDeque<>();
+    private static final java.util.ArrayDeque<QuestChatNetwork.PreviewPayload> chatPreviews = new java.util.ArrayDeque<>();
+    private static final java.util.ArrayDeque<QuestChatEmoteNetwork.Reply> chatEmotes = new java.util.ArrayDeque<>();
+    private static final java.util.ArrayDeque<QuestModTransfer.Event> modTransfers = new java.util.ArrayDeque<>();
+
+    public static synchronized void accept(QuestModTransfer.Event event) {
+        if (modTransfers.size() >= 32) modTransfers.removeFirst();
+        modTransfers.addLast(event);
+    }
+
+    public static synchronized QuestModTransfer.Event takeModTransfer() { return modTransfers.pollFirst(); }
+
+    public static synchronized void accept(QuestChatEmoteNetwork.Reply reply) {
+        if (chatEmotes.size() >= 64) chatEmotes.removeFirst();
+        chatEmotes.addLast(reply);
+    }
+
+    public static synchronized QuestChatEmoteNetwork.Reply takeChatEmote() { return chatEmotes.pollFirst(); }
+
+    public static synchronized void accept(QuestChatNetwork.PreviewPayload preview) {
+        if (chatPreviews.size() >= 64) chatPreviews.removeFirst();
+        chatPreviews.addLast(preview);
+    }
+
+    public static synchronized QuestChatNetwork.PreviewPayload takeChatPreview() { return chatPreviews.pollFirst(); }
+
+    public static synchronized void accept(QuestChatNetwork.State state) {
+        if (chats.size() >= 24) chats.removeFirst();
+        chats.addLast(state);
+    }
+
+    public static synchronized QuestChatNetwork.State takeChat() { return chats.pollFirst(); }
+
+    public static synchronized void accept(QuestLanguageNetwork.State state) {
+        if (questLanguages.size() >= 8) questLanguages.removeFirst();
+        questLanguages.addLast(state);
+    }
+
+    public static synchronized QuestLanguageNetwork.State takeQuestLanguages() {
+        return questLanguages.pollFirst();
+    }
     private static QuestNetwork.OpenScreenPayload openScreen;
     private static final java.util.ArrayDeque<QuestNetwork.LocatedQuestPayload> locatedQuests =
             new java.util.ArrayDeque<>();
     private static QuestUiThemeNetwork.State uiTheme;
     private static QuestDailyNetwork.State daily;
+    private static QuestPlayerNetwork.State questPlayers;
+    private static QuestRankNetwork.State questRank;
+    private static AdventureProfileNetwork.State adventureProfile;
+    private static AdventureProfileNetwork.LookState adventureLook;
+
+    public static synchronized void accept(AdventureProfileNetwork.LookState state) { adventureLook = state; }
+
+    public static synchronized AdventureProfileNetwork.LookState takeAdventureLook() {
+        var result = adventureLook;
+        adventureLook = null;
+        return result;
+    }
+
+    public static synchronized void accept(AdventureProfileNetwork.State state) { adventureProfile = state; }
+
+    public static synchronized AdventureProfileNetwork.State takeAdventureProfile() {
+        var result = adventureProfile;
+        adventureProfile = null;
+        return result;
+    }
+    private static List<QuestRankNetwork.Row> questRankChunks;
+    private static long questRankToken;
+
+    public static synchronized void accept(QuestRankNetwork.State state) {
+        if (state.first()) {
+            questRankToken = state.token();
+            questRankChunks = new java.util.ArrayList<>();
+        }
+        if (questRankChunks == null || state.token() != questRankToken) return;
+        questRankChunks.addAll(state.rows());
+        if (state.last()) {
+            questRank = new QuestRankNetwork.State(state.token(), state.personal(), state.shared(), true, true,
+                    List.copyOf(questRankChunks));
+            questRankChunks = null;
+        }
+    }
+
+    public static synchronized QuestRankNetwork.State takeQuestRank() {
+        var state = questRank;
+        questRank = null;
+        return state;
+    }
+    private static List<QuestPlayerNetwork.Player> questPlayerChunks;
+    private static long questPlayerToken;
     private static final java.util.ArrayDeque<QuestNetwork.AutomaticClaimPayload> automaticClaims =
             new java.util.ArrayDeque<>();
     private static final Map<Long, String> actionResults = new LinkedHashMap<>();
     private static final Map<Long, QuestNetwork.MailboxActionResultPayload> mailboxActionResults = new LinkedHashMap<>();
 
     private QuestClientInbox() {
+    }
+
+    public static synchronized void accept(QuestPlayerNetwork.State state) {
+        if (state.first()) {
+            questPlayerToken = state.token();
+            questPlayerChunks = new java.util.ArrayList<>();
+        }
+        if (questPlayerChunks == null || state.token() != questPlayerToken) return;
+        questPlayerChunks.addAll(state.players());
+        if (state.last()) {
+            questPlayers = new QuestPlayerNetwork.State(state.token(), state.hasQuest(), true, true,
+                    List.copyOf(questPlayerChunks));
+            questPlayerChunks = null;
+        }
+    }
+
+    public static synchronized QuestPlayerNetwork.State takeQuestPlayers() {
+        var state = questPlayers;
+        questPlayers = null;
+        return state;
     }
 
     public static synchronized void accept(QuestNetwork.ProgressSnapshotPayload payload) {
@@ -283,6 +389,10 @@ public final class QuestClientInbox {
     }
 
     public static synchronized void clear() {
+        adventureProfile = null;
+        adventureLook = null;
+        questPlayers = null;
+        questPlayerChunks = null;
         activeBook = null;
         generationOffer = null;
         locatedQuests.clear();

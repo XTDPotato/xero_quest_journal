@@ -18,7 +18,7 @@ public final class QuestText {
 
     public static Component rewardTooltip(QuestDefinition.Reward reward) {
         if (reward == null) return Component.empty();
-        if (reward.type().equals("experience") || reward.type().equals("levels")) {
+        if (reward.type().equals("experience") || reward.type().equals("levels") || reward.type().equals("adventure_xp")) {
             return Component.translatable("screen.xero_quest_journal.reward_type." + reward.type())
                     .append(" ×" + reward.count())
                     .withStyle(net.minecraft.ChatFormatting.GOLD);
@@ -183,13 +183,13 @@ public final class QuestText {
 
     public static Component description(QuestDefinition quest) {
         var step = currentStep(quest);
-        if (step != null && !step.description().isBlank()) return Component.literal(step.description());
+        if (step != null && !step.description().isBlank()) return ClientQuestLanguage.text(step.description());
         return text(quest.descriptionKey(), quest.description());
     }
 
     public static Component type(QuestDefinition quest) {
         return ClientQuestDefinitions.types().stream().filter(type -> type.id().equals(quest.type()))
-                .map(type -> (Component) Component.literal(type.name())).findFirst()
+                .map(type -> (Component) ClientQuestLanguage.text(type.name())).findFirst()
                 .orElseGet(() -> Component.literal(quest.type()));
     }
 
@@ -218,7 +218,7 @@ public final class QuestText {
     public static Component objective(QuestDefinition quest) {
         var step = currentStep(quest);
         if (step != null) return stepTitle(step, title(quest));
-        if (!quest.objective().isBlank()) return Component.literal(quest.objective());
+        if (!quest.objective().isBlank()) return ClientQuestLanguage.text(quest.objective());
         if (quest.automaticallyGenerated() && quest.triggers().size() == 1
                 && quest.triggers().getFirst().type().equals("advancement"))
             return Component.translatable("screen.xero_quest_journal.objective.advancement", title(quest));
@@ -226,7 +226,7 @@ public final class QuestText {
     }
 
     public static Component stepTitle(QuestDefinition.Step step, Component fallback) {
-        return step.title().isBlank() ? describe(step.conditions(), fallback) : Component.literal(step.title());
+        return step.title().isBlank() ? describe(step.conditions(), fallback) : ClientQuestLanguage.text(step.title());
     }
 
     public static Component describe(List<QuestDefinition.Trigger> triggers, Component fallback) {
@@ -333,7 +333,7 @@ public final class QuestText {
 
     /** "Place" line: authored place, then the active location target, else empty. */
     public static Component place(QuestDefinition quest) {
-        if (!quest.place().isBlank()) return Component.literal(quest.place());
+        if (!quest.place().isBlank()) return ClientQuestLanguage.text(quest.place());
         var location = location(quest);
         return location == null ? Component.empty() : placeName(location);
     }
@@ -405,7 +405,7 @@ public final class QuestText {
             if (descriptionKey(key, fallback)) return Component.empty();
             return Component.literal(prettyTranslationKey(fallback));
         }
-        return Component.literal(fallback);
+        return ClientQuestLanguage.text(fallback);
     }
 
     private static boolean translationKeyLike(String value) {

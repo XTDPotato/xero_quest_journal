@@ -39,6 +39,13 @@ public final class QuestCommand {
                                         "command.xero_quest_journal.reload_failed", "config.json"));
                                 return 0;
                             }
+                            if (!xtdpotato.xero_quest_journal.core.io.QuestLanguages.reload()) {
+                                context.getSource().sendFailure(Component.translatable(
+                                        "command.xero_quest_journal.reload_failed", "lang"));
+                                return 0;
+                            }
+                            xtdpotato.xero_quest_journal.core.network.QuestLanguageNetwork.broadcast(
+                                    context.getSource().getServer(), null);
                             QuestRepository.reload();
                             if (!QuestRepository.errors().isEmpty()) {
                                 context.getSource().sendFailure(Component.translatable(
@@ -61,6 +68,8 @@ public final class QuestCommand {
                 .then(triggerCommands())
                 .then(eventCommands())
                 .then(rewardCommands())
+                .then(AdventureCommands.create())
+                .then(xtdpotato.xero_quest_journal.core.runtime.AdventureTime.command())
                 .then(configCommands())
                 .then(editModeCommand())
                 .then(dailyCommands())

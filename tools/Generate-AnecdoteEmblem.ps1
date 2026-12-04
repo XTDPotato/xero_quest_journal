@@ -3,10 +3,10 @@ param([switch]$Layers)
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Drawing
 $output = Join-Path $PSScriptRoot "../src/main/resources/assets/xero_quest_journal/textures/gui/anecdote_emblem.png"
-$image = [Drawing.Bitmap]::new(512, 512, [Drawing.Imaging.PixelFormat]::Format32bppArgb)
+$image = [Drawing.Bitmap]::new(128, 128, [Drawing.Imaging.PixelFormat]::Format32bppArgb)
 $graphics = [Drawing.Graphics]::FromImage($image)
-$graphics.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
-$graphics.ScaleTransform(2, 2)
+$graphics.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::None
+$graphics.ScaleTransform(.5, .5)
 $resources = [Collections.Generic.List[IDisposable]]::new()
 function Brush([string]$hex) {
     $value = [Drawing.SolidBrush]::new([Drawing.ColorTranslator]::FromHtml($hex))

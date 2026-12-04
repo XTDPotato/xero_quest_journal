@@ -7,6 +7,7 @@ import net.minecraft.network.chat.Component;
 /** Pixel-cut silhouettes and inlaid accents for journal overlays. */
 final class JournalOverlayArt {
     private static final int INK = 0xFF292E36;
+    static final int CONTROL_PLATE = 0x26000000;
     static final int TEXT = 0xFFF3F0DE;
 
     private JournalOverlayArt() {}
@@ -75,6 +76,18 @@ final class JournalOverlayArt {
         g.fill(x, y + edge, x + w, y + h - edge, color);
     }
 
+    static void rounded(GuiGraphics g, int x, int y, int w, int h, int radius, int color) {
+        int r = Math.clamp(radius, 0, Math.max(0, Math.min(w, h) / 2));
+        if (w <= 0 || h <= 0) return;
+        g.fill(x, y + r, x + w, y + h - r, color);
+        for (int row = 0; row < r; row++) {
+            double dy = r - row - .5;
+            int inset = (int) Math.round(r - Math.sqrt(r * r - dy * dy));
+            g.fill(x + inset, y + row, x + w - inset, y + row + 1, color);
+            g.fill(x + inset, y + h - row - 1, x + w - inset, y + h - row, color);
+        }
+    }
+
     static void panel(GuiGraphics g, int x, int y, int w, int h) {
         panel(g, x, y, w, h, panelColor());
     }
@@ -84,14 +97,11 @@ final class JournalOverlayArt {
         slab(g, x, y, w, h - 3, 10, edgeColor());
         slab(g, x + 2, y + 2, w - 4, h - 7, 8, surface);
         rail(g, x + 12, y + 2, x + w - 12);
-        g.fill(x + w - 24, y + h - 7, x + w - 12, y + h - 5, accent());
     }
 
     static void rail(GuiGraphics g, int left, int y, int right) {
         if (right - left < 36) return;
         g.fill(left, y, right, y + 1, edgeColor());
-        g.fill(left, y, left + 14, y + 2, accent());
-        g.fill(left + 17, y, left + 21, y + 2, accent());
     }
 
     static void header(GuiGraphics g, int x, int y, int w, int h) {
@@ -115,8 +125,27 @@ final class JournalOverlayArt {
             MailDecor.diamond(g, x + cut + 6, middle, gem, faded(accent, opacity));
             MailDecor.diamond(g, x + w - cut - 6, middle, gem, faded(accent, opacity));
             g.fill(x + cut + 10, y + 2, x + w - cut - 10, y + 3, faded(accent, opacity * .6F));
+        }
+    }
+
+    static void centeredFit(GuiGraphics g, net.minecraft.client.gui.Font font, Component label, int center,
+                            int y, int width, int color) {
+        int textWidth = font.width(label);
+        if (width <= 0 || textWidth == 0) return;
+        if (textWidth <= width) {
+            g.drawString(font, label, center - textWidth / 2, y, color, false);
+        } else if (textWidth * .8F <= width) {
+            g.pose().pushPose();
+            g.pose().translate(center, y + 1, 0);
+            float scale = (float) width / textWidth;
+            g.pose().scale(scale, scale, 1F);
+            g.drawString(font, label, -textWidth / 2, 0, color, false);
+            g.pose().popPose();
         } else {
-            g.fill(x + 4, middle - 4, x + 6, middle + 4, faded(accent, opacity));
+            var line = Language.getInstance().getVisualOrder(font.substrByWidth(label, Math.max(1, width - font.width("..."))));
+            int left = center - (font.width(line) + font.width("...")) / 2;
+            g.drawString(font, line, left, y, color, false);
+            g.drawString(font, "...", left + font.width(line), y, color, false);
         }
     }
 
@@ -126,6 +155,11 @@ final class JournalOverlayArt {
 
     static StyledButton action(int x, int y, int w, Component text, Runnable action,
                                ButtonStyleSheet styles, String id, boolean primary) {
+        return action(x, y, w, text, action, styles, id, primary, primary ? "confirm" : "close");
+    }
+
+    static StyledButton action(int x, int y, int w, Component text, Runnable action,
+                               ButtonStyleSheet styles, String id, boolean primary, String icon) {
         return new StyledButton(x, y, w, 24, text, ignored -> action.run(), styles, id, "overlay-action") {
             private int surface() {
                 return actionSurface(primary, active && (isHovered() || isFocused()), active && pressed());
@@ -142,14 +176,18 @@ final class JournalOverlayArt {
 
             @Override protected void renderContent(GuiGraphics g, ButtonStyle style, int color) {
                 color = faded(actionText(primary, surface()), (color >>> 24) / 255F);
-                int iconX = getX() + 8, iconY = getY() + 6;
-                if (primary) {
+                var font = net.minecraft.client.Minecraft.getInstance().font;
+                boolean showLabel = font.width(getMessage()) <= getWidth() - 30
+                        || icon.equals("confirm") || icon.equals("close");
+                int iconX = showLabel ? getX() + 8 : getX() + (getWidth() - 12) / 2;
+                int iconY = getY() + 6;
+                if (icon.equals("confirm")) {
                     for (int i = 0; i < 3; i++)
                         g.fill(iconX + 1 + i, iconY + 5 + i, iconX + 3 + i, iconY + 7 + i, color);
                     for (int i = 0; i < 6; i++)
                         g.fill(iconX + 4 + i, iconY + 6 - i, iconX + 6 + i, iconY + 8 - i, color);
-                } else JournalNavButton.drawIcon(g, "close", iconX, iconY, 12, color);
-                var font = net.minecraft.client.Minecraft.getInstance().font;
+                } else JournalNavButton.drawIcon(g, icon, iconX, iconY, 12, color);
+                if (!showLabel) return;
                 var label = font.substrByWidth(getMessage(), Math.max(1, getWidth() - 30));
                 int areaLeft = iconX + 16, areaRight = getRight() - 6;
                 g.drawString(font, Language.getInstance().getVisualOrder(label), (areaLeft + areaRight - font.width(label)) / 2,

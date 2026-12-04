@@ -190,7 +190,7 @@ public final class MailboxScreen extends AnimatedQuestScreen {
             row.visible = row.getBottom() > listTop && row.getY() < listBottom;
             row.setSelectionHighlighted(multiSelect ? selectedMailIds.contains(mail.id()) : mail.id().equals(selectedId));
             row.multiSelection(multiSelect, selectedMailIds.contains(mail.id()));
-            row.setTooltip(Tooltip.create(Component.literal(mail.subject())));
+            row.setTooltip(Tooltip.create(ClientQuestLanguage.text(mail.subject())));
             rows.add(addRenderableWidget(row));
         }
 
@@ -364,7 +364,7 @@ public final class MailboxScreen extends AnimatedQuestScreen {
         return ClientMailbox.messages().stream()
                 .filter(mail -> !favoriteOnly || mail.archived())
                 .filter(mail -> !favoriteOnly || searchValue.isBlank()
-                        || QuestIcons.matchesSearch(searchValue, mail.subject(), mail.sender()))
+                        || QuestIcons.matchesSearch(searchValue, mail.subject(), ClientQuestLanguage.resolve(mail.subject()), mail.sender()))
                 .toList();
     }
 
@@ -815,7 +815,7 @@ public final class MailboxScreen extends AnimatedQuestScreen {
                     MailBannerRenderer.remainingLabel(mail), left, bannerY, available, bannerHeight,
                     detailViewport().contains(mouseX, mouseY) && bannerContains(mail, mouseX, mouseY));
         }
-        MailDecor.text(graphics, font, font.plainSubstrByWidth(mail.subject(), (int) (available / 1.35F)),
+        MailDecor.text(graphics, font, font.plainSubstrByWidth(ClientQuestLanguage.resolve(mail.subject()), (int) (available / 1.35F)),
                 left, 54 + contentShift - offset, 1.2F, JournalOverlayArt.titleColor());
         JournalOverlayArt.rail(graphics, left, 72 + contentShift - offset, right);
         graphics.drawString(font, font.plainSubstrByWidth(text("sender", mail.sender()).getString(), available),

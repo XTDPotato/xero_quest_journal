@@ -11,6 +11,8 @@ import xtdpotato.xero_quest_journal.core.io.AtomicFiles;
 import java.nio.file.*;
 import java.util.Set;
 import java.util.Map;
+import java.util.LinkedHashSet;
+import java.util.UUID;
 
 public final class ClientPreferences {
     public static final int DEFAULT_POPUP_ANIMATION_MILLIS = 200;
@@ -26,6 +28,8 @@ public final class ClientPreferences {
     public boolean reducedMotion;
     public String guideNotificationSound = "advancement";
     public String mailNotificationSound = "recipe";
+    public String timeTickSound = "click";
+    public int timeTickVolume = 50;
     public boolean questRewardSources;
     public int popupAnimationMillis = DEFAULT_POPUP_ANIMATION_MILLIS;
     public int taskToastScalePercent = 33;
@@ -69,8 +73,23 @@ public final class ClientPreferences {
     public int questContextMenuYPercent = 25;
     public Set<String> questSearchScopes = Set.of("title", "description");
     public Map<String, Set<String>> questSearchFilters = Map.of();
+    public Map<String, String> questPlayerNotes = Map.of();
+    public Map<String, String> lastQuestChat = Map.of();
+    java.util.List<String> chatFavoriteEmotes = java.util.List.of();
+    java.util.List<String> chatCustomEmotes = java.util.List.of();
+    java.util.List<String> chatEmoteGroups = QuestChatEmotes.DEFAULT_GROUPS;
+    private Set<UUID> restoredQuestChatDrafts = new LinkedHashSet<>();
+    public int photoTabsXPercent, photoTabsYPercent;
     public MailComposeScreen.DraftState mailDraft;
     JournalPalette palette() { return JournalPalette.byId(journalPalette); }
+
+    boolean restoredQuestChatDraft(UUID message) {
+        return restoredQuestChatDrafts.contains(message);
+    }
+
+    void markQuestChatDraftRestored(UUID message) {
+        if (restoredQuestChatDrafts.add(message)) save();
+    }
 
     public static ClientPreferences get() {
         if (current == null) {
@@ -126,6 +145,8 @@ public final class ClientPreferences {
         var sounds = xtdpotato.xero_quest_journal.core.network.NotificationSoundNetwork.SOUNDS;
         if (guideNotificationSound == null || !sounds.contains(guideNotificationSound)) guideNotificationSound = "advancement";
         if (mailNotificationSound == null || !sounds.contains(mailNotificationSound)) mailNotificationSound = "recipe";
+        if (timeTickSound == null || !Set.of("click", "note", "off").contains(timeTickSound)) timeTickSound = "click";
+        timeTickVolume = Math.clamp(timeTickVolume, 0, 100);
         journeyTabUnderlineHeight = Math.clamp(journeyTabUnderlineHeight, 1, 5);
         if (!"overview".equals(defaultView)) defaultView = "journal";
         if (legendaryBackground == null || legendaryBackground.length() > 4096) legendaryBackground = "";
@@ -157,6 +178,14 @@ public final class ClientPreferences {
                 : questSearchScopes.stream().filter(validSearchScopes::contains)
                 .collect(java.util.stream.Collectors.toUnmodifiableSet());
         questSearchFilters = QuestSearchFilters.sanitize(questSearchFilters);
+        if (questPlayerNotes == null) questPlayerNotes = Map.of();
+        if (lastQuestChat == null) lastQuestChat = Map.of();
+        chatFavoriteEmotes = QuestChatEmotes.validate(chatFavoriteEmotes, java.util.List.of(), false);
+        chatEmoteGroups = QuestChatEmotes.validate(chatEmoteGroups, QuestChatEmotes.DEFAULT_GROUPS, true);
+        chatCustomEmotes = chatCustomEmotes == null ? java.util.List.of() : chatCustomEmotes.stream()
+                .filter(id -> id != null && xtdpotato.xero_quest_journal.core.io.QuestChatEmoteFiles.validId(id))
+                .distinct().limit(1024).toList();
+        if (restoredQuestChatDrafts == null) restoredQuestChatDrafts = new LinkedHashSet<>();
         if (mailboxInventoryButton == null) mailboxInventoryButton = inventoryButton;
         taskInventoryPosition = taskInventoryPosition == null ? new InventoryEntryPosition("top_left", inventoryX, inventoryY)
                 : new InventoryEntryPosition(taskInventoryPosition.anchor(), taskInventoryPosition.x(), taskInventoryPosition.y());

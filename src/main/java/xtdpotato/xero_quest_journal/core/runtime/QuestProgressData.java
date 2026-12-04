@@ -13,6 +13,13 @@ import java.util.*;
 /** World-scoped progress. Rewards are frozen at completion, not recalculated at claim time. */
 public final class QuestProgressData extends SavedData {
     public static final String FILE = "xero_quest_progress";
+    private final Map<UUID, String> playerNames = new HashMap<>();
+
+    public Map<UUID, String> playerNames() { return Map.copyOf(playerNames); }
+
+    public void rememberPlayer(UUID id, String name) {
+        if (!name.isBlank() && !name.equals(playerNames.put(id, name))) setDirty();
+    }
     private final Map<UUID, Map<String, Entry>> players = new HashMap<>();
     private final Map<UUID, List<String>> tracked = new HashMap<>();
     private final Map<UUID, String> focused = new HashMap<>();
@@ -481,6 +488,14 @@ public final class QuestProgressData extends SavedData {
 
     public static QuestProgressData load(CompoundTag root, HolderLookup.Provider registries) {
         var result = new QuestProgressData();
+        CompoundTag roster = root.getCompound("playerNames");
+        for (String id : roster.getAllKeys()) {
+            try {
+                result.playerNames.put(UUID.fromString(id), roster.getString(id));
+            } catch (IllegalArgumentException ignored) {
+                // Ignore malformed UUIDs in manually edited saves.
+            }
+        }
         CompoundTag sounds = root.getCompound("notificationSounds");
         sounds.getAllKeys().forEach(key -> result.notificationSounds.put(key, sounds.getString(key)));
         ListTag people = root.getList("players", Tag.TAG_COMPOUND);
@@ -597,6 +612,9 @@ public final class QuestProgressData extends SavedData {
 
     @Override
     public CompoundTag save(CompoundTag root, HolderLookup.Provider registries) {
+        CompoundTag roster = new CompoundTag();
+        playerNames.forEach((id, name) -> roster.putString(id.toString(), name));
+        if (!playerNames.isEmpty()) root.put("playerNames", roster);
         CompoundTag sounds = new CompoundTag();
         notificationSounds.forEach(sounds::putString);
         root.put("notificationSounds", sounds);

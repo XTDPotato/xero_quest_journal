@@ -82,7 +82,7 @@ public final class ClientMediaManager {
     }
 
     public static boolean validVideoSource(String source) {
-        return MediaDecoders.addonAvailable() && validMediaSource(source, MediaDecoders.VIDEO);
+        return validMediaSource(source, MediaDecoders.VIDEO);
     }
 
     public static boolean validAudioSource(String source) {
@@ -228,8 +228,21 @@ public final class ClientMediaManager {
     public static boolean toggle(String owner, String elementId) {
         PlaybackHandle handle = PLAYBACKS.get(playbackKey(owner, elementId));
         if (handle == null) return false;
+        if (handle.runtimeUnavailable) {
+            FfmpegSetupScreen.open(Minecraft.getInstance().screen, ClientMediaManager::retryMissingFfmpeg);
+            return true;
+        }
         handle.toggle();
         return true;
+    }
+
+    static void retryMissingFfmpeg() {
+        PLAYBACKS.values().forEach(handle -> {
+            if (handle.runtimeUnavailable) {
+                handle.runtimeUnavailable = false;
+                handle.playing = true;
+            }
+        });
     }
 
     public static void release(String owner) {
@@ -243,7 +256,6 @@ public final class ClientMediaManager {
 
     private static PlaybackHandle playback(String owner, String elementId, String source, boolean video,
                                            boolean autoplay, boolean loop, boolean muted, float volume) {
-        // Previously saved extended media must still render a missing-companion notice.
         if (!validMediaSource(source, video ? MediaDecoders.VIDEO : MediaDecoders.EXTENDED_AUDIO)) {
             return null;
         }
@@ -266,6 +278,13 @@ public final class ClientMediaManager {
         current.loop = loop;
         current.muted = muted;
         current.volume = Math.max(0.0F, Math.min(1.0F, volume));
+        if (current.runtimeUnavailable && !(Minecraft.getInstance().screen instanceof FfmpegSetupScreen)) {
+            var client = Minecraft.getInstance();
+            var parent = client.screen;
+            client.tell(() -> {
+                if (client.screen == parent) FfmpegSetupScreen.offer(parent);
+            });
+        }
         return current;
     }
 
@@ -649,15 +668,19 @@ public final class ClientMediaManager {
                     }
                     if (closed) break;
                     failed = false;
-                    decodeOnce();
-                    closeAudio();
-                    if (!closed && loop) {
-                        playing = true;
+                    try {
+                        decodeOnce();
+                        if (!closed && loop) playing = true;
+                    } catch (MediaDecoders.MissingFfmpegException missing) {
+                        failed = true;
+                        playing = false;
+                        runtimeUnavailable = true;
+                    } finally {
+                        closeAudio();
                     }
                 }
             } catch (Throwable exception) {
                 if (!closed) {
-                    runtimeUnavailable = exception instanceof MediaDecoders.MissingAddonException;
                     failed = true;
                     playing = false;
                     XeroQuestJournal.LOGGER.warn("Unable to play quest media {}", source, exception);
@@ -668,9 +691,10 @@ public final class ClientMediaManager {
         }
 
         private void decodeOnce() throws Exception {
-            if (!MediaDecoders.addonAvailable() && (video || !validAudioSource(source))) {
-                throw new MediaDecoders.MissingAddonException("Install optional MediaPlayer or a local FFmpeg executable");
-            }
+            String suffix = extension(isNetworkSource(source) ? URI.create(source.strip()).getPath() : source);
+            if ((video || MediaDecoders.EXTENDED_AUDIO.contains(suffix) && !MediaDecoders.BASIC_AUDIO.contains(suffix))
+                    && !MediaDecoders.ffmpegAvailable())
+                throw new MediaDecoders.MissingFfmpegException("This format requires FFmpeg", null);
             String input = mediaSource(source);
             try (MediaDecoder decoder = MediaDecoders.open(input, isNetworkSource(source), video)) {
                 int decodedSampleRate = decoder.sampleRate();

@@ -816,7 +816,8 @@ public final class JourneyScreen extends AnimatedQuestScreen {
             var tabStyle = appearance(i).get("tab");
             int iconSpace = tabStyle.iconVisible() ? 18 : 0;
             JourneyAppearanceRenderer.icon(graphics, tabStyle, chapterIcon(i), x + 5, y + 8, 14, 14, 0xFFF5E8CF, false);
-            JourneyAppearanceRenderer.text(graphics, font, tabStyle, chapters.get(i).name(), x + (w + iconSpace) / 2, y + 10,
+            JourneyAppearanceRenderer.text(graphics, font, tabStyle, ClientQuestLanguage.resolve(chapters.get(i).name()),
+                    x + (w + iconSpace) / 2, y + 10,
                     w - 14 - iconSpace, i == chapterIndex ? JournalOverlayArt.titleColor() : 0xFFD5D1DA, true);
             graphics.fill(x + 3, y + 30 - (i == chapterIndex
                             ? Math.clamp(ClientPreferences.get().journeyTabUnderlineHeight, 1, 5) : 1), x + w - 3, y + 30,
@@ -969,7 +970,7 @@ public final class JourneyScreen extends AnimatedQuestScreen {
             var chapterStyle = appearance(i);
             JourneyAppearanceRenderer.icon(graphics, chapterStyle.get("chapter"),
                     chapterIcon(i), sx + 78, y - 90, 44, 44, 0xFFF5E8CF, false);
-            JourneyAppearanceRenderer.text(graphics, font, chapterStyle.get("chapter"), chapter.name(),
+            JourneyAppearanceRenderer.text(graphics, font, chapterStyle.get("chapter"), ClientQuestLanguage.resolve(chapter.name()),
                     sx + 100, y - 28, 138, 0xFFF5E8CF, true);
             JourneyAppearanceRenderer.icon(graphics, chapterStyle.get("marker"), "@marker",
                     sx + 89, y - 11, 22, 22,

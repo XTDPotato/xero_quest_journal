@@ -20,7 +20,7 @@ public final class QuestRichText {
             "(?i)<\\s*/?\\s*(?:b|strong|i|em|u|s|strike|br|p|div|span|font)(?:\\s|/?>)");
     private static final Pattern COLOR = Pattern.compile(
             "(?i)(?:^|;)\\s*color\\s*:\\s*(#[0-9a-f]{3}|#[0-9a-f]{6})(?:\\s*;|\\s*$)");
-    private record Key(String value, Style style) {}
+    private record Key(String value, Style style, long languageRevision, String locale) {}
     private static final Map<Key, MutableComponent> CACHE = new LinkedHashMap<>(64, 0.75F, true) {
         @Override protected boolean removeEldestEntry(Map.Entry<Key, MutableComponent> eldest) {
             return size() > 64;
@@ -31,8 +31,10 @@ public final class QuestRichText {
 
     public static MutableComponent parse(String value, Style base) {
         if (value == null || value.isEmpty()) return Component.empty();
-        if (!MARKUP.matcher(value).find()) return Component.literal(value).setStyle(base);
-        Key key = new Key(value, base);
+        if (!MARKUP.matcher(value).find()) return ClientQuestLanguage.text(value).setStyle(base);
+        boolean localized = value.contains("{lang.");
+        Key key = new Key(value, base, localized ? ClientQuestLanguage.revision() : 0,
+                localized ? ClientQuestLanguage.locale() : "");
         MutableComponent cached = CACHE.get(key);
         if (cached != null) return cached;
         MutableComponent result = Component.empty();
@@ -43,7 +45,7 @@ public final class QuestRichText {
 
     private static void append(MutableComponent result, Node node, Style style) {
         if (node instanceof TextNode text) {
-            result.append(Component.literal(text.getWholeText()).setStyle(style));
+            result.append(ClientQuestLanguage.text(text.getWholeText()).setStyle(style));
             return;
         }
         if (!(node instanceof Element element)) return;

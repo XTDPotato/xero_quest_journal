@@ -9,6 +9,7 @@ final class ElasticScroll {
     double position() { return position; }
     int pixels() { return (int) Math.round(position); }
     double maximum() { return maximum; }
+    double target() { return target; }
     void limit(double value) {
         maximum = Math.max(0, value);
         target = Math.clamp(target, 0, maximum);
@@ -49,11 +50,12 @@ final class ElasticScroll {
         dragging = false;
         if (!moved || System.nanoTime() - lastDrag > 120_000_000L) velocity = 0;
     }
-    void advance() {
+    void advance() { advance(false); }
+    void advance(boolean reducedMotion) {
         long now = System.nanoTime();
         double dt = frame == 0 ? 1. / 60 : (now - frame) / 1e9;
         frame = now;
-        advance(dt, false);
+        advance(dt, reducedMotion);
     }
     void advance(double dt, boolean reducedMotion) {
         if (dragging || dt <= 0) return;
@@ -61,11 +63,13 @@ final class ElasticScroll {
         dt = Math.min(dt, .05);
         double edge = Math.clamp(position, 0, maximum);
         if (position != edge) {
-            // Critically damped enough for one small bounce without lingering at the edge.
+            double displacement = position - edge;
             velocity += (-125 * (position - edge) - 18 * velocity) * dt;
             position += velocity * dt;
-            if (Math.abs(position - edge) < .15 && Math.abs(velocity) < 5) {
+            if (displacement * (position - edge) <= 0
+                    || Math.abs(position - edge) < .15 && Math.abs(velocity) < 5) {
                 position = edge;
+                target = edge;
                 velocity = 0;
             }
         } else if (Math.abs(velocity) > 1) {

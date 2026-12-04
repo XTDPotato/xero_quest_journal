@@ -114,6 +114,8 @@ public final class ClientSmokeTest {
                 && !Boolean.getBoolean("xero.overviewAuthoringTest")
                 && !Boolean.getBoolean("xero.journalFocusTest")
                 && !Boolean.getBoolean("xero.rowDialogTest")
+                && !Boolean.getBoolean("xero.questPlayersTest")
+                && !Boolean.getBoolean("xero.questRankTest")
                 && !Boolean.getBoolean("xero.journalOrderTest")
                 && !Boolean.getBoolean("xero.generateTasksTest")
                 && !Boolean.getBoolean("xero.carriedInventoryTest")
@@ -124,6 +126,9 @@ public final class ClientSmokeTest {
                 && !Boolean.getBoolean("xero.canvasEditorTest")
                 && !Boolean.getBoolean("xero.locationItemTest")
                 && !Boolean.getBoolean("xero.mediaTest")
+                && !Boolean.getBoolean("xero.questLanguageTest")
+                && !Boolean.getBoolean("xero.questChatHost")
+                && !Boolean.getBoolean("xero.adventureMenuTest")
                 && !Boolean.getBoolean("xero.controlGraphTest")
                 && !Boolean.getBoolean("xero.unlockGraphTest")
                 && !Boolean.getBoolean("xero.rewardPopupTest")
@@ -153,6 +158,26 @@ public final class ClientSmokeTest {
             long timeout = 360_000_000_000L;
             require(System.nanoTime() - START < timeout, "Client test timed out at stage " + stage);
             if (game.getOverlay() != null || --waitTicks > 0) {
+                return;
+            }
+            if (Boolean.getBoolean("xero.questChatHost") && stage >= 2) {
+                if (game.player != null && game.level != null) QuestChatRegression.openHost(game);
+                return;
+            }
+            if (Boolean.getBoolean("xero.adventureMenuTest") && stage >= 2) {
+                if (game.player != null && game.level != null && AdventureMenuRegression.tick(game, OUTPUT)) {
+                    finished = true;
+                    XeroQuestJournal.LOGGER.info("XERO_ADVENTURE_MENU_PASS");
+                    game.stop();
+                }
+                return;
+            }
+            if (Boolean.getBoolean("xero.questLanguageTest") && stage >= 2) {
+                if (game.player != null && game.level != null && QuestLanguageRegression.tick(game, OUTPUT)) {
+                    finished = true;
+                    XeroQuestJournal.LOGGER.info("XERO_QUEST_LANGUAGE_PASS");
+                    game.stop();
+                }
                 return;
             }
             if (Boolean.getBoolean("xero.questBookTest") && stage >= 2) {
@@ -537,6 +562,25 @@ public final class ClientSmokeTest {
                 }
                 return;
             }
+            if (Boolean.getBoolean("xero.questPlayersTest") && stage >= 2) {
+                if (game.player != null && QuestPlayersRegression.tick(game, OUTPUT)) {
+                    Files.writeString(OUTPUT.resolve("result.txt"),
+                            "PASS: 1920x1080 GUI 3 player progress, tracking, notes, clipboard and modal dismissal.\n");
+                    finished = true;
+                    game.stop();
+                }
+                return;
+            }
+            if (Boolean.getBoolean("xero.questRankTest") && stage >= 2) {
+                if (game.player != null && QuestRankRegression.tick(game, OUTPUT)) {
+                    Files.writeString(OUTPUT.resolve("quest-rank-result.txt"),
+                            "PASS: 1920x1080 GUI 3. Personal team attribution, world save, selectors, "
+                                    + "live updates, privacy, notes, scrolling and medals.\n");
+                    finished = true;
+                    game.stop();
+                }
+                return;
+            }
             if (Boolean.getBoolean("xero.overviewAuthoringTest") && stage >= 2) {
                 if (game.player == null || game.level == null) return;
                 if (OverviewAuthoringRegression.tick(game)) {
@@ -681,11 +725,14 @@ public final class ClientSmokeTest {
                     Files.writeString(OUTPUT.resolve("result.txt"),
                             "PASS: media file import, local audio decode, URL validation, "
                                     + "display text edit/save/reopen and source picker layout; "
-                                    + (Boolean.getBoolean("xero.mediaAddonExpected")
-                                    ? "optional backend discovery, Vorbis and MP4 frame decoding to EOF.\n"
-                                    : "built-in Vorbis/WAV, optional library absence and video capability gating.\n"));
-                    Files.copy(OUTPUT.resolve("result.txt"), OUTPUT.resolve(Boolean.getBoolean("xero.mediaAddonExpected")
-                                    ? "media-addon-result.txt" : "media-core-result.txt"),
+                                    + (Boolean.getBoolean("xero.ffmpegExpected")
+                                    ? "FFmpeg discovery, Vorbis and MP4 frame decoding to EOF.\n"
+                                    : Boolean.getBoolean("xero.ffmpegDownloadTest")
+                                    ? "built-in Vorbis/WAV and FFmpeg download to the game directory.\n"
+                                    : "built-in Vorbis/WAV, FFmpeg setup dialog and outside dismissal.\n"));
+                    Files.copy(OUTPUT.resolve("result.txt"), OUTPUT.resolve(Boolean.getBoolean("xero.ffmpegExpected")
+                                    ? "media-ffmpeg-result.txt" : Boolean.getBoolean("xero.ffmpegDownloadTest")
+                                    ? "media-download-result.txt" : "media-core-result.txt"),
                             java.nio.file.StandardCopyOption.REPLACE_EXISTING);
                     finished = true;
                     XeroQuestJournal.LOGGER.info("XERO_MEDIA_PASS");
@@ -988,7 +1035,8 @@ public final class ClientSmokeTest {
                     game.getWindow().setHeight(1080);
                     game.options.renderDistance().set(4);
                     game.options.simulationDistance().set(5);
-                    game.options.guiScale().set(2);
+                    game.options.guiScale().set(Boolean.getBoolean("xero.questChatHost")
+                            || Boolean.getBoolean("xero.adventureMenuTest") ? 3 : 2);
                     game.options.tutorialStep = net.minecraft.client.tutorial.TutorialSteps.NONE;
                     game.resizeDisplay();
                     game.setScreen(new TitleScreen());
@@ -1046,6 +1094,10 @@ public final class ClientSmokeTest {
                 }
                 case 1 -> {
                     capture(game, "01-title");
+                    if (Boolean.getBoolean("xero.questLanguageTest")) QuestLanguageRegression.verifyStartup();
+                    else if (!Boolean.getBoolean("xero.generationTest") && !Boolean.getBoolean("xero.questBookTest")
+                            && !Boolean.getBoolean("xero.questChatHost"))
+                        QuestLanguageRegression.seedStarter();
                     // The base flow clicks through screens within single ticks, which only works without
                     // opening/popup animations. Pin reduced motion instead of depending on whatever an
                     // earlier run left in run-smoke's client.json (animation suites test motion themselves).

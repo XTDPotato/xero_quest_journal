@@ -19,7 +19,7 @@ import xtdpotato.xero_quest_journal.core.QuestConfig;
 
 /** Reward execution stays server-side; ambiguous receipts block automatic retries. */
 public final class QuestRewards {
-    public static final List<String> TYPES = List.of("item", "experience", "levels", "command", "function",
+    public static final List<String> TYPES = List.of("item", "experience", "levels", "adventure_xp", "command", "function",
             "script", "effect", "remove_effect", "unlock", "lock", "complete", "message", "loot", "loot_choice", "mail");
     private static final Gson GSON = new Gson();
     private static final Set<UUID> EXECUTING = new HashSet<>();
@@ -48,6 +48,7 @@ public final class QuestRewards {
             case "item" -> id != null && BuiltInRegistries.ITEM.containsKey(id)
                     && !new ItemStack(BuiltInRegistries.ITEM.get(id)).isEmpty();
             case "experience", "levels" -> reward.type().equals("experience") || reward.count() <= 10000;
+            case "adventure_xp" -> reward.count() > 0;
             case "command" -> !reward.item().isBlank() && !reward.item().contains("\n")
                     && !reward.item().contains("\r") && reward.count() == 1;
             case "function" -> id != null && reward.count() == 1;
@@ -134,6 +135,18 @@ public final class QuestRewards {
             if (table.mode() != LootDefinition.Mode.RANDOM_WITH_REPLACEMENT) pool.remove(selected);
         }
         return result;
+    }
+
+    static QuestDefinition.Reward overflowItem(ServerPlayer player, String source) {
+        var table = lootTable(source);
+        if (table == null) return null;
+        var items = table.entries().stream().filter(entry -> entry.enabled() && entry.weight() > 0
+                && entry.type().equals("item") && !QuestItemStackValue.encoded(entry.item())
+                && QuestLootConditions.matches(player, entry.condition())
+                && valid(new QuestDefinition.Reward("item", entry.item(), 1))).toList();
+        if (items.isEmpty()) return null;
+        var pool = new LootDefinition(table.id(), table.name(), LootDefinition.Mode.RANDOM, 1, items);
+        return resolve(pool, player, 1).getFirst();
     }
 
     public static LootDefinition lootTable(String target) {
@@ -482,6 +495,7 @@ public final class QuestRewards {
         switch (reward.type()) {
             case "experience" -> player.giveExperiencePoints(reward.count());
             case "levels" -> player.giveExperienceLevels(reward.count());
+            case "adventure_xp" -> AdventureProfiles.get(player.server).addXp(player, reward.count());
             case "command" -> command(player, reward.item());
             case "function" -> command(player, "function " + reward.item());
             case "script" -> QuestScripts.run(player, reward.item(), false);

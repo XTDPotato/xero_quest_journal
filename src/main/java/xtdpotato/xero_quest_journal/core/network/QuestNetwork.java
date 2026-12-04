@@ -48,9 +48,16 @@ public final class QuestNetwork {
         GuideNoteNetwork.register(registrar);
         if (xtdpotato.xero_quest_journal.core.io.QuestBooks.enabled()) QuestBookNetwork.register(registrar);
         NotificationSoundNetwork.register(registrar);
+        QuestLanguageNetwork.register(registrar);
+        QuestChatNetwork.register(registrar);
+        QuestModTransfer.register(registrar);
+        AdventureProfileNetwork.register(registrar);
+        AdventureTimeNetwork.register(registrar);
         QuestControlNetwork.register(registrar);
         QuestUiThemeNetwork.register(registrar);
         QuestDailyNetwork.register(registrar);
+        QuestPlayerNetwork.register(registrar);
+        QuestRankNetwork.register(registrar);
         QuestJourneyNetwork.register(registrar);
         QuestJournalOrderNetwork.register(registrar);
         TemplateLibraryNetwork.register(registrar);

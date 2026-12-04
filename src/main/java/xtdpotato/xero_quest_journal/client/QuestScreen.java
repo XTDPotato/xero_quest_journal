@@ -175,6 +175,7 @@ public final class QuestScreen extends AnimatedQuestScreen {
     private CompletableFuture<String> actionPending;
     private QuestFocusButton focusControl;
     private boolean footerHasJourney;
+    private final ClientQuestPlayers questPlayers = new ClientQuestPlayers();
     private String trackingActionQuestId = "";
     private boolean trackingActionWasTracked;
     private String actionMessage;
@@ -477,6 +478,10 @@ public final class QuestScreen extends AnimatedQuestScreen {
         return minecraft != null && minecraft.player != null && minecraft.player.hasPermissions(2);
     }
 
+    void languageChanged() {
+        if (form == null && pending == null) init();
+    }
+
     @Override
     protected void init() {
         clearFrameElements();
@@ -657,7 +662,7 @@ public final class QuestScreen extends AnimatedQuestScreen {
                     overviewMode ? this::onClose : () -> minecraft.setScreen(new QuestScreen(this, true)))
                     .extraCss(".journal-action { background-color:#f0eadc; color:#50586d; border-width:0px; }");
         }
-        StyledButton track = new MailboxActionButton(width - 136, height - 34, 120, 24,
+        StyledButton track = new MailboxActionButton(width - 136 - playerFooterWidth(), height - 34, 120, 24,
                 text(selected != null && ClientQuestProgress.isTracked(selected.id())
                         && ClientQuestProgress.focusGroupId().isBlank() ? "untrack"
                         : selected != null && ClientQuestProgress.isTracked(selected.id()) ? "tracked" : "track"),
@@ -674,6 +679,11 @@ public final class QuestScreen extends AnimatedQuestScreen {
                 """ + MailboxAnimationStore.animation("claim_all_hover").css + "\n"
                 + MailboxAnimationStore.animation("claim_all_click").css);
         footerHasJourney = !editMode && !overviewMode && selected != null && JourneyScreen.containsQuest(selected.id());
+        if (playerFooterWidth() > 0) {
+            register("system:players", new EditorIconButton(width - 40, height - 34, QuestPlayersScreen.label("title"),
+                    () -> minecraft.setScreen(new QuestPlayersScreen(this, selected, questPlayers)),
+                    styles, "quest-players", "quest_players"));
+        }
         initFocusControl();
         if (overviewMode) {
             JournalNavButton hotEvents = nav("hot-events", "hot_events.title", width - 164, height - 34, 24, 24,
@@ -701,7 +711,8 @@ public final class QuestScreen extends AnimatedQuestScreen {
         }
         if (!editMode && !overviewMode && selected != null && selectedView != null && selectedView.status().equals("active")
                 && manualCondition(QuestText.activeConditions(selected))) {
-            StyledButton complete = new MailboxActionButton(width - 136 - (dualFooter() ? 128 : 0), height - 34, 120, 24,
+            StyledButton complete = new MailboxActionButton(width - 136 - playerFooterWidth()
+                    - (dualFooter() ? 128 : 0), height - 34, 120, 24,
                     text(containsCondition(QuestText.activeConditions(selected), "item_submit") ? "submit" : "confirm"),
                     ignored -> runAction(selected.id(), false), styles, "complete",
                     JournalNavButton.Kind.ACTION, "track", "claim_all").compactContent();
@@ -709,7 +720,7 @@ public final class QuestScreen extends AnimatedQuestScreen {
                     && ClientQuestProgress.focusAllows(selected.id());
             register("system:complete", complete);
         } else if (!editMode && !overviewMode && selected != null && selectedView != null && selectedView.status().equals("complete")) {
-            StyledButton claim = new MailboxActionButton(width - 136, height - 34, 120, 24,
+            StyledButton claim = new MailboxActionButton(width - 136 - playerFooterWidth(), height - 34, 120, 24,
                     text("claim"), ignored -> runAction(selected.id(), true), styles, "claim",
                     JournalNavButton.Kind.ACTION, "gift", "claim_all").compactContent();
             claim.active = actionPending == null && ClientQuestProgress.focusRewardAllows(selected.id());
@@ -814,16 +825,21 @@ public final class QuestScreen extends AnimatedQuestScreen {
         return stackedJourneyControl() || stackedFocusControl();
     }
 
+    private int playerFooterWidth() {
+        return !editMode && !overviewMode && selected != null && ClientQuestPlayers.supported(minecraft) ? 32 : 0;
+    }
+
     /** Submit/confirm sits left of "track" (which stays rightmost) when the footer is wide enough. */
     private boolean dualFooter() {
-        if (editMode || overviewMode || selected == null || width < 152 + 8 + 248 + 16) return false;
+        if (editMode || overviewMode || selected == null || width < 152 + 8 + 248 + 16 + playerFooterWidth())
+            return false;
         var view = ClientQuestProgress.view(selected.id());
         return view != null && view.status().equals("active") && manualCondition(QuestText.activeConditions(selected));
     }
 
-    /** Width taken by the right-hand footer actions (one button, or action + track). */
+    /** Width taken by the right-hand footer actions and the player progress icon. */
     private int baseFooterActionsWidth() {
-        return dualFooter() ? 248 : 120;
+        return (dualFooter() ? 248 : 120) + playerFooterWidth();
     }
 
     private int footerActionsWidth() {
@@ -872,7 +888,7 @@ public final class QuestScreen extends AnimatedQuestScreen {
         var quest = ClientQuestDefinitions.find(root);
         if (quest != null) return QuestText.title(quest);
         return ClientQuestDefinitions.groups().stream().filter(group -> group.id().equals(scope)).findFirst()
-                .<Component>map(group -> Component.literal(group.name())).orElseGet(() -> Component.literal(scope));
+                .<Component>map(group -> ClientQuestLanguage.text(group.name())).orElseGet(() -> Component.literal(scope));
     }
 
     private void rebuildQuestListData() {
@@ -1095,13 +1111,13 @@ public final class QuestScreen extends AnimatedQuestScreen {
                 boolean tracked = ClientQuestProgress.trackedIds().stream()
                         .anyMatch(id -> ClientQuestDefinitions.groupOf(id).equals(group.id()));
                 button = new JournalListButton(listLeft(), listRowY(row), rowWidth, row.height(),
-                        Component.literal(group.name()), ignored -> toggleGroup(group.id()), styles,
+                        ClientQuestLanguage.text(group.name()), ignored -> toggleGroup(group.id()), styles,
                         "group-" + group.id(), group.leadingIcon(), group.trailingIcon(),
-                        group.description(), true, expanded, false, tracked, "",
+                        ClientQuestLanguage.resolve(group.description()), true, expanded, false, tracked, "",
                         editMode ? () -> groupAddMenu(group.id()) : null)
                         .accent(groupAccent(group));
-                Component tooltip = Component.literal(group.name());
-                if (!group.description().isBlank()) tooltip = tooltip.copy().append("\n").append(group.description());
+                Component tooltip = ClientQuestLanguage.text(group.name());
+                if (!group.description().isBlank()) tooltip = tooltip.copy().append("\n").append(ClientQuestLanguage.text(group.description()));
                 button.setTooltip(Tooltip.create(editMode ? tooltip.copy().append("\n")
                         .append(text(expanded ? "collapse_group" : "expand_group")) : tooltip));
             } else {
@@ -1122,6 +1138,7 @@ public final class QuestScreen extends AnimatedQuestScreen {
                         .focusedTask(!editMode && view != null && view.focused())
                         .claimable(claimable)
                         .trackingType(quest.type())
+                        .trackers(editMode ? null : questPlayers, quest.id())
                         .locked(editMode && view != null && !view.unlocked())
                         .subtitle(editMode ? null : () -> rowSubtitle(quest))
                         .extraCss(quest.buttonCss());
@@ -1446,7 +1463,7 @@ public final class QuestScreen extends AnimatedQuestScreen {
 
     private Component categoryLabel(String value) {
         return ClientQuestDefinitions.types().stream().filter(type -> type.id().equals(value))
-                .map(type -> (Component) Component.literal(type.name())).findFirst()
+                .map(type -> (Component) ClientQuestLanguage.text(type.name())).findFirst()
                 .orElseGet(() -> value.equals("active") ? text("category.active")
                         : value.equals("completed") ? text("category.completed") : Component.literal(value));
     }
@@ -1709,6 +1726,10 @@ public final class QuestScreen extends AnimatedQuestScreen {
         selectedId = selected == null ? "" : selected.id();
         nav("close", "close", width - 34, 8, 24, 24,
                 JournalNavButton.Kind.ICON, "close", this::onClose);
+        if (QuestRankScreen.supported(minecraft) && width >= 390) {
+            addRenderableWidget(new EditorIconButton(width - (canAuthor() ? 232 : 170), 8, QuestRankScreen.text("title"),
+                    () -> minecraft.setScreen(new QuestRankScreen(this, questPlayers)), styles, "quest-rank", "quest_rank").dark());
+        }
         if (canAuthor()) {
             nav("edit", "edit", width - 204, 8, 24, 24, JournalNavButton.Kind.ICON,
                     "edit", this::overviewEditMenu);
@@ -1857,6 +1878,7 @@ public final class QuestScreen extends AnimatedQuestScreen {
 
     private static boolean isFixedSystemControl(String id) {
         return "system:focus".equals(id) || "system:track".equals(id) || "system:open-task".equals(id)
+                || "system:players".equals(id)
                 || "system:complete".equals(id) || "system:claim".equals(id) || "system:claim-all".equals(id)
                 || "system:daily-bonus".equals(id)
                 || "system:list-page-previous".equals(id) || "system:list-page-next".equals(id)
@@ -5411,6 +5433,7 @@ public final class QuestScreen extends AnimatedQuestScreen {
 
     @Override
     public void tick() {
+        if (!editMode && !overviewMode) questPlayers.poll(minecraft, "");
         updateActionMessageTimeout();
         if (focusControl != null) focusControl.refreshAvailability();
         if (iconPicker != null) {
@@ -5622,9 +5645,11 @@ public final class QuestScreen extends AnimatedQuestScreen {
                         && location.resolved();
                 if (coordinateTarget && OptionalMapBridge.hasSupportedMap()) {
                     OptionalMapBridge.refreshWaypoints();
-                    OptionalMapBridge.openAfterClose(this);
+                    OptionalMapBridge.openAfterClose(this, null, location);
+                    closeTo(null);
+                } else {
+                    closeTo(parent);
                 }
-                closeTo(parent);
                 return;
             }
             if ("choice_required".equals(actionMessage) && claim != null && claim.overflowId() != null) {
@@ -6013,7 +6038,7 @@ public final class QuestScreen extends AnimatedQuestScreen {
         int titleLeft = cardLeft + 7;
         int titleRight = cardRight - 23;
         int titleY = imageBottom + (cardBottom - imageBottom - font.lineHeight) / 2;
-        String title = featuredGroup == null ? QuestText.title(selected).getString() : featuredGroup.name();
+        String title = featuredGroup == null ? QuestText.title(selected).getString() : ClientQuestLanguage.resolve(featuredGroup.name());
         g.enableScissor(titleLeft, imageBottom, Math.max(titleLeft + 1, titleRight), cardBottom);
         int overflow = Math.max(0, font.width(title) - (titleRight - titleLeft));
         int offset = 0;
@@ -7042,8 +7067,16 @@ public final class QuestScreen extends AnimatedQuestScreen {
                 if (editMode && row.indent() > 0) {
                     g.fill(listLeft() + 5, button.getY() - 4, listLeft() + 6, button.getBottom(), 0xFF8A969F);
                 }
-                if (!editMode && button instanceof JournalListButton rowButton)
+                if (!editMode && button instanceof JournalListButton rowButton) {
                     rowButton.renderSelectionArrow(g, System.nanoTime());
+                    if (y >= groupClipTop(row.key()) && y < groupClipBottom(row.key())) {
+                        var tooltip = rowButton.trackingTooltip(x, y);
+                        if (tooltip != null) {
+                            setTooltipForNextRenderPass(font.split(tooltip, Math.min(240, width - 18)),
+                                    net.minecraft.client.gui.screens.inventory.tooltip.DefaultTooltipPositioner.INSTANCE, true);
+                        }
+                    }
+                }
                 if (selectedTaskIds.contains(quest.id()) && !button.selectionHighlighted()) {
                     g.renderOutline(button.getX(), button.getY(), button.getWidth(), button.getHeight(), JournalOverlayArt.accent());
                 }
@@ -7714,7 +7747,7 @@ public final class QuestScreen extends AnimatedQuestScreen {
         showMenu(menuX, menuY, entries);
         for (int i = 0; i < groups.size(); i++) {
             var group = groups.get(i);
-            menu.get(i).setMessage(Component.literal(group.name()).append(" ")
+            menu.get(i).setMessage(ClientQuestLanguage.text(group.name()).append(" ")
                     .append(text(selectedGroupIds.contains(group.id()) ? "selection_on" : "selection_off")));
             menu.get(i).leadingIcon(group.icon());
         }
@@ -8167,9 +8200,10 @@ public final class QuestScreen extends AnimatedQuestScreen {
             return clickContextMenu(x, y, button);
         }
         if (button == 0) {
-            StyledButton track = controls.get("system:track");
-            if (track != null && track.visible && track.isMouseOver(x, y)) {
-                return track.mouseClicked(x, y, button);
+            for (String id : List.of("system:track", "system:players")) {
+                var action = controls.get(id);
+                if (action != null && action.visible && action.isMouseOver(x, y))
+                    return action.mouseClicked(x, y, button);
             }
         }
         if (button == 0 && selected != null && rewardFooterHeight() > 0

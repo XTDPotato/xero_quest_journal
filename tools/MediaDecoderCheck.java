@@ -34,12 +34,12 @@ public final class MediaDecoderCheck {
     }
 
     public static void main(String[] args) throws Exception {
-        boolean withAddon = args.length > 0 && args[0].equals("addon");
-        require(MediaDecoders.addonAvailable() == withAddon, "Optional decoder discovery mismatch");
+        boolean withAddon = args.length > 0 && args[0].equals("ffmpeg");
+        require(MediaDecoders.ffmpegAvailable() == withAddon, "FFmpeg discovery mismatch");
         require(MediaDecoders.extensions(false).contains("ogg"), "Built-in Vorbis missing");
         require(MediaDecoders.extensions(false).contains("wav"), "Built-in WAV missing");
-        require(MediaDecoders.extensions(false).contains("mp3") == withAddon, "MP3 capability mismatch");
-        require(MediaDecoders.extensions(true).contains("mp4") == withAddon, "Video capability mismatch");
+        require(MediaDecoders.extensions(false).contains("mp3"), "MP3 missing from picker");
+        require(MediaDecoders.extensions(true).contains("mp4"), "MP4 missing from picker");
         Path fixtures = Path.of("build/media-test");
         decode(fixtures.resolve("sample.wav"));
         decode(Path.of("build/slim-work/fixtures/sample-vorbis.ogg"));
@@ -59,19 +59,19 @@ public final class MediaDecoderCheck {
             try {
                 MediaDecoders.open(fixtures.resolve("sample.ogg").toString(), false, false);
                 throw new AssertionError("Ogg/FLAC accepted as built-in Vorbis");
-            } catch (MediaDecoders.MissingAddonException expected) {
+            } catch (MediaDecoders.MissingFfmpegException expected) {
                 System.out.println("PASS: Ogg/FLAC is not confused with Ogg/Vorbis");
             }
             try {
                 MediaDecoders.open(fixtures.resolve("sample.mp3").toString(), false, false);
                 throw new AssertionError("MP3 accepted without a decoder addon");
-            } catch (MediaDecoders.MissingAddonException expected) {
+            } catch (MediaDecoders.MissingFfmpegException expected) {
                 System.out.println("PASS: unsupported MP3 reports missing optional decoder");
             }
             try {
                 MediaDecoders.open(fixtures.resolve("sample.mp4").toString(), false, true);
                 throw new AssertionError("Video accepted without a decoder addon");
-            } catch (MediaDecoders.MissingAddonException expected) {
+            } catch (MediaDecoders.MissingFfmpegException expected) {
                 System.out.println("PASS: video reports missing optional decoder");
             }
         }

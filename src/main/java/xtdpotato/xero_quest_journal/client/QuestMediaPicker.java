@@ -24,7 +24,7 @@ public final class QuestMediaPicker {
         int dot = name.lastIndexOf('.');
         String extension = dot < 0 ? "" : name.substring(dot + 1).toLowerCase(Locale.ROOT);
         if (!MediaDecoders.extensions(video).contains(extension))
-            throw new IOException("Unsupported media extension; extended codecs require Xero Quest Media");
+            throw new IOException("Unsupported media extension");
         Files.createDirectories(QuestIcons.localRoot().resolve("media"));
         String relative = "media/" + UUID.randomUUID() + "." + extension;
         Path destination = QuestIcons.localRoot().resolve(relative).toAbsolutePath().normalize();
@@ -42,6 +42,13 @@ public final class QuestMediaPicker {
         int dot = name.lastIndexOf('.');
         return dot >= 0 && MediaDecoders.extensions(video)
                 .contains(name.substring(dot + 1).toLowerCase(Locale.ROOT));
+    }
+
+    static boolean needsFfmpeg(Path path, boolean video) {
+        String name = path.getFileName().toString();
+        int dot = name.lastIndexOf('.');
+        return video || dot >= 0 && !MediaDecoders.BASIC_AUDIO.contains(
+                name.substring(dot + 1).toLowerCase(Locale.ROOT));
     }
 
     public static void choose(Screen parent, boolean video, Consumer<String> chosen) {

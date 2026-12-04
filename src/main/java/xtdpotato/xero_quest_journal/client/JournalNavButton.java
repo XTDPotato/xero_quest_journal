@@ -245,6 +245,77 @@ public class JournalNavButton extends StyledButton {
 
     public static void drawIcon(GuiGraphics g, String name, int x, int y, int size, int color) {
         if (name == null || name.isBlank()) name = "other";
+        if (PhotoIcons.draw(g, name, x, y, size, color)) return;
+        if (name.equals("adventure_info") || name.equals("adventure_avatar") || name.equals("adventure_signature")) {
+            g.pose().pushPose();
+            g.pose().translate(x, y, 0);
+            g.pose().scale(size / 12F, size / 12F, 1);
+            if (name.equals("adventure_info")) {
+                g.renderOutline(1, 1, 10, 10, color);
+                g.fill(5, 3, 7, 5, color);
+                g.fill(5, 6, 7, 9, color);
+            } else if (name.equals("adventure_avatar")) {
+                g.renderOutline(1, 1, 10, 10, color);
+                g.fill(4, 3, 8, 7, color);
+                g.fill(3, 8, 9, 10, color);
+            } else {
+                g.renderOutline(1, 1, 10, 10, color);
+                g.fill(3, 4, 9, 5, color);
+                g.fill(3, 7, 7, 8, color);
+            }
+            g.pose().popPose();
+            return;
+        }
+        if (name.equals("chat_more") || name.equals("chat_send")) {
+            g.pose().pushPose();
+            g.pose().translate(x, y, 0);
+            g.pose().scale(size / 12F, size / 12F, 1);
+            if (name.equals("chat_more")) {
+                for (int dot = 1; dot < 10; dot += 4) g.fill(dot, 5, dot + 2, 7, color);
+            } else {
+                g.fill(1, 2, 11, 4, color);
+                g.fill(8, 4, 11, 6, color);
+                g.fill(6, 6, 10, 8, color);
+                g.fill(4, 8, 8, 10, color);
+                g.fill(2, 4, 4, 8, color);
+            }
+            g.pose().popPose();
+            return;
+        }
+        if (name.equals("copy_reference")) {
+            g.pose().pushPose();
+            g.pose().translate(x, y, 0);
+            g.pose().scale(size / 12F, size / 12F, 1);
+            g.renderOutline(0, 0, 8, 8, color);
+            g.renderOutline(4, 4, 8, 8, color);
+            g.pose().popPose();
+            return;
+        }
+        if (name.equals("quest_rank")) {
+            g.pose().pushPose();
+            g.pose().translate(x, y, 0);
+            g.pose().scale(size / 12F, size / 12F, 1);
+            g.fill(0, 6, 3, 10, color);
+            g.fill(4, 3, 8, 10, color);
+            g.fill(9, 7, 12, 10, color);
+            g.fill(5, 1, 7, 2, color);
+            g.fill(0, 11, 12, 12, color);
+            g.pose().popPose();
+            return;
+        }
+        if (name.equals("quest_players")) {
+            g.pose().pushPose();
+            g.pose().translate(x, y, 0);
+            g.pose().scale(size / 12F, size / 12F, 1);
+            g.fill(2, 1, 5, 5, color);
+            g.fill(8, 2, 11, 5, color);
+            g.fill(1, 6, 6, 8, color);
+            g.fill(0, 8, 7, 11, color);
+            g.fill(8, 6, 11, 8, color);
+            g.fill(8, 8, 12, 10, color);
+            g.pose().popPose();
+            return;
+        }
         if (name.equals("forward") || name.equals("next")) {
             g.pose().pushPose();
             g.pose().translate(x + size, y, 0);

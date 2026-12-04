@@ -8,7 +8,7 @@ import net.minecraft.network.chat.Component;
 public final class EditorIconButton extends StyledButton {
     public static final int SIZE = 24, ICON_SIZE = 16, PADDING = 4;
     private String icon;
-    private boolean dark;
+    private boolean dark, plate;
 
     public EditorIconButton(int x, int y, Component label, Runnable action,
                             ButtonStyleSheet styles, String id, String icon) {
@@ -24,14 +24,26 @@ public final class EditorIconButton extends StyledButton {
         return this;
     }
 
+    public EditorIconButton plated() {
+        dark = true;
+        plate = true;
+        return this;
+    }
     public EditorIconButton icon(String icon) {
         this.icon = icon;
         return this;
     }
 
-    @Override protected String motionShape() { return "circle"; }
+    @Override protected String motionShape() { return plate ? "rounded" : "circle"; }
     @Override protected void renderSurface(GuiGraphics graphics, ButtonStyle style, int background, int border) {
-        if (dark) ToolIconRenderer.darkSurface(graphics, getX(), getY(), getWidth(), getHeight(), isHoveredOrFocused(),
+        if (plate) {
+            float opacity = style.opacity() * alpha;
+            JournalOverlayArt.rounded(graphics, getX(), getY(), getWidth(), getHeight(), 5,
+                    JournalOverlayArt.faded(pressed() ? 0x59000000 : JournalOverlayArt.CONTROL_PLATE, opacity));
+            if (active && isHoveredOrFocused())
+                JournalOverlayArt.rounded(graphics, getX(), getY(), getWidth(), getHeight(), 5,
+                        JournalOverlayArt.faded(0x1FFFFFFF, opacity));
+        } else if (dark) ToolIconRenderer.darkSurface(graphics, getX(), getY(), getWidth(), getHeight(), isHoveredOrFocused(),
                 style.opacity() * alpha);
         else ToolIconRenderer.surface(graphics, getX(), getY(), getWidth(), getHeight(), isHoveredOrFocused(),
                 style.opacity() * alpha);
