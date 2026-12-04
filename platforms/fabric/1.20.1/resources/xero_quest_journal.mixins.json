@@ -2,7 +2,7 @@
   "required": true,
   "package": "xtdpotato.xero_quest_journal.fabric.mixin",
   "compatibilityLevel": "JAVA_17",
-  "mixins": ["EntityDataMixin", "ItemPickupMixin", "ResultSlotMixin", "FurnaceResultSlotMixin", "LivingEntityMixin", "EntityTravelMixin", "ServerPlayerTravelMixin", "ServerPlayerTeleportMixin", "PlayerWakeMixin", "AdvancementMixin", "BlockItemMixin"],
-  "client": ["MouseHandlerMixin", "KeyboardHandlerMixin", "MinecraftScreenMixin", "ContainerInputMixin"],
+  "mixins": ["EntityDataMixin", "ItemPickupMixin", "ResultSlotMixin", "FurnaceResultSlotMixin", "LivingEntityMixin", "EntityTravelMixin", "ServerPlayerTravelMixin", "ServerPlayerTeleportMixin", "PlayerWakeMixin", "AdvancementMixin", "BlockItemMixin", "AdventureMobSpawnMixin"],
+  "client": ["MouseHandlerMixin", "KeyboardHandlerMixin", "MinecraftScreenMixin", "ContainerInputMixin", "AdventurePlayerRenderMixin", "AdventureNameRenderMixin", "AdventureCameraRenderMixin", "AdventureChatHudMixin"],
   "injectors": { "defaultRequire": 1 }
 }

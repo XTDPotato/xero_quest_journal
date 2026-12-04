@@ -31,9 +31,8 @@ dependencies {
     mappings loom.officialMojangMappings()
     modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
     modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
-    implementation include("org.jsoup:jsoup:1.18.3")
-    implementation include("org.mozilla:rhino:1.7.15")
 }
+apply from: "../libraries.gradle"
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 loom {
     accessWidenerPath = file("resources/xero_quest_journal.accesswidener")
@@ -77,6 +76,7 @@ tasks.register("prepareFabricSources") {
     inputs.files(fileTree("../../forge/1.20.1/build/generated/forge/java"))
     inputs.files(fileTree("../1.21.1/java"))
     inputs.files(fileTree("../../forge/1.20.1/java"))
+    inputs.files(fileTree("../../shared/1.21.1/java"))
     if (includeSmoke) inputs.files(fileTree("../smoke/java"))
     inputs.property("includeSmoke", includeSmoke)
     outputs.dir(layout.buildDirectory.dir("generated/fabric/java"))
@@ -85,7 +85,7 @@ tasks.register("prepareFabricSources") {
         delete(root)
         def sourceRoots = [file("../../forge/1.20.1/build/generated/forge/java"),
                            file("../1.21.1/java"), file("../../forge/1.20.1/java"),
-                           file("../../../src/main/java")]
+                           file("../../../src/main/java"), file("../../shared/1.21.1/java")]
         if (includeSmoke) sourceRoots << file("../smoke/java")
         def excluded = [
                 "fabriccompat/FabricNetwork.java", "fabriccompat/FabricPayloadRegistrar.java",
@@ -107,6 +107,54 @@ tasks.register("prepareFabricSources") {
                     "forgecompat/ForgeCheckboxBuilder.java", "client/ClientEditMode.java",
                     "core/runtime/QuestCommands.java"])) return
             def text = source.getText("UTF-8")
+            if (shortPath == "client/XeroQuestClient.java") {
+                text = text.replaceAll(/(?m)^    (?:@SubscribeEvent\r?\n    )?public static void (?:photoVisibility|timeCameraHands|photoNames|hideChatBehindPreview)\([^\r\n]+\) \{[\s\S]*?^    \}\r?\n\r?\n/, "")
+            }
+            if (shortPath == "core/runtime/AdventureTime.java") {
+                text = text.replaceAll(/(?m)^import [^;\r\n]+\.(?:FinalizeSpawn|LivingDamageEvent|MobSpawnEvent);\r?\n/, "")
+                        .replaceAll(/(?m)^    (?:@SubscribeEvent\r?\n    )?public static void (?:damage|spawnPosition|finalizeSpawn)\([^\r\n]+\) \{[\s\S]*?^    \}\r?\n\r?\n/, "")
+                        .replaceAll(/(?m)^    private static boolean blockedSpawn\([^\r\n]+\) \{[\s\S]*?^    \}\r?\n\r?\n/, "")
+            }
+            if (shortPath == "core/network/QuestPlayerNetwork.java") {
+                text = text.replaceAll(/(?m)^import net\.minecraftforge\.common\.UsernameCache;\r?\n/, "")
+                        .replaceAll(/String cached = UsernameCache\.getLastKnownUsername\(id\);\s*if \(cached != null\) roster\.rememberPlayer\(id, cached\);\s*else if/, "if")
+            }
+            if (shortPath == "fabric/FabricGameEvents.java") {
+                text = text.replaceAll(/(?m)^        ServerLivingEntityEvents\.AFTER_DAMAGE\.register\([\s\S]*?^        \}\);\r?\n/, "")
+            }
+            if (shortPath == "fabric/mixin/LivingEntityMixin.java") {
+                text = text.replace("    @Inject(method = \"jumpFromGround\"",
+                        '''    @Inject(method = "actuallyHurt", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/entity/LivingEntity;setHealth(F)V", shift = At.Shift.AFTER))
+    private void xero$interruptTimeSkip(CallbackInfo callback) {
+        if ((Object) this instanceof net.minecraft.server.level.ServerPlayer player)
+            xtdpotato.xero_quest_journal.core.runtime.AdventureTime.interruptOwner(player);
+    }
+
+    @Inject(method = "jumpFromGround"''')
+            }
+            if (shortPath == "mixin/ChatEmoteFontMixin.java") {
+                text = text.replace("@Shadow public abstract ResourceLocation name();",
+                        "@Shadow @org.spongepowered.asm.mixin.Final private ResourceLocation name;")
+                        .replace("name().equals(", "name.equals(")
+            }
+            if (shortPath == "client/AdventureMenuButton.java") {
+                text = text.replace("screen.getGuiTop()", "screen.topPos")
+                        .replace("screen.getGuiLeft()", "screen.leftPos")
+            }
+            if (shortPath == "core/network/AdventureProfileNetwork.java")
+                text = text.replaceAll(/(?m)^ +player\.refreshDisplayName\(\);\r?\n/, "")
+            if (shortPath == "client/QuestSettingsKeysScreen.java")
+                text = text.replace("mapping.getKey()",
+                        "net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper.getBoundKeyOf(mapping)")
+            if (shortPath == "client/QuestBookScreen.java" || shortPath == "client/QuestLanguageScreen.java") {
+                text = text.replace("return getWidth() -", "return width -")
+                        .replace("return getRight() -", "return x1 -")
+                        .replace("list.getRight()", "list.rightEdge()")
+                if (shortPath == "client/QuestBookScreen.java")
+                    text = text.replace("private final class BookList extends ObjectSelectionList<Row> {",
+                            "private final class BookList extends ObjectSelectionList<Row> {\n        int rightEdge() { return x1; }")
+            }
             if (shortPath == "client/OptionalMapBridge.java")
                 text = text.replace("mapping.getKey()", "mapping.getDefaultKey()")
             if (shortPath.endsWith("QuestReiPlugin.java"))
@@ -262,11 +310,33 @@ tasks.withType(Zip).configureEach {
 tasks.named("jar") {
     from("../../../LICENSE") { rename { "${it}_${project.archives_base_name}" } }
 }
+tasks.named("remapJar") {
+    doLast {
+        def artifact = archiveFile.get().asFile
+        def compressed = new File(temporaryDir, "compressed.jar")
+        new java.util.zip.ZipFile(artifact).withCloseable { input ->
+            new java.util.zip.ZipOutputStream(new BufferedOutputStream(new FileOutputStream(compressed))).withCloseable { output ->
+                output.setLevel(java.util.zip.Deflater.BEST_COMPRESSION)
+                input.entries().each { entry ->
+                    def copy = new java.util.zip.ZipEntry(entry.name)
+                    copy.time = entry.time
+                    output.putNextEntry(copy)
+                    if (!entry.directory) input.getInputStream(entry).withCloseable { output << it }
+                    output.closeEntry()
+                }
+            }
+        }
+        java.nio.file.Files.move(compressed.toPath(), artifact.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+    }
+}
 processResources {
     inputs.property "version", project.version
     exclude "META-INF/neoforge.mods.toml", "META-INF/mods.toml"
     eachFile { if(path.startsWith("data/")) path = path.replace("/loot_table/", "/loot_tables/") }
     eachFile { if(path.startsWith("data/")) path = path.replace("/function/", "/functions/") }
+    filesMatching("xero_quest_journal.photo.mixins.json") {
+        filter { line -> line.replace("JAVA_21", "JAVA_17") }
+    }
     filesMatching("fabric.mod.json") { expand "version": project.version }
 }
 if (includeSmoke) {
@@ -282,5 +352,6 @@ if (includeSmoke) {
 tasks.withType(JavaCompile).configureEach {
     options.encoding = "UTF-8"
     options.release = 17
+    options.debugOptions.debugLevel = "source"
     options.compilerArgs.addAll(["-Xmaxerrs", "150"])
 }

@@ -11,6 +11,14 @@ public final class FabricNetwork {
     private static final Map<ResourceLocation, StreamCodec<RegistryFriendlyByteBuf, ?>> CODECS = new HashMap<>();
     private static final List<Runnable> RECEIVERS = new ArrayList<>();
     private FabricNetwork() {}
+
+    public static boolean hasClientChannel(net.minecraft.client.multiplayer.ClientPacketListener listener, ResourceLocation id) {
+        return listener != null && FabricClientNetwork.hasChannel(id);
+    }
+
+    public static boolean hasServerChannel(ServerPlayer player, ResourceLocation id) {
+        return ServerPlayNetworking.canSend(player, id);
+    }
     static <T extends CustomPacketPayload> void registerCodec(CustomPacketPayload.Type<T> type,
             StreamCodec<RegistryFriendlyByteBuf, T> codec) { CODECS.put(type.id(), codec); }
     @SuppressWarnings("unchecked")
@@ -22,6 +30,7 @@ public final class FabricNetwork {
         return buffer;
     }
     public static void sendToPlayer(ServerPlayer player, CustomPacketPayload payload) {
+        if (!hasServerChannel(player, payload.type().id())) return;
         ServerPlayNetworking.send(player, payload.type().id(), encode(payload));
     }
     public static void sendToServer(CustomPacketPayload payload) {

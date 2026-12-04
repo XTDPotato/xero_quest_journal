@@ -50,7 +50,7 @@ tasks.register("verifyModSize") {
     doLast {
         for (def artifact : [tasks.named("remapJar"), libraries]) {
             def jar = artifact.get().archiveFile.get().asFile
-            if (jar.length() > 3000000) throw new GradleException("${jar.name}: ${jar.length()} bytes exceeds 3 MB")
+            if (jar.length() >= 3000000) throw new GradleException("${jar.name}: ${jar.length()} bytes must be below 3 MB")
             logger.lifecycle("${jar.name}: ${jar.length()} bytes")
         }
     }
